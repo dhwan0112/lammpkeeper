@@ -12,6 +12,15 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Bounded and per-instance shell history (REV-OPS-1)
+
+- Shell history: history files are now loaded bounded to the newest 2000
+  entries (before, the whole file was loaded; only writes were bounded).
+  Each standalone shell instance saves only its own history, its exit hook is
+  registered once, and a failing exit save prints a one-line warning instead
+  of stopping the other saves. Limit: readline still reads the file once, and
+  multi-line entries cannot round-trip through GNU readline history files.
+
 ### Menu history kept across inline commands (REV-OPS-1)
 
 - `lkpr` menu: running an inline `prep <cmd>` or `post <cmd>` no longer
