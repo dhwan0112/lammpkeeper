@@ -1,5 +1,9 @@
 # Every-source maintenance annotation — DOC-ALL
 
+**Status (2026-12-02): the requirement for a full comment scan of every source
+file is withdrawn.** The maintainer's no-comment rule (AGENTS.md §5) replaces
+it. This file is kept only as a historical record; do not update its counts.
+
 Status: annotation, semantic/coverage checks, selective independent review and
 full runtime verification complete. Published as
 [PR #16](https://github.com/dhwan0112/lammpkeeper/pull/16), originally stacked

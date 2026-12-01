@@ -400,6 +400,12 @@ main is `c845ef2` (PR #74).
 - **Untriaged, no rows yet:** `AUDIT-20261104.md` P2 B-1, B-2, C-2, D-1, D-2 (D-1/D-2 under the §8 gate).
 - **Follow-up still open:** the unreachable `elif` in `shell.py` `_export_summary`.
 
+**Checkpoint (2026-12-02, policy change by the maintainer):** main is `60b4e08` (PR #100). Documentation only; no code changes.
+
+- **No comments in code.** Reasons and history are recorded only in commit messages and PR descriptions. Allowed: license headers, contract docstrings of public API used outside its module, formula sources and unit conventions, and external constraints that we cannot change. Implementation commentary, change history, test step explanations and the test-docstring requirement are removed (AGENTS.md §5, replacing the 2026-10-30 rule). Golden re-baselines record their reason in the commit and PR, not next to the golden (§7).
+- **Existing comments are not deleted in bulk.** The rule applies to code as it is changed. The per-checkpoint comment scans (for example "0 missing") and the full-source scan in `COMMENT_COVERAGE.md` are no longer required.
+- **Where to compute.** No heavy computation on the local machine. Full verification runs on NSCC (`ssh nscc`, PBS `-P 11004127`); locally, run only light checks (AGENTS.md §4). This replaces the "prioritize local analysis" part of the 2026-10-26 scheduling update for verification work.
+
 **Next (per the decision above, superseded by the update):** UI-1 (Rust CLI, `thermo.summary` client first;
 needs its design note on executable/crate/packaging/cancel ownership), then the
 GEN-2 ADR-0005 approval review. Remaining P2 review items (REV-IO-2/3/5,
