@@ -9,6 +9,7 @@ import os
 import sys
 import json
 import hashlib
+import tempfile
 import contextlib
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +85,15 @@ def noninteractive():
             yield
     finally:
         sys.stdin = saved
+
+
+@contextlib.contextmanager
+def scratch_dir():
+    with tempfile.TemporaryDirectory() as tmp:
+        if os.statvfs(tmp).f_flag & getattr(os, 'ST_NOEXEC', 0):
+            raise AssertionError(tmp + ' is on a noexec mount; point TMPDIR at a '
+                                 'directory that allows executing test interpreters')
+        yield tmp
 
 
 def canon(o):
