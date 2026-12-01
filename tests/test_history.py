@@ -222,3 +222,139 @@ def test_inline_hosted_command_restores_menu_history_when_child_raises():
         assert _buffer() == ['menu_old', 'menu_unsaved'], _buffer()
         sh.postloop()
         assert _lines(menu_file) == ['menu_old', 'menu_unsaved'], _lines(menu_file)
+
+
+class _ShellStub:
+
+    @staticmethod
+    def make():
+        from lammpkeeper.common.hosted import HostedShellMixin
+
+        class Shell(HostedShellMixin):
+            pass
+
+        return Shell
+
+
+class _keep_readline:
+
+    def __enter__(self):
+        self.saved = _buffer()
+        self.shells = []
+        return self
+
+    def track(self, sh):
+        self.shells.append(sh)
+        return sh
+
+    def __exit__(self, *exc):
+        import atexit
+        for sh in self.shells:
+            cb = getattr(sh, '_atexit_callback', None)
+            if cb is not None:
+                atexit.unregister(cb)
+        readline.clear_history()
+        for line in self.saved:
+            readline.add_history(line)
+
+
+def test_standalone_startup_buffer_bounded_to_limit_keeping_newest():
+    _require_readline()
+    Shell = _ShellStub.make()
+    with _patched_home() as home, _keep_readline() as keep:
+        path = os.path.join(home, '.big_history')
+        _fill(path)
+        keep.track(Shell())
+        sh = keep.shells[0]
+        sh._setup_history(path)
+        buf = _buffer()
+        assert len(buf) <= LIMIT, len(buf)
+        assert buf[-1] == f'cmd {N - 1}' and buf[0] == f'cmd {N - LIMIT}', (buf[0], buf[-1])
+
+
+def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
+    _require_readline()
+    import lammpkeeper.shell as lk
+    with _patched_home() as home, _keep_readline():
+        path = os.path.join(home, '.lkpr_history')
+        _fill(path)
+        saved = lk._HISTFILE
+        lk._HISTFILE = path
+        try:
+            lk.LkprShell()
+        finally:
+            lk._HISTFILE = saved
+        buf = _buffer()
+        assert len(buf) <= LIMIT and buf[-1] == f'cmd {N - 1}', (len(buf), buf[-1])
+
+
+def test_bounded_load_round_trips_backslash_and_unicode_entries():
+    # GNU readline history files have no newline escape; only single-line entries round-trip.
+    _require_readline()
+    from lammpkeeper.common.hosted import load_history_bounded
+    with _patched_home() as home, _keep_readline():
+        path = os.path.join(home, '.ml_history')
+        readline.clear_history()
+        for i in range(LIMIT + 50):
+            readline.add_history(f'line {i}')
+        readline.add_history('back\\slash 한글 "q"')
+        readline.set_history_length(-1)
+        readline.write_history_file(path)
+        readline.clear_history()
+        load_history_bounded(path)
+        buf = _buffer()
+        assert len(buf) == LIMIT and buf[-1] == 'back\\slash 한글 "q"', (len(buf), buf[-1])
+
+
+def test_two_standalone_instances_write_only_their_own_history():
+    _require_readline()
+    Shell = _ShellStub.make()
+    with _patched_home() as home, _keep_readline() as keep:
+        fa, fb = os.path.join(home, '.a_history'), os.path.join(home, '.b_history')
+        for path, name in ((fa, 'a'), (fb, 'b')):
+            with open(path, 'w') as f:
+                f.write(f'{name}_old\n')
+        a = keep.track(Shell())
+        a._setup_history(fa)
+        readline.add_history('a_new')
+        b = keep.track(Shell())
+        b._setup_history(fb)
+        readline.add_history('b_new')
+        a._atexit_callback()
+        b._atexit_callback()
+        assert _lines(fa) == ['a_old', 'a_new'], _lines(fa)
+        assert _lines(fb) == ['b_old', 'b_new'], _lines(fb)
+
+
+def test_failing_atexit_callback_does_not_block_other_instances():
+    _require_readline()
+    import contextlib
+    import io
+    import atexit
+    Shell = _ShellStub.make()
+    with _patched_home() as home, _keep_readline() as keep:
+        fa, fb = os.path.join(home, '.a_history'), os.path.join(home, '.b_history')
+        a = keep.track(Shell())
+        a._setup_history(fa)
+        b = keep.track(Shell())
+        b._setup_history(fb)
+        readline.add_history('b_new')
+
+        def boom():
+            raise RuntimeError('boom')
+
+        a._save_history_if_standalone = boom
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            a._atexit_callback()
+        assert 'boom' in err.getvalue(), err.getvalue()
+        b._atexit_callback()
+        assert _lines(fb) == ['b_new'], _lines(fb)
+        calls = []
+        real_register = atexit.register
+        atexit.register = lambda fn, *a, **k: calls.append(fn) or real_register(fn, *a, **k)
+        try:
+            b._setup_history(fb)
+        finally:
+            atexit.register = real_register
+        assert calls == [], calls
