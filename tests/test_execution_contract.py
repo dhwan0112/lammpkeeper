@@ -333,8 +333,7 @@ def test_invalid_legacy_show_is_visible_and_batch_fails():
         path, commands = root / 'bad.log', root / 'commands.txt'
         path.write_text('units metal\nStep Temp\n0 nan\n')
         commands.write_text('show thermo\nquit\n')
-        env = dict(os.environ, HOME=str(root / 'home'), TMPDIR='/tmp/opencode',
-                   PYTHONPATH=_util.REPO_ROOT)
+        env = dict(os.environ, HOME=str(root / 'home'), PYTHONPATH=_util.REPO_ROOT)
         proc = subprocess.run([sys.executable, '-m', 'lammpkeeper', 'post',
                                '--log', str(path), '--batch', str(commands)],
                               cwd=str(root), env=env, stdin=subprocess.DEVNULL,
@@ -471,8 +470,7 @@ def test_warning_overflow_notice_states_omitted_count_and_keeps_bound():
 
 def _cli(args, cwd, home, text=None):
     """Run the headless CLI and require one undecorated JSON line without history."""
-    env = dict(os.environ, HOME=str(home), TMPDIR='/tmp/opencode',
-               PYTHONPATH=_util.REPO_ROOT)
+    env = dict(os.environ, HOME=str(home), PYTHONPATH=_util.REPO_ROOT)
     # Do not mask history bugs with LKPR_NO_HISTORY.
     env.pop('LKPR_NO_HISTORY', None)
     options = {'input': text} if text is not None else {'stdin': subprocess.DEVNULL}
