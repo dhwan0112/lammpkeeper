@@ -54,6 +54,11 @@ Rules while getting there:
 
 - Python ≥ 3.9. Full dev install: `pip install -e .[all,dev]`. Name any missing
   optional modules and do not claim full coverage.
+- **Where to compute (maintainer, 2026-12-02):** no heavy computation on the
+  local machine. Locally, run only light checks, for example one test module or
+  a small synthetic case. Full verification (both runner commands below,
+  `/verify-lkpr full`, LAMMPS runs and benchmarks) runs on NSCC: connect with
+  `ssh nscc` and submit through PBS with `-P 11004127`.
 - Tests (always run with an isolated HOME; history files grow without bound, BACKLOG OPS-1):
   ```bash
   HOME="$(mktemp -d)" python tests/run.py               # fast
@@ -69,13 +74,21 @@ Rules while getting there:
 
 ## 5. Code conventions
 
-- **Logging and comments (maintainer, 2026-10-30):** preserve the existing
-  English maintenance-comment coverage. Every new or materially changed class,
-  function and test needs an intent/contract docstring; explain non-obvious
-  scientific assumptions, state transitions and failure/cleanup branches inline.
-  Keep development logs and backlog status current with measured verification,
-  named skips, review decisions and evidence. Execution/lifecycle work must retain
-  bounded diagnostic and state-event logs; machine stdout stays protocol-only.
+- **No comments in code (maintainer, 2026-12-02; replaces the 2026-10-30
+  logging-and-comments rule):** do not write comments or docstrings in code.
+  Record reasons and history only in Git: commit messages and PR descriptions.
+  Only these are allowed:
+  - license headers;
+  - contract docstrings of public API that is used outside its module;
+  - the source of a formula and the unit convention it uses;
+  - external constraints that we cannot change (LAMMPS formats, scheduler or
+    third-party behavior).
+
+  Do not write implementation commentary, change history, step-by-step test
+  explanations or test docstrings; tests do not need docstrings. Do not delete
+  existing comments in bulk. Apply the rule to the code you change.
+- **Runtime logging:** execution/lifecycle work keeps bounded diagnostic and
+  state-event logs; machine stdout stays protocol-only.
 - Indentation: **4 spaces everywhere** (PEP 8). This is what the code uses. The
   3-space note in `MIGRATION.md` is stale (DOC-2).
 - Generic species selections use `lammpkeeper.core.SpeciesMap` (ADR-0002).
@@ -114,8 +127,8 @@ Rules while getting there:
   fingerprints are not blanket proof that every scientific path is correct.
 - Re-baseline only in a **dedicated commit**:
   `test(golden): rebaseline <key> — <reason> (<BACKLOG-ID>)`. Include old/new
-  summary values, the physical reason and an independent check. Leave a comment
-  next to the golden.
+  summary values, the physical reason and an independent check in that commit
+  message and in the PR description. Do not add a comment next to the golden.
 - Fe-O ACE (`tests/fixtures/ace_examples/`) is reference system #1. Generality is
   proven by a **second, non-Fe reference system** (GEN-8) plus synthetic tests that
   use made-up labels (`"A"`, `"B"`, `"X"`), so hardcoded element names fail loudly.
