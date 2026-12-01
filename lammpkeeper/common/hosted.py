@@ -24,18 +24,15 @@ except ImportError:
 HISTORY_LENGTH = 2000
 
 
-# Standalone shell that currently owns the process-global readline buffer.
 _buffer_owner = None
 
 
 def _snapshot_buffer():
-    """Copy the global readline buffer (oldest first)."""
     return [readline.get_history_item(i + 1)
             for i in range(readline.get_current_history_length())]
 
 
 def _replace_buffer(entries):
-    """Replace the global readline buffer with `entries`."""
     readline.clear_history()
     for line in entries:
         readline.add_history(line)
@@ -44,10 +41,8 @@ def _replace_buffer(entries):
 def load_history_bounded(path, limit=HISTORY_LENGTH):
     """Load `path` into a cleared readline buffer, keeping only the newest `limit`.
 
-    A missing or unreadable file yields an empty buffer. Trimming happens on
-    entries after readline has decoded them, so escaped multi-line entries are
-    never split. The file is still read once in full by readline; only the
-    resident buffer (and thus later writes) is bounded.
+    A missing or unreadable file yields an empty buffer. readline still reads
+    the whole file once; only the resident buffer and later writes are bounded.
     """
     readline.clear_history()
     readline.set_history_length(limit)
@@ -56,7 +51,6 @@ def load_history_bounded(path, limit=HISTORY_LENGTH):
     except (FileNotFoundError, OSError):
         return
     if readline.get_current_history_length() > limit:
-        # Keep the newest entries: old ones are the least useful to recall.
         _replace_buffer(_snapshot_buffer()[-limit:])
 
 
@@ -76,16 +70,13 @@ class HostedShellMixin:
     histfile = None         # readline history file of this shell
     _host = None            # LkprShell when hosted
     _next = None            # what the host should do after cmdloop returns
-    _atexit_callback = None  # per-instance exit hook, registered at most once
-    _detached_entries = None  # this shell's history after another shell took the buffer
+    _atexit_callback = None
+    _detached_entries = None
 
     def _setup_history(self, histfile):
         """Replace the process-global history; standalone shells save it at exit.
 
-        The loaded buffer is bounded to the history limit (newest kept). A host
-        takes over buffer swapping after setting ``_host``. The readline buffer
-        is process-global, so a previous standalone owner's entries are parked
-        on that instance before this shell clears the buffer.
+        A host takes over buffer swapping after setting ``_host``.
         """
         global _buffer_owner
         self.histfile = os.path.expanduser(histfile)
@@ -107,15 +98,9 @@ class HostedShellMixin:
             atexit.register(self._atexit_callback)
 
     def _run_exit_save(self):
-        """Exit hook: save this shell's history; report, never raise, on failure.
-
-        atexit already runs later callbacks after an exception, but it prints a
-        traceback per failure; a visible one-line warning keeps other shells'
-        saves unaffected and the failure not silent.
-        """
         try:
             self._save_history_if_standalone()
-        except Exception as exc:  # noqa: BLE001 - must not block other callbacks
+        except Exception as exc:  # noqa: BLE001
             print(f"lkpr: could not save history {self.histfile}: {exc!r}",
                   file=sys.stderr)
 
@@ -123,9 +108,7 @@ class HostedShellMixin:
         """Persist this shell's own history for a standalone shell, honoring opt-out.
 
         Hosted sessions swap the process-global readline buffer themselves;
-        writing it from an atexit callback would mix the shells' commands. The
-        buffer owner writes the live buffer; any other instance writes the
-        entries parked when it lost the buffer, so files never mix commands.
+        writing it from an atexit callback would mix the shells' commands.
         """
         # Hosted shells share readline with lkpr, which swaps history per shell.
         if self._host is None and readline is not None and history_enabled():

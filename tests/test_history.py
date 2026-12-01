@@ -225,36 +225,29 @@ def test_inline_hosted_command_restores_menu_history_when_child_raises():
 
 
 class _ShellStub:
-    """Build a history-only shell class lazily so import works without readline."""
 
     @staticmethod
     def make():
-        """Return a minimal HostedShellMixin subclass (standalone, no cmdloop)."""
         from lammpkeeper.common.hosted import HostedShellMixin
 
         class Shell(HostedShellMixin):
-            """Expose only the history policy under test."""
             pass
 
         return Shell
 
 
 class _keep_readline:
-    """Restore the process-global readline buffer and drop test atexit hooks."""
 
     def __enter__(self):
-        """Remember the buffer and the shells whose atexit hooks must go."""
         self.saved = _buffer()
         self.shells = []
         return self
 
     def track(self, sh):
-        """Register `sh` so its atexit callback is unregistered on exit."""
         self.shells.append(sh)
         return sh
 
     def __exit__(self, *exc):
-        """Unregister callbacks (they would write into deleted temp homes) and restore."""
         import atexit
         for sh in self.shells:
             cb = getattr(sh, '_atexit_callback', None)
@@ -266,7 +259,6 @@ class _keep_readline:
 
 
 def test_standalone_startup_buffer_bounded_to_limit_keeping_newest():
-    """REV-OPS-1: a 5000-line file loads into at most LIMIT entries, newest kept."""
     _require_readline()
     Shell = _ShellStub.make()
     with _patched_home() as home, _keep_readline() as keep:
@@ -281,7 +273,6 @@ def test_standalone_startup_buffer_bounded_to_limit_keeping_newest():
 
 
 def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
-    """REV-OPS-1: the unified menu's own loader applies the same startup bound."""
     _require_readline()
     import lammpkeeper.shell as lk
     with _patched_home() as home, _keep_readline():
@@ -298,11 +289,7 @@ def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
 
 
 def test_bounded_load_round_trips_backslash_and_unicode_entries():
-    """REV-OPS-1: trimming goes through readline, so special entries survive intact.
-
-    GNU readline's file format has no newline escape (a newline splits an entry on
-    reload, before and after this change), so only single-line entries are claimed.
-    """
+    # GNU readline history files have no newline escape; only single-line entries round-trip.
     _require_readline()
     from lammpkeeper.common.hosted import load_history_bounded
     with _patched_home() as home, _keep_readline():
@@ -320,7 +307,6 @@ def test_bounded_load_round_trips_backslash_and_unicode_entries():
 
 
 def test_two_standalone_instances_write_only_their_own_history():
-    """REV-OPS-1: shared readline must not leak one instance's commands into another's file."""
     _require_readline()
     Shell = _ShellStub.make()
     with _patched_home() as home, _keep_readline() as keep:
@@ -341,7 +327,6 @@ def test_two_standalone_instances_write_only_their_own_history():
 
 
 def test_failing_atexit_callback_does_not_block_other_instances():
-    """REV-OPS-1: an exception in one save callback is reported, not propagated."""
     _require_readline()
     import contextlib
     import io
@@ -356,17 +341,15 @@ def test_failing_atexit_callback_does_not_block_other_instances():
         readline.add_history('b_new')
 
         def boom():
-            """Simulate an unexpected non-OSError failure while saving."""
             raise RuntimeError('boom')
 
         a._save_history_if_standalone = boom
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            a._atexit_callback()  # must not raise
+            a._atexit_callback()
         assert 'boom' in err.getvalue(), err.getvalue()
         b._atexit_callback()
         assert _lines(fb) == ['b_new'], _lines(fb)
-        # Registered once per instance: re-running setup must not add a second hook.
         calls = []
         real_register = atexit.register
         atexit.register = lambda fn, *a, **k: calls.append(fn) or real_register(fn, *a, **k)
