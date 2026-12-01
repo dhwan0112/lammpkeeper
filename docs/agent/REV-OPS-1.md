@@ -71,6 +71,9 @@ isolated exit hook.
 - GNU readline's history file has no newline escape: a multi-line entry is split on
   reload. This predates this change and is not claimed fixed; the round-trip test
   covers backslash/Unicode/quote entries only.
+- `_run_exit_save` reports unexpected exceptions only. `_save_history_if_standalone`
+  still swallows `OSError` from `write_history_file` (unwritable or missing
+  directory) without a message, as before this change.
 - Entries typed in a non-owner instance after it lost the buffer are not tracked
   (all typing goes to the global buffer, owned by the latest instance). This
   matches real use of one standalone shell per process.

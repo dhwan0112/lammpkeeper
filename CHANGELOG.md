@@ -17,9 +17,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 - Shell history: history files are now loaded bounded to the newest 2000
   entries (before, the whole file was loaded; only writes were bounded).
   Each standalone shell instance saves only its own history, its exit hook is
-  registered once, and a failing exit save prints a one-line warning instead
-  of stopping the other saves. Limit: readline still reads the file once, and
-  multi-line entries cannot round-trip through GNU readline history files.
+  registered once, and an unexpected error in one exit save prints a one-line
+  warning instead of stopping the other saves. Limits: readline still reads the
+  file once; a write `OSError` at exit stays silent, as before; multi-line
+  entries cannot round-trip through GNU readline history files.
 
 ### Review of the 2026-11-04 fixes (AUDIT-20261104-REVIEW)
 
