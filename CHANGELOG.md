@@ -21,6 +21,282 @@ on 2026-10-26; that tag predates the unreleased fixes below.
   of stopping the other saves. Limit: readline still reads the file once, and
   multi-line entries cannot round-trip through GNU readline history files.
 
+### Review of the 2026-11-04 fixes (AUDIT-20261104-REVIEW)
+
+- Dump step-order and heuristic-metadata warnings are shown on every shell
+  command that triggers them, not only the first time in a Python session
+  (reloading the same dump warns again). Caller warning filters still apply.
+- The z-focus prompt of the other spatial interactive plots (`charge_z`,
+  `oar`, `penetration`, `penetration_trend`, `dissociation`) accepts the
+  same signed range forms as REV-UI-6; a malformed answer keeps the current
+  focus and says so.
+- A blank line between `ITEM: UNITS`/`ITEM: TIME` and its value raises on the
+  indexed and lazy paths as it already did on the streaming path.
+- `help` lists the z-range forms and every `set figsize` preset; docstrings
+  describe the UNITS/TIME errors and the step-order warning.
+- Two intermittent `lkpr-rs` unit-test failures fixed (pipe fds inherited by
+  parallel tests; "Text file busy" on the fake backend).
+
+### z-range prompts parse signed ranges and reject typos (REV-UI-6)
+
+- The `plot pressure` slab prompt and the `plot density|structure|snapshot`
+  z-focus prompts accept `lo:hi`, `lo,hi`, `lo hi` and `lo-hi` with negative
+  bounds (`-5-80` is -5 to 80 Å). Before, a negative lower bound, `0:80` or
+  `0 80` was dropped without a message: pressure fell back to the
+  uncorrected box pressure and saved `slab_z_range None`.
+- A malformed, reversed or nonfinite range now fails the plot command with a
+  message naming the accepted forms; nothing is plotted and the saved recipe
+  is kept. Defaults are shown as `lo:hi` without rounding, so a saved
+  negative or narrow range is offered in a form that parses back; the
+  pressure prompt offers `none` when the detected surface is at or below
+  z = 0. AUDIT-20261104 C-1.
+
+### Non-increasing dump timesteps warn (REV-IO-12)
+
+- Loading a dump whose timesteps repeat or go backwards (restart overlap, concatenated runs) issues one `RuntimeWarning` per pass naming the first offending step, on the streaming and indexed paths and in `load dump`. Frames keep file order. Before, such dumps loaded silently and time axes repeated or ran backwards. Tests: `tests/test_dump_step_order.py`.
+
+### Dumps with `ITEM: UNITS` / `ITEM: TIME` load (REV-IO-11)
+
+- `DumpReader` accepts the optional header items LAMMPS writes with `dump_modify units yes` / `time yes` instead of failing with `invalid dump header`, on the streaming, indexed and lazy paths alike. `reader.units` holds the unit style; frames that carry `ITEM: TIME` get a `time` key, other frames keep the old keys; `DumpIndex.times` and `LazyFrames.times` give the per-frame time (NaN where absent).
+- A unit style that changes or first appears after the first frame, a duplicate item and a non-finite time raise `ValueError`.
+- In a session the dump's unit style is explicit evidence: it replaces guessed units, explicit input units that differ make the load fail and roll back, an explicit input timestep becomes an explicit dt, and a guessed dt is dropped when the dump's units contradict the heuristic's guess. The load summary shows the units status. Tests: `tests/test_dump_units_time.py`.
+
+### Comment and roadmap audit (AUDIT-20261104-DOCS)
+
+- Documentation only, no behaviour change: docstrings and comments in `lammps_post/` that no longer described the code were corrected (CLI modes and preload order, `parse_cif`/`parse_input`/`_lattice_image_offsets` error contracts, result keys of the density profile and penetration analyses, `ff_info` fields, `plot`/`analyze` type lists and prompting rules, plot panel descriptions). The 33 undocumented test helpers and the 51 Rust `fn`s added since the 2026-11-01 audit (`lkpr-rs tui`, `main.rs` report) have English docstrings/comments; scans: 119 Python files, 0 missing; 197 Rust `fn`s, 0 missing (`docs/agent/COMMENT_COVERAGE.md`).
+- Two user-visible strings changed: the penetration-trend panel (d) legend reads `√t guide: d=A√t` instead of `√t fit` (the dotted line is a median d/√t scaling guide, not a fit), and `help` lists `plot <type>`, `plot all`, `plot redo|edit <type>` and `plot recipes` with what each does.
+- `MIGRATION.md`, `README.md`, `docs/agent/INTERFACE-ROADMAP.md`, `docs/agent/BACKLOG.md` (REV-PLOT-2 row format, a blank line inside the review table, 2026-11-04 checkpoint) and `docs/agent/COMMENT_COVERAGE.md` now describe main `faf078a`: UI-2 merged, review table 49 done / 9 open, the untriaged P2 findings of `AUDIT-20261104.md` listed. Devlog `docs/agent/AUDIT-20261104-DOCS.md`.
+
+### Invalid reference cells are rejected instead of clipped (REV-REF-4)
+
+- `_cell_from_params` raises `ValueError` naming the offending parameter for non-numeric, non-finite or non-positive lengths, angles outside (0, 180) degrees and angle triples with no positive volume; the former `max(residual, 0)` clip that turned e.g. 170/170/170 into a flat zero-volume cell is gone. Valid cells are built exactly as before.
+- `parse_cif` raises for a cell tag that is present but not a number (`?`, `.`, text) and for an invalid cell (`CIF cell parameters are invalid: ...`); `_cell_angle_* 0` no longer becomes 90 degrees. Absent lengths still return `None` and absent angles still default to 90 degrees. The shell's CIF import already reports a `parse_cif` error as a failed command that publishes nothing.
+- The skew-reference MIC half of REV-REF-4 is resolved by REV-REF-2's exact image enumeration; no minimum-image convention remains. Tests: `tests/test_cell_validation.py`.
+
+### Reference RDFs enumerate every periodic image inside the cutoff (REV-REF-2)
+
+- `compute_reference_rdf` no longer builds a fixed 4×4×4 supercell and applies
+  a componentwise minimum-image convention; it pairs each site of the unit cell
+  with every lattice image of each partner site closer than `r_max`, with the
+  image box derived exactly from the cell's perpendicular widths. Shells near
+  the cutoff are now complete for any cutoff and any cell shape (including
+  hexagonal and triclinic cells): alpha-Fe Fe-Fe at 2a = 5.733 Å reports 6
+  neighbours instead of 3.
+- The `supercell` parameter is removed. A singular or non-finite cell and a
+  non-positive `r_max` raise `ValueError` instead of producing a wrong curve.
+- `tests/test_reference_images.py` checks every built-in phase and pair per bin
+  against an independent brute-force image enumeration, plus bcc and simple
+  cubic shell tables and an oblique cell.
+
+### CIF symmetry operators are validated by a complete grammar (REV-REF-3)
+
+- `_apply_symop` summed whatever tokens it recognized and ignored the rest:
+  `garbage,y,z` applied as `0,y,z`, `x/2` as `x`, a two-component operator
+  gained a zero third component, and singular operators such as `x,x,z` were
+  applied. The CIF symmetry loop also skipped any row without a comma. One
+  parser (`_parse_symop`) now accepts exactly three components of signed
+  x/y/z terms (optional integer coefficient) and signed numeric or fractional
+  translations, rejects anything else naming the operator, component and
+  offending text, and requires a unimodular rotation part. `_expand_symmetry`
+  and `parse_cif` reject a bad operator before generating any site (`CIF
+  symmetry loop (<tag>) row '<row>' is not a valid operator: ...`). Built-in
+  crystals and declared-P1 files are unchanged.
+
+### Structure and snapshot plots resolve species exactly; charge plots label the real threshold (REV-PLOT-2)
+
+- `plot structure` binned z from 0 upward, so atoms below z = 0 were dropped
+  from both histograms; bins now start at the lattice-aligned bin that
+  contains the lowest atom (non-negative data keep the exact old edges). The
+  O panel and the "Fe surface" guide chose types by substring (`Co`, `NO`
+  counted as oxygen) with a largest-type fallback, and `plot snapshot`
+  coloured by substring or by "type 1 = Fe, type 2 = O" and dropped other
+  types. Both plots now use the session species map (the same Fe/O
+  selections the analyses use, including the ACE spin union) or, without
+  one, exact preset labels; absent species are shown as absent (empty O
+  panel with a note, no Fe-surface claim, a dashed surface guide when one
+  was supplied) and leftover types are drawn in grey with their labels.
+  `plot charge` and `plot or` label the `q_thr` the analysis recorded instead
+  of a fixed `q > 0.3`; caches written before this change keep the 0.3 text.
+
+### Interactive RDF reference overlays use each curve's own pair (REV-PLOT-1)
+
+- `plot rdf` derived the reference element pair by splitting the first
+  selected cache key on `_`; cached keys are hyphenated (`rdf_O-O`), so the
+  overlay always fell back to Fe-O references and every selected curve shared
+  that one list, also on `plot redo rdf`. The pair is now read per curve from
+  its species label, its pair label or the key, with no default: curves whose
+  pair cannot be read warn and get no overlay. One reference menu lists the
+  built-in phases that contain any selected pair (tagged with the pairs they
+  serve when several are selected) or says that none does; a CIF/COD crystal
+  serves every pair. References are computed per curve for its own pair and
+  saved per cache key, so a redo replays the right references on each curve.
+  No change to the computed RDF data or output file names.
+
+### Stale-cache export test skips without pandas (REV-TEST-4)
+
+- `tests/test_stale_cache.py`: the unchanged-source scenario is now two tests.
+  The export half requires pandas through the new `tests/_util.have_module`
+  probe and skips visibly (`pandas not installed (csv export)`) instead of
+  failing on `export csv needs pandas`; the plot half requires matplotlib the
+  same way and no longer sits behind the export half. The behaviour under test
+  is unchanged; every tabular export format (`csv`, `latex`) needs pandas, so
+  there is no pandas-free export to switch to. With both libraries missing the
+  full runner now reports no failure in either backend mode.
+
+### `lkpr-rs tui`: interactive terminal front end (UI-2)
+
+- New subcommand `lkpr-rs tui [--python PATH] [--log FILE] [--timeout SECONDS]`:
+  Setup → Check → Confirm → Running → Result/Error on one screen, driving the
+  same `exec --capabilities` and `run --events` backend commands as `doctor`
+  and `thermo-summary`. Each run sends a complete request with a fresh UUID
+  `request_id` and the Result screen shows only the snapshot that answers it
+  (a mismatch is `stale_snapshot`); lifecycle events from the backend's stderr
+  are listed with elapsed seconds (no percentage), other stderr lines are kept
+  as a bounded tail with control characters escaped. `c` or Ctrl-C cancels
+  through the backend (SIGINT) and shows the backend's own final state; `s`
+  writes the raw snapshot (and `<name>.stderr.txt` for the tail) to a new file
+  only. The Result report is the `thermo-summary` text; `--json` is rejected.
+- Without an interactive terminal on stdin and stdout, or with `TERM` unset or
+  `dumb`, `tui` exits 2 with a message pointing to `thermo-summary`. Raw mode
+  and the alternate screen are restored on quit (0), Ctrl-C (130), SIGTERM or
+  SIGHUP (1), a terminal that hung up (1, `terminal_error: the terminal hung
+  up`; detected with `poll(2)` before crossterm reads the dead tty, which would
+  spin forever) and panic; whatever is still in flight is cancelled through the
+  backend and waited for before the process leaves. `doctor` and
+  `thermo-summary` are unchanged (stderr inherited).
+- Confirm, Result and Error scroll with Up/Down and PgUp/PgDn; backend stderr
+  lines longer than the body are clipped; the event list (64) and the stderr
+  tail (200 lines) are bounded; a worker thread that panics is shown as
+  `internal_error` instead of hanging the screen; `s` refuses before writing
+  anything when `<name>.stderr.txt` already exists. Below 80x24 the notice
+  names Ctrl-C as the way out.
+- Dependencies added: `ratatui` 0.30.2, `crossterm` 0.29.0 (`rust-version`
+  stays 1.98). See `docs/agent/UI-2.md`.
+
+### `lkpr-rs` stops stragglers that keep the backend's stdout open (REV-RS-3)
+
+- When the Python backend exits but a process in its group still holds the
+  stdout pipe, `lkpr-rs` now stops that process group (SIGTERM, 2 s grace,
+  SIGKILL) after the existing 5 s wait instead of leaving it running. The run
+  still fails with `backend_stdout_held_open` (exit 1); the message now says
+  the process group was signalled. A straggler also held the inherited stderr
+  open, which blocked any pipeline reading `lkpr-rs` output until it exited.
+
+### `lkpr-rs` human mode survives closed pipes and escapes control characters (REV-RS-2)
+
+- `lkpr-rs` without `--json` now reports a stdout write failure (closed pipe,
+  full disk) as `output_write_failed` with exit 1, as `--json` already did,
+  instead of panicking with exit 101 after the job ran; `--help` and
+  `--version` behave the same, and an error line that cannot be written to
+  stderr keeps the exit status 1 or 2.
+- Strings from the backend (error messages, warnings, captured stderr, paths,
+  column names) are shown with control characters escaped (`\u{1b}`, `\r`,
+  `\n`), so a crafted log cannot inject terminal escape sequences or table
+  rows. `--json` output is unchanged.
+
+### `lkpr-rs` reports non-UTF-8 arguments as usage errors (REV-RS-1)
+
+- `lkpr-rs` exits 2 with a message naming the argument when a command-line
+  argument (for example a `--log` path) is not valid UTF-8; before it
+  panicked with exit 101. A non-UTF-8 `LKPR_PYTHON` is reported as such, with
+  the remedy, instead of "no Python environment selected", and an empty path
+  from `--python` or `LKPR_PYTHON` is the same usage error (exit 2).
+
+### Dump atom rows reject non-standard separators (REV-IO-10)
+
+- `DumpReader` raises `ValueError` (file, step, row, code point) when an atom
+  row uses a whitespace character other than space or tab as a separator, for
+  example a no-break space or a vertical tab. Before, such a row passed the
+  width check and the native parser and the NumPy fallback returned different
+  columns without warning. CR or FF inside a row keeps raising the existing
+  row-count error. Dumps written by LAMMPS are unaffected.
+- Follow-up (PR #85): the streaming reader opens the dump as UTF-8 whatever
+  the locale, as `read_frame` already decoded it, so a C locale no longer turns
+  the report into `UnicodeDecodeError`; the row number counts CR and CRLF line
+  ends like LF.
+
+### Concurrent verifier runs keep separate evidence (REV-VERIFY-2)
+
+- Two `verify.sh` runs in the same second for the same commit and mode no
+  longer share and overwrite one evidence directory; the second gets
+  `<stamp>-2-<sha>-<mode>`. Existing evidence is never reused or deleted.
+
+### Wrapped positions are half-open and idempotent (REV-GEOM-1)
+
+- `lammpkeeper.core.geometry.wrap_positions` never returns a point on the
+  upper periodic face, and wrapping its result again changes nothing (before:
+  -1e-17 became 1.0, then 0.0). Already-wrapped points keep their exact values.
+  Tilted cells allow a small documented rounding tolerance when the result is
+  converted back to fractions.
+
+### Prep reads Masses in conventional data files (REV-PREP-4)
+
+- The prep data-file inspector now reads a `Masses` section followed by a
+  blank line, as LAMMPS and prep's own writer lay it out. Before, it reported
+  no masses for such files. Generated structures are unchanged.
+
+### Plot redo/edit accept the plot names users type (REV-UI-2)
+
+- `plot redo charge` (and `spin`, `oar`, `penetration`, `dissociation`,
+  `charge_z`) now finds the recipe saved by `plot charge`; the stored key
+  names (`charge_evolution`, …) keep working and saved defaults stay readable.
+
+### Far-unwrapped RDF coordinates are exact or rejected (REV-ANALYSIS-6)
+
+- `compute_rdf` rejects periodic coordinates more than 2^45 box lengths from
+  the box origin, on both pair backends alike. Below that, the SciPy path now
+  finds every pair the fallback path counts; before, far-unwrapped coordinates
+  could lose pairs on the SciPy path only. Ordinary results are unchanged.
+
+### pair_coeff species maps use exact style names (REV-IO-9)
+
+- In hybrid inputs, only sub-styles with an exact LAMMPS name from the
+  ADR-0005 table (pace, pace/kk, reaxff, reax/c, hdnnp, ...) provide a species
+  map. Names that only contain such a word (`ace`, `n2p2`, `mypace`) no
+  longer do. Real LAMMPS inputs and prep inputs map as before.
+
+### Thermo steps beyond 2^53 are rejected (REV-IO-5)
+
+- `parse_log` rejects a thermo Step that is not a whole number below 2^53 in
+  absolute value. Larger counters cannot be stored exactly as float64:
+  2^53 and 2^53+1 used to become the same value with zero elapsed steps and
+  no warning. Ordinary logs are unchanged.
+
+### Short or long dump rows are rejected (REV-IO-3)
+
+- Every atom row must have exactly the header's number of columns, on the
+  native and NumPy readers alike, even when only some columns are requested.
+  Before, a short row could pass when only its first columns were read.
+
+### Dump changes during reading are detected (REV-IO-2)
+
+- A dump file that is appended to, truncated, replaced or deleted while it is
+  being read now stops the read with an error, before any changed frame or new
+  atom type is used. Before, an appended frame could add a new atom type
+  silently. Unchanged files read exactly as before.
+
+### CLI flag and display-setting failures are reported (REV-UI-4)
+
+- `lammps_post --dpi/--theme/--save-format` with a bad value now exits 1 with
+  a one-line error instead of a traceback; `--dpi 0` is rejected, not ignored.
+- An explicit `--find` that finds nothing exits 1 (interactive `find` is
+  unchanged).
+- `--batch` together with `--analyze` or `--plot` is now a usage error
+  (exit 2); before, the batch script was silently skipped.
+- `set dpi|fontsize|linewidth|markersize|grid_alpha|figsize|z_focus` reject
+  nonfinite, non-positive, out-of-range or reversed values without changing
+  the session.
+
+### Parser edge cases fail or work visibly (REV-IO-8)
+
+- `parse_log` rejects a thermo header pair that maps to the same quantity
+  (for example `Temp` with `c_temp_mobile`, or `Press` with `Pressure`) and
+  names both columns; before, the last column silently replaced the first.
+- Density profiles accept frames that carry only a typed cell, and warn when
+  an explicit z range meets an empty trajectory.
+- The indexed dump reader recognises a frame only at an exact `ITEM: TIMESTEP`
+  line, as the streaming reader does.
+
 ### Menu history kept across inline commands (REV-OPS-1)
 
 - `lkpr` menu: running an inline `prep <cmd>` or `post <cmd>` no longer
@@ -73,6 +349,8 @@ on 2026-10-26; that tag predates the unreleased fixes below.
   name not ending in `.txt` was silently replaced by `summary.txt`.
 - `plot pressure` on a log without Press or Pxx/Pyy/Pzz fails; `plot all`
   skips that plot with a notice.
+- Follow-up: `export summary <path>` again creates the output directory on a
+  fresh session, as before (a REV-UI-3 regression found by REV-VERIFY-3).
 
 ### Analysis parameters are validated (REV-ANALYSIS-8)
 

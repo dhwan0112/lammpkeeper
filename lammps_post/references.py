@@ -63,11 +63,39 @@ def _hexagonal_cell(a, c):
 def _cell_from_params(a, b, c, alpha, beta, gamma):
     """Build row lattice vectors from lengths in Å and angles in degrees.
 
-    Place a along x and b in the xy plane, choosing nonnegative c_z. alpha,
-    beta and gamma are respectively the b-c, a-c and a-b angles. The square
-    root clips a negative residual to zero; this is not a general validation
-    of physically valid cell parameters, and degenerate cells remain unusable.
+    Place a along x and b in the xy plane, choosing positive c_z. alpha,
+    beta and gamma are respectively the b-c, a-c and a-b angles. Every length
+    must be a finite positive number and every angle a finite number strictly
+    between 0 and 180 degrees; the three angles must also describe a cell of
+    positive volume, i.e. ``1 - cos²α - cos²β - cos²γ + 2 cosα cosβ cosγ > 0``
+    (each angle smaller than the sum of the other two and the three summing
+    to less than 360 degrees). The residual is compared against 1e-12 rather
+    than 0 so that exact boundary triples such as 120/120/120, whose residual
+    rounds to about +1e-15, are rejected too. Bools, numpy bools and strings
+    are not numbers here. Anything else raises ValueError naming the
+    offending parameter; no value is clipped or defaulted.
     """
+    params = {'a': a, 'b': b, 'c': c, 'alpha': alpha, 'beta': beta, 'gamma': gamma}
+    for name, value in params.items():
+        if isinstance(value, (bool, np.bool_, str, bytes)):
+            raise ValueError(f'cell parameter {name} must be a number, got {value!r}')
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f'cell parameter {name} must be a number, got {value!r}') from None
+        if not np.isfinite(number):
+            raise ValueError(f'cell parameter {name} must be finite, got {value!r}')
+        params[name] = number
+    for name in ('a', 'b', 'c'):
+        if params[name] <= 0.0:
+            raise ValueError(f'cell length {name} must be positive, got {params[name]:g}')
+    for name in ('alpha', 'beta', 'gamma'):
+        if not 0.0 < params[name] < 180.0:
+            raise ValueError(f'cell angle {name} must lie strictly between 0 and 180 degrees, '
+                             f'got {params[name]:g}')
+    a, b, c = params['a'], params['b'], params['c']
+    alpha, beta, gamma = params['alpha'], params['beta'], params['gamma']
+
     alpha_r = np.radians(alpha)
     beta_r = np.radians(beta)
     gamma_r = np.radians(gamma)
@@ -75,11 +103,21 @@ def _cell_from_params(a, b, c, alpha, beta, gamma):
     cos_a, cos_b, cos_g = np.cos(alpha_r), np.cos(beta_r), np.cos(gamma_r)
     sin_g = np.sin(gamma_r)
 
+    # Squared volume of the unit parallelepiped: V = abc * sqrt(residual).
+    residual = 1.0 - cos_a ** 2 - cos_b ** 2 - cos_g ** 2 + 2.0 * cos_a * cos_b * cos_g
+    # The residual is dimensionless and its rounding error is ~1e-15, so a
+    # strict `> 0` test would accept exact boundary triples (120/120/120
+    # evaluates to +1e-15) and build a cell with c_z ~ 1e-8.
+    if residual <= 1e-12:
+        raise ValueError(f'cell angles alpha={alpha:g}, beta={beta:g}, gamma={gamma:g} do not '
+                         f'describe a cell with positive volume; each angle must be smaller than '
+                         f'the sum of the other two and the three must sum to less than 360 degrees')
+
     v2 = b * cos_g
     v3 = b * sin_g
     w2 = c * cos_b
     w3 = c * (cos_a - cos_b * cos_g) / sin_g
-    w4 = np.sqrt(max(0, c**2 - w2**2 - w3**2))
+    w4 = c * np.sqrt(residual) / sin_g
 
     return np.array([
         [a, 0, 0],
@@ -97,69 +135,84 @@ def _frac_to_cart(frac_coords, cell):
     return frac_coords @ cell
 
 
+_SYMOP_TERM = re.compile(r'([+-]?)(?:(\d+)\*?)?([xyz])|([+-]?)(\d+/\d+|\d*\.\d+|\d+\.?\d*)')
+
+
+def _parse_symop(symop_str):
+    """
+    Parse one CIF xyz symmetry operator into (rotation, translation).
+
+    The grammar is the conventional one: exactly three comma-separated
+    components; each component is a sum of terms where a term is a signed
+    coordinate (``x``, ``-y``, ``+z``, optionally with an integer coefficient
+    such as ``2*x``) or a signed numeric translation (``1/2``, ``0.5``,
+    ``.25``, ``1``). Case and whitespace are ignored; every term after the
+    first must carry its own sign, and nothing else may appear. The rotation
+    part must be unimodular (determinant +1 or -1), which every space-group
+    operation is in lattice coordinates; a singular or scaled operator is not
+    a symmetry operation and is rejected rather than applied.
+
+    Raises ValueError naming the operator, the component and the offending
+    text for anything outside that grammar. No eval is involved.
+    """
+    if not isinstance(symop_str, str):
+        raise ValueError(f'symmetry operation must be a string, got {type(symop_str).__name__}')
+    components = symop_str.lower().split(',')
+    if len(components) != 3:
+        raise ValueError(f'symmetry operation {symop_str!r} has {len(components)} comma-separated '
+                         f'component(s); exactly three (x, y, z) are required')
+    rotation = np.zeros((3, 3))
+    translation = np.zeros(3)
+    for i, component in enumerate(components):
+        expr = re.sub(r'\s+', '', component)
+        if not expr:
+            raise ValueError(f'symmetry operation {symop_str!r}: component {i + 1} is empty')
+        pos = 0
+        while pos < len(expr):
+            m = _SYMOP_TERM.match(expr, pos)
+            if m is None:
+                raise ValueError(f'symmetry operation {symop_str!r}: component {i + 1} '
+                                 f'({component.strip()!r}) has unrecognized text {expr[pos:]!r}; '
+                                 f'only signed x/y/z terms and numeric or fractional '
+                                 f'translations are supported')
+            sign, coeff, axis, const_sign, const = m.groups()
+            if pos > 0 and not (sign or const_sign):
+                raise ValueError(f'symmetry operation {symop_str!r}: component {i + 1} '
+                                 f'({component.strip()!r}) has term {m.group(0)!r} without an '
+                                 f'explicit sign after {expr[:pos]!r}')
+            if axis:
+                value = float(coeff) if coeff else 1.0
+                rotation[i, 'xyz'.index(axis)] += -value if sign == '-' else value
+            else:
+                if '/' in const:
+                    num, den = const.split('/')
+                    if int(den) == 0:
+                        raise ValueError(f'symmetry operation {symop_str!r}: component {i + 1} '
+                                         f'has translation {const!r} with a zero denominator')
+                    value = int(num) / int(den)
+                else:
+                    value = float(const)
+                translation[i] += -value if const_sign == '-' else value
+            pos = m.end()
+    det = float(np.linalg.det(rotation))
+    if abs(abs(det) - 1.0) > 1e-9:
+        raise ValueError(f'symmetry operation {symop_str!r} has rotation determinant {det:g}; '
+                         f'a space-group operation must be unimodular (determinant +1 or -1)')
+    return rotation, translation
+
+
 def _apply_symop(symop_str, frac):
     """
     Apply a symmetry operation string (e.g., '-x, y+1/2, -z+1/2') to
-    fractional coordinates. Returns new fractional position.
+    fractional coordinates. Returns the new fractional position, which may lie
+    outside the unit cell; wrapping and duplicate handling belong to
+    _expand_symmetry.
 
-    Recognize signed coordinate terms and numeric/fractional translations
-    through tokenization, not eval. This handles the conventional simple xyz
-    expressions used by the built-ins, but is not an arbitrary expression
-    parser or syntax validator. Wrapping and duplicate handling belong to
-    _expand_symmetry, so the result here may lie outside the unit cell.
-    Unrecognized characters/terms are not rejected, and exactly three comma
-    components are assumed rather than checked: input needs external validation.
+    The operator is parsed by _parse_symop, so a malformed or non-unimodular
+    operator raises ValueError instead of silently contributing zero.
     """
-    result = np.zeros(3)
-    parts = [s.strip() for s in symop_str.split(',')]
-
-    for i, part in enumerate(parts):
-        val = 0.0
-        # Parse each term in the expression
-        part = part.replace(' ', '')
-        # Handle fractions like 1/2, 1/4, 3/4
-        tokens = re.findall(r'[+-]?(?:\d+/\d+|[xyz]|\d+\.?\d*)', part)
-
-        for token in tokens:
-            if 'x' in token:
-                coeff = token.replace('x', '')
-                if coeff in ('', '+'):
-                    coeff = 1.0
-                elif coeff == '-':
-                    coeff = -1.0
-                else:
-                    coeff = float(coeff)
-                val += coeff * frac[0]
-            elif 'y' in token:
-                coeff = token.replace('y', '')
-                if coeff in ('', '+'):
-                    coeff = 1.0
-                elif coeff == '-':
-                    coeff = -1.0
-                else:
-                    coeff = float(coeff)
-                val += coeff * frac[1]
-            elif 'z' in token:
-                coeff = token.replace('z', '')
-                if coeff in ('', '+'):
-                    coeff = 1.0
-                elif coeff == '-':
-                    coeff = -1.0
-                else:
-                    coeff = float(coeff)
-                val += coeff * frac[2]
-            elif '/' in token:
-                num, den = token.split('/')
-                val += float(num) / float(den)
-            elif token:
-                try:
-                    val += float(token)
-                except ValueError:
-                    pass
-
-        result[i] = val
-
-    return result
+    rotation, translation = _parse_symop(symop_str)
+    return rotation @ np.asarray(frac, dtype=float) + translation
 
 
 def _expand_symmetry(asym_atoms, symops):
@@ -177,12 +230,16 @@ def _expand_symmetry(asym_atoms, symops):
     have distinct keys across the periodic seam, while nearby interior sites
     may collapse into one key. Neither behavior measures site separation in Å.
     """
+    # Parse every operator before generating any site, so a malformed
+    # operation rejects the whole expansion instead of a partial cell.
+    parsed = [_parse_symop(op) for op in symops]
     all_atoms = []
     seen = set()
 
     for elem, frac in asym_atoms:
-        for op in symops:
-            new_frac = _apply_symop(op, np.array(frac, dtype=float))
+        frac = np.asarray(frac, dtype=float)
+        for rotation, translation in parsed:
+            new_frac = rotation @ frac + translation
             # Wrap to [0, 1)
             new_frac = new_frac % 1.0
             # Round for duplicate detection
@@ -421,6 +478,15 @@ def _validate_cif_site_constraints(fields, col_map, context):
                              'nominal occupancy 1 is supported; no partial/unknown-site weighting')
 
 
+def _symop_loop_row(line):
+    """Return the operator text of one symmetry-loop row (quotes and id removed)."""
+    rest = re.sub(r'^\d+\s+', '', line.strip())
+    quoted = re.match(r"""^(?:'([^']*)'|"([^"]*)")""", rest)
+    if quoted:
+        return quoted.group(1) if quoted.group(1) is not None else quoted.group(2)
+    return rest
+
+
 def parse_cif(source):
     """
     Parse a CIF file to extract crystal structure data.
@@ -435,8 +501,10 @@ def parse_cif(source):
         {'name': str, 'cell': 3x3 array, 'atoms': [(elem, [fx,fy,fz]), ...]}
     Returns None for a missing source, failed COD fetch, missing cell lengths
     or absent usable atom rows; local file read errors may propagate. Raises
-    ValueError when symmetry cannot be established: supply explicit symmetry
-    operations, or declare P1. A named non-P1 group alone is not expanded from
+    ValueError for an invalid cell (a present but non-numeric length or angle,
+    or lengths/angles that cannot form a cell: 'CIF cell parameters are
+    invalid: ...'). Raises ValueError when symmetry cannot be established:
+    supply explicit symmetry operations, or declare P1. A named non-P1 group alone is not expanded from
     a space-group database. Unsupported occupancy/disorder or ambiguous guarded
     site input also raises, with source/line and site metadata where available;
     no partially filtered crystal is returned.
@@ -450,12 +518,15 @@ def parse_cif(source):
 
     Atom-site headers are case-insensitive. Guarded rows require complete simple
     line-based fields (including quotes and inline comments); unguarded rows keep
-    the legacy whitespace subset. Numeric coordinate uncertainties are stripped
-    and absent/unusable angles default to 90 degrees. Anisotropic motion, multiple
-    data blocks and sophisticated multiline CIF constructs are not interpreted.
-    Symmetry-loop matching retains its legacy subset; explicit operators take
-    precedence without validating every operator or declared group. Invalid
-    finite/nonfinite cells/coordinates are not comprehensively rejected here.
+    the legacy whitespace subset. Numeric coordinate uncertainties are stripped;
+    absent angles default to 90 degrees, while a present but non-numeric angle
+    raises ValueError. Anisotropic motion, multiple data blocks and
+    sophisticated multiline CIF constructs are not interpreted. Symmetry-loop
+    matching retains its legacy subset; every symmetry-loop row found is
+    validated as an operator (an invalid row raises ValueError), but the
+    declared space group is not checked against the operators. Cell lengths
+    and angles are validated; fractional coordinates are not range- or
+    finiteness-checked here.
     """
     # ── Fetch CIF content ──
     if source.lower().startswith('cod:'):
@@ -500,19 +571,38 @@ def parse_cif(source):
         except ValueError:
             return None
 
-    # Cell parameters
-    a = _strip_uncertainty(_get_value('_cell_length_a'))
-    b = _strip_uncertainty(_get_value('_cell_length_b'))
-    c = _strip_uncertainty(_get_value('_cell_length_c'))
-    alpha = _strip_uncertainty(_get_value('_cell_angle_alpha')) or 90.0
-    beta = _strip_uncertainty(_get_value('_cell_angle_beta')) or 90.0
-    gamma = _strip_uncertainty(_get_value('_cell_angle_gamma')) or 90.0
+    # Cell parameters. An absent length is reported as missing (None result,
+    # as before); an absent angle takes the conventional 90 degrees. A tag
+    # that is present but not a number (including the CIF unknown markers
+    # '.' and '?') and any geometrically invalid value raise ValueError, so a
+    # wrong cell is never built silently.
+    def _cell_param(tag, default=None):
+        """Return the CIF cell tag as a float with any uncertainty stripped, or
+        ``default`` when the tag is absent; raise ValueError when the tag is
+        present but not a number."""
+        raw = _get_value(tag)
+        if raw is None:
+            return default
+        value = _strip_uncertainty(raw)
+        if value is None:
+            raise ValueError(f'CIF {tag} value {raw!r} is not a number')
+        return value
+
+    a = _cell_param('_cell_length_a')
+    b = _cell_param('_cell_length_b')
+    c = _cell_param('_cell_length_c')
+    alpha = _cell_param('_cell_angle_alpha', 90.0)
+    beta = _cell_param('_cell_angle_beta', 90.0)
+    gamma = _cell_param('_cell_angle_gamma', 90.0)
 
     if a is None or b is None or c is None:
         print("  CIF: Missing cell parameters.")
         return None
 
-    cell = _cell_from_params(a, b, c, alpha, beta, gamma)
+    try:
+        cell = _cell_from_params(a, b, c, alpha, beta, gamma)
+    except ValueError as exc:
+        raise ValueError(f'CIF cell parameters are invalid: {exc}') from None
 
     # Chemical name
     name = _get_value('_chemical_name_mineral') or _get_value('_chemical_formula_sum') or source
@@ -642,12 +732,17 @@ def parse_cif(source):
                 line = line.strip()
                 if not line or line.startswith('#'):
                     continue
-                # Extract the symmetry operation (may have a number prefix)
-                # Format: "1 'x, y, z'" or "'x, y, z'" or "x, y, z"
-                op = re.sub(r"^\d+\s+", '', line)  # Remove leading number
-                op = op.strip("'\"")
-                if ',' in op:
-                    symops.append(op)
+                # Row formats: "1 'x, y, z'", "'x, y, z'", "x, y, z". A quoted
+                # operator may be followed by further loop columns; an
+                # unquoted one is the rest of the row. Every row must be a
+                # valid operator: nothing is skipped silently.
+                op = _symop_loop_row(line)
+                try:
+                    _parse_symop(op)
+                except ValueError as exc:
+                    raise ValueError(f'CIF symmetry loop ({tag}) row {line!r} is not a '
+                                     f'valid operator: {exc}') from None
+                symops.append(op)
             break
 
     if not symops:
@@ -687,37 +782,65 @@ def parse_cif(source):
 # Reference RDF Computation
 # ═══════════════════════════════════════════════════════════════
 
-def compute_reference_rdf(phase_or_crystal, pair=('Fe', 'O'), r_max=6.0,
-                          n_bins=200, supercell=(4, 4, 4)):
+def _lattice_image_offsets(cell, r_max):
+    """Integer lattice translations that can bring a site pair within r_max.
+
+    The displacement between two sites is ``(f + n) @ cell`` with the
+    fractional difference ``f`` wrapped to [-0.5, 0.5] and ``n`` an integer
+    vector. Its component along the normal of the plane spanned by the other
+    two lattice vectors is ``(f_i + n_i) * w_i``, where ``w_i = V / |a_j x a_k|``
+    is the perpendicular width of the cell along lattice direction i. A
+    distance below r_max therefore needs ``|n_i| < r_max / w_i + 1/2`` on every
+    axis, so the box ``|n_i| <= ceil(r_max / w_i + 1/2)`` contains every image
+    that can contribute, for any cell shape. Raises ValueError for a cell that
+    is not a finite 3x3 matrix, for a singular cell (whose widths are
+    undefined) and for a non-positive or non-finite r_max.
+    """
+    cell = np.asarray(cell, dtype=float)
+    if cell.shape != (3, 3) or not np.all(np.isfinite(cell)):
+        raise ValueError('reference cell must be a finite 3x3 matrix of lattice-vector rows')
+    volume = abs(float(np.linalg.det(cell)))
+    if volume <= 0.0:
+        raise ValueError('reference cell is singular (zero volume); periodic images cannot be enumerated')
+    if not np.isfinite(r_max) or r_max <= 0.0:
+        raise ValueError(f'r_max must be a positive distance, got {r_max!r}')
+    widths = np.array([volume / np.linalg.norm(np.cross(cell[(i + 1) % 3], cell[(i + 2) % 3]))
+                       for i in range(3)])
+    bounds = np.ceil(r_max / widths + 0.5).astype(int)
+    grids = np.meshgrid(*[np.arange(-m, m + 1) for m in bounds], indexing='ij')
+    return np.stack([g.ravel() for g in grids], axis=1)
+
+
+def compute_reference_rdf(phase_or_crystal, pair=('Fe', 'O'), r_max=6.0, n_bins=200):
     """
     Compute the ideal g(r) from a crystal structure.
 
-    Replicate row-vector unit cells, histogram directed element-A to element-B
-    distances and normalize by N_A times spherical-shell volume times N_B/V.
-    Thus identical-element pairs retain both directions; separations <= 0.01 Å
-    (including self pairs) and >= r_max are excluded. The ideal static lattice
-    has sharp bin-dependent peaks, not a thermally broadened experimental RDF.
+    Every element-A site of the unit cell is paired with every periodic image
+    of every element-B site closer than r_max. The images are enumerated
+    exactly from the cell's perpendicular widths (``_lattice_image_offsets``),
+    so every neighbour shell inside the cutoff is complete for any cutoff and
+    any cell shape, including hexagonal and triclinic cells. No supercell,
+    minimum-image convention or half-cell restriction is involved, and the
+    unit cell is used as is: a cutoff larger than the cell simply enumerates
+    more images. A singular cell raises ValueError.
 
-    Periodicity is applied in all three dimensions by rounding fractional
-    displacements in the supercell basis. This is componentwise fractional
-    wrapping, not a general closest-lattice-vector search for arbitrarily skew
-    cells. Supply a suitable cell/supercell and cutoff so intended neighbor
-    shells are represented without missing repeated images. No finite-boundary
-    shell correction, automatic replication-size choice or input validation
-    of these geometric assumptions is performed.
-    Even the default fourfold alpha-Fe supercell has half-side 5.733 Å, below
-    the default 6 Å cutoff; its outer shells therefore lack a complete image
-    population. All pairs use N_B/V, not (N_B-1)/V for identical elements.
+    Directed element-A to element-B distances are histogrammed and normalized
+    by N_A times spherical-shell volume times N_B/V. Thus identical-element
+    pairs retain both directions; separations <= 0.01 Å (including self pairs)
+    and >= r_max are excluded. The ideal static lattice has sharp bin-dependent
+    peaks, not a thermally broadened experimental RDF. All pairs use N_B/V,
+    not (N_B-1)/V for identical elements.
 
     Args:
         phase_or_crystal: str (key in CRYSTAL_DB) or dict (from parse_cif)
         pair:      tuple — (element_a, element_b) for the RDF pair
         r_max:     float — Maximum radial distance (Å)
         n_bins:    int — Number of histogram bins
-        supercell: tuple — (nx, ny, nz) supercell dimensions
 
     Returns:
-        dict: {'r', 'g', 'label', 'phase'} or None if failed
+        dict: {'r', 'g', 'label', 'phase'} or None if the phase name is
+        unknown, the argument is neither a str nor a dict, or either element
+        of the pair is absent
     """
     if isinstance(phase_or_crystal, str):
         if phase_or_crystal not in CRYSTAL_DB:
@@ -730,59 +853,30 @@ def compute_reference_rdf(phase_or_crystal, pair=('Fe', 'O'), r_max=6.0,
     else:
         return None
 
-    cell = np.array(crystal['cell'])
+    cell = np.asarray(crystal['cell'], dtype=float)
     atoms_list = crystal['atoms']
+    elements = np.array([elem for elem, _ in atoms_list], dtype=object)
+    frac_all = np.array([frac for _, frac in atoms_list], dtype=float).reshape(-1, 3)
 
-    nx, ny, nz = supercell
-    supercell_matrix = cell * np.array([[nx], [ny], [nz]])
-
-    # Scale each lattice-vector row independently. Dividing translated unit-cell
-    # fractions by replication counts expresses positions in that larger basis.
-    # Build supercell positions
-    all_positions = []
-    all_elements = []
-
-    for ix in range(nx):
-        for iy in range(ny):
-            for iz in range(nz):
-                for elem, frac in atoms_list:
-                    frac = np.array(frac, dtype=float)
-                    # Shift to supercell image
-                    shifted = (frac + np.array([ix, iy, iz])) / np.array([nx, ny, nz])
-                    # Fractional -> Cartesian in supercell
-                    cart = shifted @ supercell_matrix
-                    all_positions.append(cart)
-                    all_elements.append(elem)
-
-    all_positions = np.array(all_positions)
-    all_elements = np.array(all_elements)
-
-    vol = abs(np.linalg.det(supercell_matrix))
-    inv_cell = np.linalg.inv(supercell_matrix)
-
-    # Select atom types
     elem_a, elem_b = pair
-    mask_a = all_elements == elem_a
-    mask_b = all_elements == elem_b
-    pos_a = all_positions[mask_a]
-    pos_b = all_positions[mask_b]
-
-    if len(pos_a) == 0 or len(pos_b) == 0:
+    frac_a = frac_all[elements == elem_a]
+    frac_b = frac_all[elements == elem_b]
+    if len(frac_a) == 0 or len(frac_b) == 0:
         return None
 
-    # Compute pairwise distances with minimum image convention
-    # Work in the lattice basis so the reference does not discard hexagonal or
-    # other oblique cell angles. Componentwise wrapping has the skew-cell
-    # limitation documented above; it is not a universal triclinic MIC solver.
+    offsets = _lattice_image_offsets(cell, r_max)
+    vol = abs(float(np.linalg.det(cell)))
+
     dr = r_max / n_bins
     hist = np.zeros(n_bins)
 
-    for p in pos_a:
-        d = pos_b - p
-        frac_d = d @ inv_cell
+    for fa in frac_a:
+        # Wrap the fractional difference to [-0.5, 0.5]; the enumerated
+        # integer offsets then cover every image inside the cutoff.
+        frac_d = frac_b - fa
         frac_d -= np.round(frac_d)
-        d = frac_d @ supercell_matrix
-        r = np.linalg.norm(d, axis=1)
+        d = (frac_d[:, None, :] + offsets[None, :, :]) @ cell
+        r = np.linalg.norm(d, axis=2).ravel()
         valid = (r > 0.01) & (r < r_max)
         bi = (r[valid] / dr).astype(int)
         bi = bi[bi < n_bins]
@@ -792,8 +886,8 @@ def compute_reference_rdf(phase_or_crystal, pair=('Fe', 'O'), r_max=6.0,
     bins_edge = np.linspace(0, r_max, n_bins + 1)
     r_centers = (bins_edge[:-1] + bins_edge[1:]) / 2
     shell_vol = (4 / 3) * np.pi * (bins_edge[1:] ** 3 - bins_edge[:-1] ** 3)
-    rho_b = len(pos_b) / vol
-    g = hist / (len(pos_a) * shell_vol * rho_b)
+    rho_b = len(frac_b) / vol
+    g = hist / (len(frac_a) * shell_vol * rho_b)
 
     return {
         'r': r_centers,

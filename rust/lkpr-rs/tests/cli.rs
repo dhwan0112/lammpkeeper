@@ -3,7 +3,9 @@
 //! forced-termination paths without needing Python or lammpkeeper. The real
 //! backend is exercised by `tests/test_rust_cli.py` in the Python suite.
 
+use std::ffi::OsStr;
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -468,16 +470,175 @@ fn ctrl_c_works_while_the_backend_never_reads_a_large_request() {
     assert!(String::from_utf8_lossy(&o.stdout).contains("cancelled"));
 }
 
-/// A grandchild holding stdout open after exit is reported, not waited on.
+/// A grandchild holding stdout open after exit is reported, not waited on,
+/// and is stopped with the backend's process group (REV-RS-3, audit E-4): a
+/// holder that honours SIGTERM and one that ignores it (SIGKILL after the
+/// grace) are both gone when `lkpr-rs` returns. The holder also inherits the
+/// stderr pipe, so a consumer of `lkpr-rs` is unblocked only once it is gone.
 #[test]
-fn stdout_held_open_after_exit_is_reported_not_waited_forever() {
-    let dir = tempdir("heldopen");
-    // Prints a complete snapshot, then leaves a background process holding stdout.
-    let py = fake(
-        &dir,
-        "cat >/dev/null\necho '{\"job_schema_version\":1,\"state\":\"succeeded\"}'\n(sleep 30) 2>/dev/null &\nexit 0",
-    );
-    let child = Command::new(bin())
+fn stdout_held_open_after_exit_is_reported_and_the_holder_stopped() {
+    for (tag, holder) in [
+        ("term", "exec sleep 20"),
+        ("kill", "trap '' TERM; exec sleep 20"),
+    ] {
+        let dir = tempdir(&format!("heldopen-{tag}"));
+        let pid_file = dir.join("pid");
+        // Prints a complete snapshot, then leaves a background process holding stdout.
+        let py = fake(
+            &dir,
+            &format!(
+                "cat >/dev/null\necho '{{\"job_schema_version\":1,\"state\":\"succeeded\"}}'\n\
+                 ({holder}) &\necho $! > '{}'\nexit 0",
+                pid_file.display()
+            ),
+        );
+        let child = Command::new(bin())
+            .args([
+                "thermo-summary",
+                "--python",
+                py.to_str().unwrap(),
+                "--log",
+                "a",
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let start = Instant::now();
+        let holder_pid = await_pid(&pid_file);
+        let o = wait_bounded(child, Duration::from_secs(40));
+        let elapsed = start.elapsed();
+        assert_eq!(o.status.code(), Some(1), "{tag}: {}", stderr(&o));
+        assert!(
+            stderr(&o).contains("backend_stdout_held_open")
+                && stderr(&o).contains("process group was signalled"),
+            "{tag}: {}",
+            stderr(&o)
+        );
+        // STDOUT_CLOSE_WAIT (5 s) plus at most KILL_GRACE (2 s) for the TERM-ignoring
+        // holder; a surviving holder keeps stderr open for its full 20 s instead.
+        assert!(elapsed < Duration::from_secs(15), "{tag}: {elapsed:?}");
+        assert!(wait_gone(holder_pid), "{tag}: holder {holder_pid} survived");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// A non-UTF-8 argument is a usage error (exit 2) that names the argument and
+/// the UTF-8 requirement; before REV-RS-1 `std::env::args()` panicked (exit 101).
+#[test]
+fn non_utf8_arguments_are_usage_errors() {
+    let o = Command::new(bin())
+        .arg("thermo-summary")
+        .arg("--log")
+        .arg(OsStr::from_bytes(b"run\xff.log"))
+        .arg("--python")
+        .arg("/nonexistent/lkpr-python")
+        .env_remove("LKPR_PYTHON")
+        .output()
+        .unwrap();
+    let err = stderr(&o);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(err.contains("argument 3 is not valid UTF-8"), "{err}");
+    assert!(err.contains("accepts only UTF-8"), "{err}");
+    assert!(err.contains("symlink"), "{err}");
+    assert!(err.contains("usage:"), "{err}");
+    assert!(!err.contains("panicked"), "{err}");
+
+    // The position is counted over every argument, not only option values:
+    // a bad command name is argument 1, a bad `--python` value argument 3.
+    // `--help` with a bad second argument is a usage error, not help.
+    for (args, position) in [
+        (vec![b"\xffdoctor".as_slice()], 1),
+        (vec![b"doctor".as_slice(), b"--python", b"/x\xff"], 3),
+        (vec![b"--help".as_slice(), b"\xff"], 2),
+    ] {
+        let o = Command::new(bin())
+            .args(args.iter().map(|a| OsStr::from_bytes(a)))
+            .env_remove("LKPR_PYTHON")
+            .output()
+            .unwrap();
+        let err = stderr(&o);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {err}");
+        assert!(
+            err.contains(&format!("argument {position} is not valid UTF-8")),
+            "{args:?}: {err}"
+        );
+        assert!(
+            !String::from_utf8_lossy(&o.stdout).contains("usage:"),
+            "{args:?}: help printed"
+        );
+    }
+}
+
+/// A non-UTF-8 `LKPR_PYTHON` is named as such (exit 2); before REV-RS-1 it
+/// was reported as "no Python environment selected". An empty path is a usage
+/// error from either source, `LKPR_PYTHON` or `--python`.
+#[test]
+fn non_utf8_or_empty_python_path_is_named() {
+    let o = Command::new(bin())
+        .arg("doctor")
+        .env("LKPR_PYTHON", OsStr::from_bytes(b"/opt/py\xff/bin/python"))
+        .output()
+        .unwrap();
+    let err = stderr(&o);
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(err.contains("LKPR_PYTHON is not valid UTF-8"), "{err}");
+    assert!(err.contains("symlink"), "{err}");
+    assert!(!err.contains("no Python environment selected"), "{err}");
+
+    // `--python` wins, so a bad `LKPR_PYTHON` is never read then: the run
+    // proceeds to the (here missing) interpreter, exit 1. `--help` and
+    // `--version` never read it either.
+    let o = Command::new(bin())
+        .args(["doctor", "--python", "/nonexistent/lkpr-python"])
+        .env("LKPR_PYTHON", OsStr::from_bytes(b"/opt/py\xff/bin/python"))
+        .output()
+        .unwrap();
+    let err = stderr(&o);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(!err.contains("LKPR_PYTHON"), "{err}");
+    for flag in ["--help", "--version"] {
+        let o = Command::new(bin())
+            .arg(flag)
+            .env("LKPR_PYTHON", OsStr::from_bytes(b"/opt/py\xff/bin/python"))
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(0), "{flag}: {}", stderr(&o));
+    }
+
+    for (args, env) in [
+        (vec!["doctor"], Some("")),
+        (vec!["doctor", "--python", ""], None),
+    ] {
+        let mut cmd = Command::new(bin());
+        cmd.args(&args).env_remove("LKPR_PYTHON");
+        if let Some(value) = env {
+            cmd.env("LKPR_PYTHON", value);
+        }
+        let o = cmd.output().unwrap();
+        let err = stderr(&o);
+        assert_eq!(o.status.code(), Some(2), "{args:?}: {err}");
+        assert!(err.contains("path is empty"), "{args:?}: {err}");
+    }
+}
+
+/// Human-mode output that cannot be written (here: `/dev/full`) fails with
+/// exit 1 and `output_write_failed`, as `--json` already did (REV-RS-2); the
+/// same for `doctor`, `--help` and `--version` on a full stdout, and a usage
+/// error whose report cannot be written to stderr still exits 2. None of them
+/// panic (101).
+#[test]
+fn human_mode_write_failure_is_not_success() {
+    let dir = tempdir("human write fail");
+    let body = r#"{"job_schema_version":1,"state":"succeeded","backend_response":{"result":{"sample_count":2,"unit_system":"metal","units":{"Temp":"K"},"statistics":{"Temp":{"min":1,"max":2,"mean":1.5,"std":0.5}}}}}"#;
+    let py = fake(&dir, &format!("cat >/dev/null\nprintf '%s' '{body}'"));
+    let full = || {
+        fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/full")
+            .unwrap()
+    };
+    let o = Command::new(bin())
         .args([
             "thermo-summary",
             "--python",
@@ -485,17 +646,137 @@ fn stdout_held_open_after_exit_is_reported_not_waited_forever() {
             "--log",
             "a",
         ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .env_remove("LKPR_PYTHON")
+        .stdout(full())
+        .output()
         .unwrap();
-    let start = Instant::now();
-    let o = wait_bounded(child, Duration::from_secs(20));
-    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
-    assert!(
-        stderr(&o).contains("backend_stdout_held_open"),
-        "{}",
-        stderr(&o)
+    let err = stderr(&o);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(err.contains("output_write_failed"), "{err}");
+    assert!(!err.contains("panicked"), "{err}");
+
+    let caps = r#"{"status":"succeeded","result":{"protocol_versions":[1],"operations":{"thermo.summary":{"versions":[1]}}},"provenance":{"package_version":"0.1"}}"#;
+    let doctor_py = fake(&dir, &format!("printf '%s' '{caps}'"));
+    let o = Command::new(bin())
+        .args(["doctor", "--python", doctor_py.to_str().unwrap()])
+        .env_remove("LKPR_PYTHON")
+        .stdout(full())
+        .output()
+        .unwrap();
+    let err = stderr(&o);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(err.contains("output_write_failed"), "{err}");
+    assert!(!err.contains("panicked"), "{err}");
+
+    for flag in ["--help", "--version"] {
+        let o = Command::new(bin())
+            .arg(flag)
+            .stdout(full())
+            .output()
+            .unwrap();
+        let err = stderr(&o);
+        assert_eq!(o.status.code(), Some(1), "{flag}: {err}");
+        assert!(err.contains("output_write_failed"), "{flag}: {err}");
+        assert!(!err.contains("panicked"), "{flag}: {err}");
+    }
+
+    let o = Command::new(bin())
+        .arg("doctor")
+        .env_remove("LKPR_PYTHON")
+        .stderr(full())
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+}
+
+/// Backend text reaches the terminal with control characters made visible
+/// (`\u{1b}`, `\r`, `\u{7}`), so a crafted log cannot inject escape sequences
+/// in human mode (REV-RS-2): error, warning, cleanup and provenance lines of
+/// the thermo-summary report and the `doctor` report alike. Line feeds survive
+/// in the stderr block only, and `--json` output stays byte-for-byte.
+#[test]
+fn human_mode_makes_backend_control_characters_visible() {
+    let dir = tempdir("control chars");
+    let body = concat!(
+        r#"{"job_schema_version":1,"state":"failed","#,
+        r#""error":{"code":"parse_error","message":"bad\u001b[2Jline\rmore"},"#,
+        r#""cleanup":{"status":"failed","error":{"code":"rm","message":"\u001bc!"}},"#,
+        r#""backend_response":{"warnings":["\u001b]0;title\u0007w"],"#,
+        r#""provenance":{"package_version":"0.1","python_version":"3.12","#,
+        r#""python_executable":"/usr/bin/python3","numpy_version":"2.0","#,
+        r#""input_fingerprint":{"resolved_path":"/tmp/\u001b[2K.log"}}},"#,
+        r#""diagnostics":{"execution":"line1\n\u001b[31mline2\u001b[0m"}}"#
     );
-    assert!(start.elapsed() < Duration::from_secs(10));
+    let py = fake(&dir, &format!("cat >/dev/null\nprintf '%s' '{body}'"));
+    let py = py.to_str().unwrap();
+    let o = run(&["thermo-summary", "--python", py, "--log", "a"]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(
+        !out.contains('\u{1b}') && !out.contains('\r') && !out.contains('\u{7}'),
+        "{out:?}"
+    );
+    assert!(
+        out.contains("error    parse_error: bad\\u{1b}[2Jline\\rmore\n"),
+        "{out}"
+    );
+    assert!(out.contains("warning  \\u{1b}]0;title\\u{7}w\n"), "{out}");
+    assert!(out.contains("cleanup  failed (rm: \\u{1b}c!)\n"), "{out}");
+    assert!(
+        out.contains("execution stderr:\nline1\n\\u{1b}[31mline2\\u{1b}[0m\n"),
+        "{out}"
+    );
+    assert!(out.contains("input    /tmp/\\u{1b}[2K.log\n"), "{out}");
+
+    let o = run(&["thermo-summary", "--python", py, "--log", "a", "--json"]);
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), format!("{body}\n"));
+
+    let caps = concat!(
+        r#"{"status":"failed","error":{"code":"probe","message":"x\u001b[2Jy"},"#,
+        r#""result":{"protocol_versions":[1],"operations":{"thermo.summary":{"versions":[1]}}},"#,
+        r#""provenance":{"package_version":"0.1","python_executable":"/opt/\u001b]0;t\u0007/python"}}"#
+    );
+    let py = fake(&dir, &format!("printf '%s' '{caps}'"));
+    let o = run(&["doctor", "--python", py.to_str().unwrap()]);
+    assert_eq!(o.status.code(), Some(1), "{}", stderr(&o));
+    let out = String::from_utf8(o.stdout).unwrap();
+    assert!(!out.contains('\u{1b}') && !out.contains('\u{7}'), "{out:?}");
+    assert!(
+        out.contains("python      /opt/\\u{1b}]0;t\\u{7}/python\n"),
+        "{out}"
+    );
+    assert!(out.contains("error       probe: x\\u{1b}[2Jy\n"), "{out}");
+    let o = run(&["doctor", "--python", py.to_str().unwrap(), "--json"]);
+    assert_eq!(String::from_utf8(o.stdout).unwrap(), format!("{caps}\n"));
+}
+
+#[test]
+/// `tui` on a pipe, without a terminal or on a dumb one is a usage error (2)
+/// that names the scriptable command; nothing is written to stdout, so a
+/// mistaken `lkpr-rs tui | tool` never sees escape sequences.
+fn tui_without_a_terminal_is_a_usage_error() {
+    for term in [Some("xterm-256color"), Some("dumb"), Some(""), None] {
+        let mut cmd = Command::new(bin());
+        cmd.arg("tui")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env_remove("LKPR_PYTHON");
+        match term {
+            Some(t) => cmd.env("TERM", t),
+            None => cmd.env_remove("TERM"),
+        };
+        let o = cmd.output().unwrap();
+        assert_eq!(o.status.code(), Some(2), "TERM={term:?}: {}", stderr(&o));
+        assert!(o.stdout.is_empty(), "TERM={term:?}: stdout not empty");
+        let err = stderr(&o);
+        assert!(
+            err.contains("interactive terminal") && err.contains("thermo-summary"),
+            "TERM={term:?}: {err}"
+        );
+    }
+    // `--json` is not a TUI mode; `--python` and `--log` only prefill the form.
+    let o = run(&["tui", "--json"]);
+    assert_eq!(o.status.code(), Some(2), "{}", stderr(&o));
+    assert!(stderr(&o).contains("--json"), "{}", stderr(&o));
 }

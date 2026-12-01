@@ -21,6 +21,7 @@ import cmd
 import io
 import math
 import os
+import re
 import sys
 import shlex
 import glob as globmod
@@ -76,6 +77,38 @@ from lammps_post.state import SessionState
 # ── Optional dependency detection (for banner and export commands) ──
 # find_spec only locates the package; importing pandas/scipy/MDAnalysis here
 # would keep hundreds of MB resident for a banner line. Import at point of use.
+_Z_NUM = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+# Separator order matters: whitespace first so "0 -5" reads as (0, -5), then
+# ':' / ',' and finally a hyphen, so "-5-80" and "-5.0--1.0" keep their signs.
+_Z_RANGE_RE = re.compile(rf'^\s*({_Z_NUM})(?:\s+|\s*[:,]\s*|\s*-\s*)({_Z_NUM})\s*$')
+
+
+def _parse_z_range(text, what):
+    """Parse an interactive z-range answer into a finite ``(lo, hi)`` with lo < hi.
+
+    Accepts ``lo:hi``, ``lo,hi``, ``lo hi`` and ``lo-hi`` with signed numbers
+    (``-5-80`` is (-5, 80)). Anything else raises ValueError naming the prompt,
+    so a typo can never silently drop a slab correction or z-focus crop.
+    """
+    m = _Z_RANGE_RE.match(text)
+    if m is None:
+        raise ValueError(f"{what}: cannot parse {text!r}; give lo:hi in Angstrom "
+                         "(e.g. '0:80', '-10:30', '0-80' or '0 80') or 'full'/'none'")
+    lo, hi = float(m.group(1)), float(m.group(2))
+    if not (math.isfinite(lo) and math.isfinite(hi)) or lo >= hi:
+        raise ValueError(f"{what}: {text!r} needs finite bounds with lo < hi")
+    return lo, hi
+
+
+def _fmt_z_range(lo, hi):
+    """Format a z range as a prompt default that `_parse_z_range` reads back.
+
+    ``:g`` keeps small and signed bounds distinct; fixed one-decimal rounding
+    could turn a narrow range into ``0.0:0.0``, which the parser rejects.
+    """
+    return f"{lo:g}:{hi:g}"
+
+
 def _has_module(name):
     """Probe optional-package presence without importing its heavy dependency tree.
 
@@ -168,10 +201,18 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         Exception. last_command_ok describes only this call; command_failures
         is cumulative so a later success cannot mask a batch failure. Keyboard
         interrupts and SystemExit are not swallowed here.
+
+        Each command runs inside `warnings.catch_warnings()`. Entering it
+        invalidates Python's once-per-location warning registry without
+        changing any filter, so a provenance warning (heuristic dump metadata,
+        non-increasing timesteps, ...) is shown again when the same file is
+        reloaded later in the session instead of being suppressed as already
+        seen. Caller filters ('error', 'ignore', -W) still apply.
         """
         self.last_command_ok = True
         try:
-            return super().onecmd(line)
+            with warnings.catch_warnings():
+                return super().onecmd(line)
         except Exception as exc:
             self.last_command_ok = False
             self.command_failures = getattr(self, 'command_failures', 0) + 1
@@ -228,7 +269,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         ans = self._ask(f"{prompt} (y/n)", default)
         return ans is not None and ans.lower() in ('y', 'yes')
 
-    # ─── Output directory suggestion after first load ───
+    # ─── Run-metadata publication ───
 
     def _publish_metadata(self):
         """Recompute effective run metadata and publish it into the legacy ff_info view.
@@ -284,6 +325,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         progress_msg(f"Applied input config: {s.ff.upper()}, "
                      f"types={config['element_map']}")
+
+    # ─── Output directory suggestion after first load ───
 
     def _suggest_output_dir(self, loaded_path):
         """
@@ -387,6 +430,21 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             raise ValueError(f'{name} must be a finite number, got {text!r}')
         if positive and value <= 0.0:
             raise ValueError(f'{name} must be strictly positive, got {text!r}')
+        return value
+
+    @staticmethod
+    def _positive_int(name, text):
+        """Parse a presentation setting that must be an integer >= 1.
+
+        Raises ValueError before any caller changes state. Fractions, NaN and
+        inf are rejected rather than truncated.
+        """
+        try:
+            value = int(text)
+        except ValueError:
+            raise ValueError(f'{name} must be a positive integer, got {text!r}') from None
+        if value < 1:
+            raise ValueError(f'{name} must be a positive integer, got {text!r}')
         return value
 
     def _require_surface_z(self):
@@ -501,6 +559,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         A manifest explicitly adds species groups/provenance; unresolved group
         IDs remain pending until typed sources arrive. No sidecar is discovered
         automatically. Comma-separated loads commit one source at a time.
+        A failing source (for example dump ITEM: UNITS that contradict the
+        input's `units`) restores the state from before that source.
         """
         if ',' in arg:
             for segment in (part.strip() for part in arg.split(',')):
@@ -551,6 +611,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         Each branch publishes its parsed source and clears derived results.
         Dump metadata starts from detection, then any loaded input overrides it;
+        a dump 'ITEM: UNITS' item is explicit unit evidence that must agree with
+        an input's `units` (a conflict raises ValueError and do_load rolls back).
+        Non-increasing dump timesteps warn once per load (RuntimeWarning).
         log thermo metadata remains attached to the log, not copied into ff_info.
         Loading is not a transaction across comma-separated files: an earlier
         successful segment remains loaded if a later segment raises.
@@ -718,6 +781,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self.state.species_sources = dict(self.state.species_sources,
                                               dump=dict(reader.type_labels))
             self.state._dump_type_ids = reader.type_ids
+            # Explicit 'ITEM: UNITS' evidence; a conflict with explicit input
+            # units raises in _publish_metadata and rolls the load back.
+            self.state._dump_units = reader.units
 
             # Resolve metadata (input evidence, else the labelled heuristic)
             # before species so the family decides which presets may apply.
@@ -783,7 +849,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                        else f"{ff_info['dt_fs']} fs [{md.dt_fs.status}]")
             progress_msg(f"Detected: {C.bold(ff_info['forcefield'].upper())} "
                          f"[{md.ff_family.status}] "
-                         f"({ff_info['unit_system'] or 'unresolved'} units, dt={dt_text})")
+                         f"({ff_info['unit_system'] or 'unresolved'} units [{md.units.status}], "
+                         f"dt={dt_text})")
             progress_msg(f"Loaded {C.ok(str(n_frames))} frames, {n_atoms} atoms")
             est_mb = frames.estimated_bytes / 1024 ** 2
             if frames.fits_in_cache:
@@ -972,7 +1039,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             s._metadata_transaction = original['_metadata_transaction']
 
     def _unload_source(self, arg):
-        """Unload dump|log|data|input|manifest|all and invalidate dependent state.
+        """Unload one of dump|log|data|input|manifest and invalidate dependent
+        state (do_unload expands `all` into one call per loaded source).
 
         Dump removal resets its geometry and manual surface flag, then restores
         any still-loaded input metadata. Input removal instead re-detects from
@@ -989,6 +1057,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self.state.dump_columns = None
             self.state.dump_col_idx = None
             self.state._dump_ff_info = None
+            self.state._dump_units = None
             self.state._dump_type_ids = frozenset()
             self.state.species_sources = {key: value for key, value in
                                           self.state.species_sources.items() if key != 'dump'}
@@ -1139,7 +1208,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
     def do_show(self, arg):
         """Inspect thermo|columns|types|frames|box|composition|stages without caching.
 
-        Box dimensions come from frame zero; composition defaults to the last
+        Box dimensions come from dump frame zero, else from the loaded data
+        file's cell; composition defaults to the last
         frame and reports individual type channels, not merged species groups.
         Thermo statistics retain native log units; stage times are wall seconds.
         """
@@ -1356,7 +1426,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             set fontsize <int>                  — Base font size for plots (default: 11)
             set grid on|off                     — Toggle grid lines on plots
             set grid_alpha <float>              — Grid transparency 0-1 (default: 0.3)
-            set figsize <W> <H>|single_col|double_col|1.5col|slide16x9|slide4x3  — Figure size or preset
+            set figsize <W> <H>|single_col|double_col|1.5col|slide16x9|slide4x3|a4|reset  — Figure size or preset
             set theme default|publication|presentation  — Plot theme preset
             set save_format png|pdf|svg|both    — Output file format
         """
@@ -1413,7 +1483,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self._invalidate_metadata()
             progress_msg(f"Types: {type_map}")
         elif key == 'dpi':
-            s.dpi = int(val)
+            s.dpi = self._positive_int('dpi', val)
             s.apply_plot_style()
             progress_msg(f"DPI: {s.dpi}")
         elif key == 'normalize':
@@ -1436,22 +1506,27 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             elif val.lower() in ('off', 'none', 'reset'):
                 s.z_focus = None
                 progress_msg("z_focus: OFF (full z-range)")
-            elif len(parts) >= 3:
-                s.z_focus = (float(parts[1]), float(parts[2]))
+            elif len(parts) == 3:
+                # Validate both bounds before publishing the window.
+                lo = self._finite_value('z_focus lo', parts[1])
+                hi = self._finite_value('z_focus hi', parts[2])
+                if not lo < hi:
+                    raise ValueError(f'z_focus requires lo < hi, got {parts[1]!r} {parts[2]!r}')
+                s.z_focus = (lo, hi)
                 progress_msg(f"z_focus: [{s.z_focus[0]:.1f}, {s.z_focus[1]:.1f}] A")
             else:
                 raise ValueError('Usage: set z_focus auto | off | <zlo> <zhi>')
         # ── Plot style settings ──
         elif key == 'linewidth' or key == 'lw':
-            s.linewidth = float(val)
+            s.linewidth = self._finite_value('linewidth', val, positive=True)
             s.apply_plot_style()
             progress_msg(f"Line width: {s.linewidth}")
         elif key == 'markersize' or key == 'ms':
-            s.marker_size = float(val)
+            s.marker_size = self._finite_value('markersize', val, positive=True)
             s.apply_plot_style()
             progress_msg(f"Marker size: {s.marker_size}")
         elif key == 'fontsize' or key == 'fs':
-            s.font_size = int(val)
+            s.font_size = self._positive_int('fontsize', val)
             s.apply_plot_style()
             progress_msg(f"Font size: {s.font_size}")
         elif key == 'grid':
@@ -1466,7 +1541,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 raise ValueError('Usage: set grid on|off')
         elif key == 'grid_alpha':
-            s.grid_alpha = float(val)
+            alpha = self._finite_value('grid_alpha', val)
+            if not 0.0 <= alpha <= 1.0:
+                raise ValueError(f'grid_alpha must be within [0, 1], got {val!r}')
+            s.grid_alpha = alpha
             s.apply_plot_style()
             progress_msg(f"Grid alpha: {s.grid_alpha}")
         elif key == 'figsize':
@@ -1479,7 +1557,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 'double_col': (17.1 / CM_PER_INCH, 8.0 / CM_PER_INCH),  # ~6.73 x 3.15 in
                 '1.5col':     (12.0 / CM_PER_INCH, 7.0 / CM_PER_INCH),  # ~4.72 x 2.76 in
                 'reset':      None,
-                'none':       None,
+                'none':       None,   # accepted alias of 'reset'; help/usage list only 'reset'
             }
             if val.lower() in presets:
                 s.figsize_override = presets[val.lower()]
@@ -1491,9 +1569,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 else:
                     s.figsize_override = None
                     progress_msg("Figure size override: OFF (using per-function defaults)")
-            elif len(parts) >= 3:
-                s.fig_width = float(parts[1])
-                s.fig_height = float(parts[2])
+            elif len(parts) == 3:
+                # Both sizes are validated before either is stored.
+                width = self._finite_value('figsize width', parts[1], positive=True)
+                height = self._finite_value('figsize height', parts[2], positive=True)
+                s.fig_width, s.fig_height = width, height
                 s.figsize_override = (s.fig_width, s.fig_height)
                 progress_msg(f"Figure size: {s.fig_width} x {s.fig_height} inches")
             else:
@@ -1587,7 +1667,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 available.append(('spin',     'Magnetic spin evolution (ACE)'))
             available.append(('msd',          'Mean square displacement'))
         else:
-            # Even without dump, show all possibilities (will prompt to load)
+            # Without a dump, offer a short list of ungated analyses; each
+            # prompts to load a dump when run. `oar` and `penetration_trend`
+            # are ungated too but are listed only once a dump is loaded.
             available.append(('rdf',          'Radial distribution function'))
             available.append(('penetration',  'O penetration depth'))
             available.append(('density',      'z-direction density profile'))
@@ -1613,8 +1695,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             analyze <type> [options]             — Direct invocation
             analyze all                          — Run all applicable
 
-        Types: charge, charge_z, rdf, oar, or, penetration, density,
-               dissociation, spin, msd, performance, structure, all
+        Types: charge, charge_z, rdf, oar, or, penetration, penetration_trend,
+               density, dissociation, spin, msd, performance, structure, all
         """
         parts = shlex.split(arg) if arg.strip() else []
 
@@ -1693,9 +1775,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
     def _analyze_all(self):
         """
-        Run all applicable analyses. If no dump is loaded, prompts
-        the user to load one first. If surface_z is not set, offers
-        auto-detection before running surface-dependent analyses.
+        Run all applicable analyses. If nothing at all is loaded, prompts
+        for a dump path. If surface_z is not set, auto-detects it (no prompt)
+        before the surface-dependent analyses, or skips them with a notice
+        when detection fails.
 
         This remains an Fe-O convenience workflow: defaults include Fe-O RDF
         and Fe MSD, not arbitrary user chemistry. Shared-pass failures clear
@@ -1917,8 +2000,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         """
         Compute RDF g(r) for a specified atom pair.
         Interactive: if no pair is given and _batch=False, shows available
-        species and asks the user to choose. Also prompts for number of frames.
-        When _batch=True (called from _analyze_all), uses defaults without prompting.
+        species and asks the user to choose. The frame-count prompt appears
+        only when no arguments at all are given; otherwise `--frames`
+        (default 20) applies. When _batch=True (called from _analyze_all),
+        uses defaults without prompting.
 
         Species labels resolve to type sets, while the exact requested pair
         remains the cache key and a separate display_label identifies grouped
@@ -2464,7 +2549,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             plot recipes                        — List all saved plot recipes
             plot save_defaults <type>           — Save recipe as session defaults
 
-        Types: thermo, charge, charge_z, rdf, oar, or, penetration, density,
+        Types: thermo, thermostat, pressure, charge, charge_z, rdf, oar, or,
+               penetration, penetration_trend, penetration_profile, density,
                dissociation, spin, msd, performance, structure, snapshot, all
 
         Recipes are session-local settings, not frozen numerical results. Redo
@@ -2497,8 +2583,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         if len(parts) >= 2 and parts[0] == 'save_defaults':
             # Only the shared preference subset is promoted. Hidden provenance
             # fields and plot-specific options do not become global defaults.
-            recipe_key = parts[1].lower()
-            recipe = self.state.plot_recipes.get(recipe_key)
+            recipe_key, recipe = self._resolve_recipe_name(parts[1])
             if not recipe:
                 print(C.warn(f"  No saved recipe for '{recipe_key}'."))
                 return
@@ -2518,8 +2603,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         if len(parts) >= 2 and parts[0] == 'redo':
             # Rewrite the selection, not the saved data: downstream handlers
             # render current caches and selectively consult their recipe keys.
-            redo_type = parts[1].lower()
-            recipe = self.state.plot_recipes.get(redo_type)
+            redo_type, recipe = self._resolve_recipe_name(parts[1])
             if not recipe:
                 print(C.warn(f"  No saved recipe for '{redo_type}'. Run 'plot {redo_type}' first."))
                 return
@@ -2530,8 +2614,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         # ── plot edit <type>: edit saved recipe and regenerate ──
         _edit_mode = False
         if len(parts) >= 2 and parts[0] == 'edit':
-            edit_type = parts[1].lower()
-            if edit_type not in self.state.plot_recipes:
+            edit_type, edit_recipe = self._resolve_recipe_name(parts[1])
+            if not edit_recipe:
                 print(C.warn(f"  No saved recipe for '{edit_type}'. Run 'plot {edit_type}' first."))
                 return
             _edit_mode = True
@@ -2641,7 +2725,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             if what == 'penetration_profile' and not s.dump_frames:
                 raise ValueError('No dump data loaded')
             # Determine mode: redo (silent with saved recipe) or edit (interactive with saved defaults)
-            is_redo = (what in s.plot_recipes and
+            is_redo = (self._resolve_recipe_name(what)[1] is not None and
                        len(arg.split()) >= 2 and arg.split()[0] == 'redo')
             # A direct noninteractive request must never silently skip because
             # no analysis has been cached yet. Plot-all still skips inapplicable
@@ -2655,10 +2739,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             raise ValueError(f"Unknown plot type: '{what}'")
 
     # ── Per-type interactive plot methods ──
-    # Each method: (1) ensures data exists (auto-analyze if missing),
-    # (2) asks user about plot-specific options when called interactively,
-    # (3) generates the plot. The _batch parameter suppresses prompts
-    # when called from _plot_all.
+    # Each method: (1) ensures data exists (auto-analyze if missing; the
+    # log-based thermo/thermostat/pressure handlers only check that a log is
+    # loaded), (2) asks user about plot-specific options when called
+    # interactively, (3) generates the plot. The _batch parameter suppresses
+    # prompts when called from _plot_all, `plot redo`, or noninteractive mode.
 
     def _iplot_common_opts(self, plot_name, edit_mode=False, *, spatial=True):
         """
@@ -2672,7 +2757,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         Recipe keys normalize spaces/hyphens to underscores. z_focus is in
         Angstrom and figsize in inches; the actual line-width key is ``lw``.
-        Invalid optional numeric edits retain their previous values. Saving
+        Invalid optional numeric edits retain their previous values; the
+        z-focus range is parsed by `_parse_z_range` and a malformed answer
+        prints a warning before keeping the current crop. Saving
         these preferences does not invalidate any numerical analysis cache.
         Nonspatial time curves neither compute nor offer a z-focus selection.
         """
@@ -2709,27 +2796,20 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         if spatial:
             zf = opts['z_focus']
-            cur_zf = f"{zf[0]:.1f}:{zf[1]:.1f}" if zf else "full range"
+            cur_zf = _fmt_z_range(*zf) if zf else "full range"
             ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
             if ans is None:
                 return None
             ans = ans.strip().lower()
-            if ans in ('full', 'none', 'all', ''):
+            if ans in ('full', 'full range', 'none', 'all', ''):
                 opts['z_focus'] = None
-            elif ':' in ans:
+            else:
                 try:
-                    lo, hi = ans.split(':', 1)
-                    opts['z_focus'] = (float(lo), float(hi))
-                except ValueError:
+                    opts['z_focus'] = _parse_z_range(ans, 'z-axis focus range')
+                except ValueError as exc:
                     # Optional display edits retain the existing crop on malformed
-                    # input; this is not scientific-data validation or cache repair.
-                    pass
-            elif ',' in ans:
-                try:
-                    lo, hi = ans.split(',', 1)
-                    opts['z_focus'] = (float(lo), float(hi))
-                except ValueError:
-                    pass
+                    # input (this is not scientific-data validation), but say so.
+                    print(C.warn(f"  {exc}; keeping the current z-focus"))
 
         # Line width
         ans = self._ask(f"Line width", str(opts['lw']))
@@ -2744,12 +2824,49 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s.plot_recipes[recipe_key] = opts.copy()
         return opts
 
+    # Plot dispatch name -> stored recipe keys. Stored keys are unchanged so
+    # earlier sessions keep working; this table only lets 'plot redo/edit'
+    # accept the name the user typed for 'plot <name>'. Names equal to their
+    # key (thermo, rdf, ...) need no entry.
+    _RECIPE_KEYS = {
+        'charge': ('charge_evolution',),
+        'charge_z': ('charge_z_distribution',),
+        'oar': ('oxygen_absorption_rate',),
+        'penetration': ('o_penetration',),
+        'penetration_trend': ('penetration_trend', 'o_penetration_trend'),
+        'dissociation': ('o2_dissociation',),
+        'spin': ('spin_evolution',),
+    }
+
+    def _resolve_recipe_name(self, name):
+        """Map a typed plot or stored recipe name to (dispatch name, recipe).
+
+        Accepts the dispatch name ('charge') or a stored key
+        ('charge_evolution'). Returns (dispatch_name, recipe_dict), or
+        (dispatch_name, None) when nothing is saved. Unknown names pass through
+        unchanged so the dispatcher can reject them.
+        """
+        name = name.lower()
+        recipes = self.state.plot_recipes
+        dispatch = name
+        for disp, keys in self._RECIPE_KEYS.items():
+            if name == disp or name in keys:
+                dispatch = disp
+                break
+        candidates = [dispatch] + list(self._RECIPE_KEYS.get(dispatch, ()))
+        for key in candidates:
+            if recipes.get(key):
+                return dispatch, recipes[key]
+        return dispatch, None
+
     def _save_recipe(self, plot_name, extra=None):
         """Merge options into a normalized recipe and record hidden output metadata.
 
         _output_dir/_dpi document the last save but are not automatically replayed
-        into global settings. Recipes may hold in-memory reference RDF arrays;
-        they are not a serialized or source-independent reproducibility record.
+        into global settings. Recipes may hold in-memory reference RDF arrays
+        (`rdf` stores `_ref_rdfs` as `{cache_key: [reference dicts] | None}` or
+        None); they are not a serialized or source-independent reproducibility
+        record.
         """
         s = self.state
         recipe_key = plot_name.lower().replace(' ', '_').replace('-', '_')
@@ -2810,8 +2927,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         input_units = md.units.value if explicit_units else None
         units = log.get('unit_system')
         if units and input_units and units != input_units:
+            # Explicit units come from the input or from a dump 'ITEM: UNITS'.
+            origin = ('dump' if s._dump_units is not None and md.units.source == s.dump_path
+                      else 'input')
             raise ValueError(f"Conflicting explicit units: log {s.log_path} declares {units!r}, "
-                             f"input {md.units.source} declares {input_units!r}; "
+                             f"{origin} {md.units.source} declares {input_units!r}; "
                              'load matching run metadata')
         if units:
             if s.dump_frames and units != s.ff_info.get('unit_system'):
@@ -2923,20 +3043,17 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             prev_slab = recipe.get('slab_z_range')
 
             if prev_slab:
-                default = f"{prev_slab[0]:.1f}-{prev_slab[1]:.1f}"
-            elif s.surface_z:
-                # Suggest slab range based on detected surface
-                default = f"0-{s.surface_z:.0f}"
+                default = _fmt_z_range(*prev_slab)
+            elif s.surface_z and s.surface_z > 0:
+                # Suggest slab range based on detected surface; a surface at or
+                # below z = 0 gives no valid 0..surface slab, so offer bulk.
+                default = _fmt_z_range(0, s.surface_z)
             else:
                 default = 'none'
 
-            ans = self._ask("Slab z-range for correction (e.g. '0-80', or 'none' for bulk)", default)
+            ans = self._ask("Slab z-range for correction (e.g. '0:80', '-5:80', or 'none' for bulk)", default)
             if ans and ans.lower() not in ('none', 'n', 'full', ''):
-                try:
-                    lo, hi = ans.split('-', 1)
-                    slab_z = (float(lo), float(hi))
-                except ValueError:
-                    pass
+                slab_z = _parse_z_range(ans, 'Slab z-range')
         else:
             slab_z = s.plot_recipes.get('pressure', {}).get('slab_z_range')
 
@@ -3017,18 +3134,55 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                       normalize=popts['normalize'], z_focus=popts['z_focus'],
                       figsize=s.figsize_override)
 
+    @staticmethod
+    def _rdf_reference_pair(key, data):
+        """Element pair a cached RDF curve is compared against, or None.
+
+        Reads the curve's display label (resolved species names), then its
+        requested label, then the cache key itself (legacy ``rdf_X_Y`` keys
+        join the pair with an underscore). A pair is accepted only when the
+        text splits into exactly two non-empty names. There is no default
+        pair: a curve whose pair cannot be read gets no reference overlay
+        (REV-PLOT-1: every curve was compared against Fe-O before).
+        """
+        candidates = []
+        if isinstance(data, dict):
+            candidates.extend([data.get('display_label'), data.get('label')])
+        stem = key[len('rdf_'):] if key.startswith('rdf_') else key
+        candidates.append(stem.replace('_', '-'))
+        for text in candidates:
+            if not isinstance(text, str):
+                continue
+            parts = [part.strip() for part in text.split('-')]
+            if len(parts) == 2 and all(parts):
+                return (parts[0], parts[1])
+        return None
+
+    @staticmethod
+    def _rdf_recipe_references(recipe, key):
+        """Reference curves a saved RDF recipe holds for one cache key, or None.
+
+        `_ref_rdfs` maps each cache key to the references computed for that
+        curve's own pair. Any other shape cannot be attributed to a curve and
+        yields no overlay rather than a wrong-pair one.
+        """
+        if not isinstance(recipe, dict):
+            return None
+        refs = recipe.get('_ref_rdfs')
+        if isinstance(refs, dict):
+            return refs.get(key) or None
+        return None
+
     def _iplot_rdf(self, opts, _batch=False, _edit_mode=False):
         """Render requested/cached RDF pairs and optionally overlay crystal references.
 
         An explicit pair targets its exact requested cache label and can trigger
         analysis. Otherwise interactive selection chooses cached curves and
-        built-in/CIF references; batch renders all cached pairs using any stored
-        reference arrays. Those arrays are reused, not recomputed on redo.
+        built-in/CIF references, computed per curve for that curve's own pair
+        (`_rdf_reference_pair`); batch renders all cached pairs using the
+        per-key reference arrays stored in the recipe. Those arrays are reused,
+        not recomputed on redo.
         """
-        from lammps_post.references import (
-            compute_reference_rdf, get_available_phases, get_phases_for_pair, parse_cif
-        )
-
         s = self.state
         rdf_keys = [k for k in s.cache if k.startswith('rdf_')]
 
@@ -3055,12 +3209,14 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 return
 
         if _batch:
-            # Use saved recipe for reference overlays
+            # Use the saved recipe's per-key reference overlays
             recipe = s.plot_recipes.get('rdf', {})
-            ref_rdfs = recipe.get('_ref_rdfs')
+            saved = recipe.get('_ref_rdfs') if isinstance(recipe, dict) else None
             for k in rdf_keys:
-                plot_rdf(s.cache[k], s.output_dir, s.dpi,
-                         figsize=s.figsize_override, ref_rdfs=ref_rdfs)
+                if isinstance(saved, dict) and k not in saved:
+                    print(C.dim(f"  {k}: not part of the saved reference selection; plotted without overlay."))
+                plot_rdf(s.cache[k], s.output_dir, s.dpi, figsize=s.figsize_override,
+                         ref_rdfs=self._rdf_recipe_references(recipe, k))
             self._save_recipe('rdf')
             return
 
@@ -3090,73 +3246,117 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             selected = rdf_keys
 
         # ── Ask about reference RDF overlays ──
-        ref_rdfs = None
+        # Each selected curve is compared against references computed for its
+        # own pair; one phase/CIF selection serves every curve it contains.
+        ref_by_key = None
         ans = self._ask("Overlay reference crystal g(r)? (y/n)", 'y')
         if ans and ans.lower() in ('y', 'yes'):
-            # Determine pair from the first selected RDF
-            rdf_pair = selected[0].replace('rdf_', '').split('_')
-            if len(rdf_pair) == 2:
-                pair_tuple = (rdf_pair[0], rdf_pair[1])
+            pairs = {k: self._rdf_reference_pair(k, s.cache[k]) for k in selected}
+            for k, pair in pairs.items():
+                if pair is None:
+                    print(C.warn(f"  {k}: cannot read its atom pair; no reference overlay for this curve."))
+            distinct = list(dict.fromkeys(pair for pair in pairs.values() if pair is not None))
+            if not distinct:
+                print(C.warn("  No reference overlay: none of the selected curves names an atom pair."))
             else:
-                pair_tuple = ('Fe', 'O')
-
-            # Show available references
-            builtin = get_phases_for_pair(pair_tuple)
-            print(f"\n  {C.bold('Available references for ' + '-'.join(pair_tuple) + ':')}")
-            for i, phase in enumerate(builtin, 1):
-                phases_db = dict(get_available_phases())
-                print(f"    {C.CYAN}{i}.{C.RESET} {phases_db.get(phase, phase)}")
-            print(f"    {C.CYAN}{len(builtin)+1}.{C.RESET} All built-in phases")
-            print(f"    {C.CYAN}{len(builtin)+2}.{C.RESET} Load CIF file or COD ID")
-            print()
-
-            ref_choice = self._ask("Select references (numbers, e.g. '1,3' or 'all')", 'all')
-            if ref_choice is None:
-                ref_choice = ''
-
-            ref_rdfs = []
-
-            # Check for CIF option
-            if ref_choice.strip() == str(len(builtin) + 2):
-                cif_src = self._ask("CIF file path or COD ID (e.g. 'cod:9009768')")
-                if cif_src:
-                    progress_msg(f"Loading CIF: {cif_src}")
-                    crystal = parse_cif(cif_src)
-                    if crystal:
-                        ref = compute_reference_rdf(crystal, pair=pair_tuple, r_max=6.0)
-                        if ref:
-                            ref_rdfs.append(ref)
-                            progress_msg(f"Reference loaded: {ref['label']}")
-                        else:
-                            print(C.warn(f"  Could not compute RDF for this pair from CIF."))
-                    else:
-                        print(C.warn(f"  Failed to parse CIF."))
-            else:
-                # Parse selected built-in phases
-                if ref_choice.lower() in ('all', str(len(builtin) + 1)):
-                    sel_phases = builtin
-                else:
-                    sel_phases = []
-                    for token in ref_choice.replace(',', ' ').split():
-                        if token.isdigit():
-                            idx = int(token) - 1
-                            if 0 <= idx < len(builtin):
-                                sel_phases.append(builtin[idx])
-
-                for phase in sel_phases:
-                    ref = compute_reference_rdf(phase, pair=pair_tuple, r_max=6.0)
-                    if ref:
-                        ref_rdfs.append(ref)
-
-            if not ref_rdfs:
-                ref_rdfs = None
+                ref_by_key = self._rdf_select_references(pairs, distinct)
 
         # Generate plots
         for k in selected:
-            plot_rdf(s.cache[k], s.output_dir, s.dpi,
-                     figsize=s.figsize_override, ref_rdfs=ref_rdfs)
-        self._save_recipe('rdf', {'_ref_rdfs': ref_rdfs})
-        self._save_recipe('rdf')
+            plot_rdf(s.cache[k], s.output_dir, s.dpi, figsize=s.figsize_override,
+                     ref_rdfs=ref_by_key.get(k) if ref_by_key else None)
+        self._save_recipe('rdf', {'_ref_rdfs': ref_by_key})
+
+    def _rdf_select_references(self, pairs, distinct):
+        """Prompt for reference phases once and compute them per cached curve.
+
+        `pairs` maps cache keys to their element pair (or None); `distinct`
+        lists the readable pairs in selection order. Built-in phases are
+        offered when they contain at least one of those pairs and are tagged
+        with the pairs they serve; a CIF is offered for every pair. Returns a
+        dict mapping each cache key to its reference list (None when a curve
+        has no reference), or None when nothing could be computed. A CIF that
+        parse_cif rejects (ValueError) aborts the command; a None return from
+        parse_cif only warns.
+        """
+        from lammps_post.references import (
+            compute_reference_rdf, get_available_phases, get_phases_for_pair, parse_cif
+        )
+
+        order = [phase for phase, _ in get_available_phases()]
+        phases_db = dict(get_available_phases())
+        serves = {}
+        for pair in distinct:
+            for phase in get_phases_for_pair(pair):
+                serves.setdefault(phase, []).append(pair)
+        # Menu order follows the phase database, not the curve selection order.
+        builtin = sorted(serves, key=lambda phase: order.index(phase) if phase in order else len(order))
+        pair_text = ', '.join('-'.join(pair) for pair in distinct)
+        print(f"\n  {C.bold('Available references for ' + pair_text + ':')}")
+        for i, phase in enumerate(builtin, 1):
+            tag = ''
+            if len(distinct) > 1:
+                tag = '  [' + ', '.join('-'.join(pair) for pair in serves[phase]) + ']'
+            print(f"    {C.CYAN}{i}.{C.RESET} {phases_db.get(phase, phase)}{tag}")
+        if not builtin:
+            print(C.dim("    (no built-in phase contains these pairs)"))
+        print(f"    {C.CYAN}{len(builtin)+1}.{C.RESET} All built-in phases")
+        print(f"    {C.CYAN}{len(builtin)+2}.{C.RESET} Load CIF file or COD ID")
+        print()
+
+        ref_choice = self._ask("Select references (numbers, e.g. '1,3' or 'all')", 'all')
+        if ref_choice is None:
+            ref_choice = ''
+
+        # (source, pairs it serves or None for any pair)
+        sources = []
+        if ref_choice.strip() == str(len(builtin) + 2):
+            cif_src = self._ask("CIF file path or COD ID (e.g. 'cod:9009768')")
+            if cif_src:
+                progress_msg(f"Loading CIF: {cif_src}")
+                crystal = parse_cif(cif_src)
+                if crystal:
+                    sources.append((crystal, None))
+                else:
+                    print(C.warn(f"  Failed to parse CIF."))
+        else:
+            if ref_choice.lower() in ('all', str(len(builtin) + 1)):
+                sel_phases = builtin
+            else:
+                sel_phases = []
+                for token in ref_choice.replace(',', ' ').split():
+                    if token.isdigit():
+                        idx = int(token) - 1
+                        if 0 <= idx < len(builtin):
+                            sel_phases.append(builtin[idx])
+            sources = [(phase, serves[phase]) for phase in sel_phases]
+
+        ref_by_key = {}
+        computed = {}  # (source index, pair) -> reference or None; curves sharing a pair share the work
+        for k, pair in pairs.items():
+            refs = []
+            if pair is not None:
+                for idx, (source, served) in enumerate(sources):
+                    if served is not None and pair not in served:
+                        continue
+                    if (idx, pair) not in computed:
+                        ref = compute_reference_rdf(source, pair=pair, r_max=6.0)
+                        computed[(idx, pair)] = ref
+                        if served is None:
+                            if ref:
+                                progress_msg(f"Reference loaded: {ref['label']} ({'-'.join(pair)})")
+                            else:
+                                print(C.warn(f"  Could not compute the {'-'.join(pair)} RDF from this CIF."))
+                    ref = computed[(idx, pair)]
+                    if ref:
+                        refs.append(ref)
+                if not refs:
+                    print(C.warn(f"  {k}: no {'-'.join(pair)} reference among the selected sources; "
+                                 "plotted without overlay."))
+            ref_by_key[k] = refs or None
+        if not any(ref_by_key.values()):
+            return None
+        return ref_by_key
 
     def _iplot_oar(self, opts, _batch=False, _edit_mode=False):
         """Render surface-relative oxygen absorption with optional count normalization.
@@ -3330,18 +3530,14 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         # z_focus
         zf = s.compute_z_focus()
-        cur_zf = f"{zf[0]:.1f}-{zf[1]:.1f}" if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0-30', 'full')", cur_zf)
+        cur_zf = _fmt_z_range(*zf) if zf else "full range"
+        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
-            if ans in ('full', 'none', 'all'):
+            if ans in ('full', 'full range', 'none', 'all', ''):
                 zf = None
-            elif '-' in ans:
-                try:
-                    lo, hi = ans.split('-', 1)
-                    zf = (float(lo), float(hi))
-                except ValueError:
-                    pass
+            else:
+                zf = _parse_z_range(ans, 'z-axis focus range')
 
         data_list = [s.cache[k] for k in selected]
         plot_density(data_list, s.output_dir, s.dpi, z_focus=zf,
@@ -3463,6 +3659,20 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         plot_performance(s.cache['performance'], s.output_dir, s.dpi,
                              figsize=s.figsize_override)
 
+    def _plot_species(self):
+        """Return the session species snapshot for plot highlighting, or None.
+
+        Structure/snapshot plots resolve Fe and O from this snapshot (preset
+        spin unions, user groups) instead of label substrings. If the map
+        cannot be built, the plot falls back to exact preset labels after a
+        visible notice rather than failing.
+        """
+        try:
+            return self.state.species_map.type_sets()
+        except ValueError as exc:
+            print(C.warn(f"  Species map unavailable ({exc}); plots use exact preset labels only."))
+            return None
+
     def _iplot_structure(self, opts, _batch=False, _edit_mode=False):
         """Render structure atoms from analysis, then data file, then final dump.
 
@@ -3489,25 +3699,21 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             zf = s.compute_z_focus()
             plot_structure(atoms, s.atom_types, s.output_dir, s.dpi,
                            z_surface=s.surface_z, z_focus=zf,
-                           figsize=s.figsize_override)
+                           figsize=s.figsize_override, species=self._plot_species())
             return
 
         zf = s.compute_z_focus()
-        cur_zf = f"{zf[0]:.1f}-{zf[1]:.1f}" if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0-30', 'full')", cur_zf)
+        cur_zf = _fmt_z_range(*zf) if zf else "full range"
+        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
-            if ans in ('full', 'none', 'all'):
+            if ans in ('full', 'full range', 'none', 'all', ''):
                 zf = None
-            elif '-' in ans:
-                try:
-                    lo, hi = ans.split('-', 1)
-                    zf = (float(lo), float(hi))
-                except ValueError:
-                    pass
+            else:
+                zf = _parse_z_range(ans, 'z-axis focus range')
 
         plot_structure(atoms, s.atom_types, s.output_dir, s.dpi,
-                       z_surface=s.surface_z, z_focus=zf)
+                       z_surface=s.surface_z, z_focus=zf, species=self._plot_species())
 
     def _iplot_snapshot(self, opts, _batch=False, _edit_mode=False):
         """Render z-x atom snapshots from explicit indices or representative frames.
@@ -3529,13 +3735,14 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 raise ValueError('Frame indices must be integers') from None
             plot_snapshot(s.dump_frames, s.dump_col_idx, s.atom_types,
                           s.output_dir, indices, s.dpi,
-                          z_focus=s.compute_z_focus(), figsize=s.figsize_override)
+                          z_focus=s.compute_z_focus(), figsize=s.figsize_override,
+                          species=self._plot_species())
             return
 
         if _batch:
             plot_snapshot(s.dump_frames, s.dump_col_idx, s.atom_types,
                           s.output_dir, dpi=s.dpi, z_focus=s.compute_z_focus(),
-                          figsize=s.figsize_override)
+                          figsize=s.figsize_override, species=self._plot_species())
             return
 
         n = len(s.dump_frames)
@@ -3558,22 +3765,18 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         # z_focus
         zf = s.compute_z_focus()
-        cur_zf = f"{zf[0]:.1f}-{zf[1]:.1f}" if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0-30', 'full')", cur_zf)
+        cur_zf = _fmt_z_range(*zf) if zf else "full range"
+        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
-            if ans in ('full', 'none', 'all'):
+            if ans in ('full', 'full range', 'none', 'all', ''):
                 zf = None
-            elif '-' in ans:
-                try:
-                    lo, hi = ans.split('-', 1)
-                    zf = (float(lo), float(hi))
-                except ValueError:
-                    pass
+            else:
+                zf = _parse_z_range(ans, 'z-axis focus range')
 
         plot_snapshot(s.dump_frames, s.dump_col_idx, s.atom_types,
                       s.output_dir, indices, s.dpi, z_focus=zf,
-                      figsize=s.figsize_override)
+                      figsize=s.figsize_override, species=self._plot_species())
 
     def _plot_all(self):
         """Render available log/structure/snapshot data and cached analysis families.
@@ -3626,7 +3829,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         self._iplot_density([], _batch=True)
         self._iplot_msd([], _batch=True)
 
-        # Structure from data file
+        # Structure (cached analysis atoms, else data file, else final dump frame)
         self._iplot_structure([], _batch=True)
 
         # Snapshots
@@ -3784,8 +3987,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         cache layouts are not normalized here.
         """
         s = self.state
-        default = fname is None
-        if default:
+        if fname is None:
             fname = os.path.join(s.output_dir, 'summary.txt')
 
         lines = []
@@ -3823,10 +4025,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 for k, v in data.items():
                     lines.append(f"  {k}: {v}")
 
-        # Built in full above; create the default directory only now. A path
-        # given by the user is used as is, without creating its parent.
-        if default:
-            os.makedirs(s.output_dir, exist_ok=True)
+        # Built in full above; only now create the output directory, as before
+        # REV-UI-3, whatever name was given (a name inside output_dir must work
+        # on a fresh session). Other parent directories are not created.
+        os.makedirs(s.output_dir, exist_ok=True)
         with open(fname, 'w') as f:
             f.write('\n'.join(lines))
         progress_msg(f"Summary exported: {C.ok(fname)}")
@@ -3928,6 +4130,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         if not found:
             print(C.dim("  No LAMMPS files found."))
+            if getattr(self, 'require_find_match', False):
+                # Explicit --find request: automation must see "no match" as failure.
+                raise ValueError('find: no LAMMPS files found')
             return
 
         # Group by type
@@ -4117,9 +4322,12 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
   analyze all                               Run all applicable
 
 {C.bold('PLOTTING')}
-  plot <analysis_name>                      Generate plot from cached data
+  plot <type>                               Generate plot (runs the analysis if missing)
   plot snapshot [frame_indices]              z-x plane snapshots
-  plot all                                  All plots from cached data
+  plot all                                  All applicable plots (log/structure/snapshots
+                                            plus cached analyses)
+  plot redo|edit <type>, plot recipes       Re-run / edit / list plot recipes
+  z-range prompts accept lo:hi (also lo,hi / lo hi / lo-hi; signed; 'none'/'full')
 
 {C.bold('EXPORT')}
   export csv <analysis> [filename]          Export to CSV
@@ -4140,7 +4348,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
   set fontsize <int>                        Plot font size (default: 11)
   set grid on|off                           Toggle grid lines
   set grid_alpha <float>                    Grid transparency 0-1
-  set figsize <W> <H> | single_col | double_col | 1.5col  Figure size
+  set figsize <W> <H> | <preset> | reset     Figure size; presets: single_col
+                                            double_col 1.5col slide16x9 slide4x3 a4
   set theme default|publication|presentation  Plot theme preset
   set save_format png|pdf|svg|both           Output file format
   set pressure_unit bar|gpa                  Pressure display unit

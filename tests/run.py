@@ -24,7 +24,7 @@ MODULES = ['test_mapping', 'test_display', 'test_lkpr_cli', 'test_fair_compariso
            'test_regression_numeric', 'test_parse_log_merge', 'test_dump_reader',
            'test_engine', 'test_periodicity', 'test_skip_reporting', 'test_history',
            'test_job_script_safety', 'test_msd', 'test_species_selection',
-           'test_species_plot_labels', 'test_o2_periodicity', 'test_o2_pairing',
+           'test_species_plot_labels', 'test_rdf_reference_pair', 'test_plot_species_threshold', 'test_symop_grammar', 'test_reference_images', 'test_cell_validation', 'test_o2_periodicity', 'test_o2_pairing',
            'test_audit_analysis', 'test_audit_parsers', 'test_audit_workflow',
            'test_audit_prep', 'test_audit_references_plots', 'test_audit_verifier',
            'test_audit_rdf_oracle', 'test_audit_integration', 'test_slab_reference',
@@ -38,7 +38,7 @@ MODULES = ['test_mapping', 'test_display', 'test_lkpr_cli', 'test_fair_compariso
            'test_spin_species', 'test_rdf_precision', 'test_dump_comment_tokens',
            'test_boundary_flags', 'test_stale_cache', 'test_rust_cli',
            'test_run_metadata', 'test_session_metadata',
-           'test_input_math', 'test_rdf_cutoff', 'test_rdf_box_pbc', 'test_verify_refs', 'test_output_failures']
+           'test_input_math', 'test_rdf_cutoff', 'test_rdf_box_pbc', 'test_verify_refs', 'test_output_failures', 'test_cli_flags', 'test_parser_edges', 'test_stream_mutation', 'test_row_width', 'test_thermo_steps', 'test_pair_coeff_mapping', 'test_rdf_extreme_wrap', 'test_recipe_alias', 'test_prep_masses', 'test_wrap_face', 'test_dump_whitespace', 'test_dump_units_time', 'test_dump_step_order', 'test_z_range_prompt']
 
 
 def main():

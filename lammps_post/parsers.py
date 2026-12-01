@@ -2,10 +2,14 @@
 ═══════════════════════════════════════════════════════════════
 Section 2: File Parsers
 ═══════════════════════════════════════════════════════════════
-Three parsers for the main LAMMPS output file types:
+Core parsers for the main LAMMPS output file types:
   1. parse_dump()      — Trajectory files (.dump, .lammpstrj)
   2. parse_log()       — Log files (thermodynamic data)
   3. parse_data_file() — Data files (final structure snapshots)
+Also: parse_input() (input scripts), read_data_file()/parse_data_species()
+(typed data reads), parse_run_manifest() (JSON manifests),
+classify_pair_style() and the boundary helpers (parse_boundary_flags,
+parse_input_boundary, pbc_from_boundary).
 
 Dump columns are header-driven; only 'element' is split out as text.
 Data-file atom layouts use a supported atom-style table, and logs use
@@ -42,7 +46,8 @@ from lammpkeeper.io.metadata import RunMetadata
 # triclinic cells, but does not convert scaled/unwrapped dump coordinate families.
 # Units and species provenance come from input/log metadata when available;
 # detect_forcefield retains a visibly warned, domain-specific legacy guess.
-# Optional Rust atom-block parser (native/build.sh); LKPR_NO_NATIVE=1 disables it.
+# Optional Rust atom-block parser (native/build.sh); any non-empty LKPR_NO_NATIVE
+# value (e.g. LKPR_NO_NATIVE=1) disables it.
 _native = None
 if not os.environ.get('LKPR_NO_NATIVE'):
     try:
@@ -56,6 +61,10 @@ def parse_dump(filepath, max_frames=None, stride=1, columns=None, dtype=np.float
 
     Reads the standard LAMMPS dump format, which consists of repeated
     blocks of the form:
+        ITEM: UNITS          (optional, `dump_modify units yes`: once per file)
+        <unit style>
+        ITEM: TIME           (optional, `dump_modify time yes`: every frame)
+        <elapsed time in the unit style's time unit>
         ITEM: TIMESTEP
         <timestep number>
         ITEM: NUMBER OF ATOMS
@@ -91,13 +100,19 @@ def parse_dump(filepath, max_frames=None, stride=1, columns=None, dtype=np.float
                     Tilted frames require literal Cartesian x, y, z columns.
 
     All frames are held in memory; iterate a DumpReader instead to process
-    one frame at a time.
+    one frame at a time. The unit style of an 'ITEM: UNITS' item is not
+    returned here; it is `DumpReader(filepath).units`. UNITS/TIME errors and
+    the non-increasing-timestep RuntimeWarning are DumpReader's.
 
     Returns:
         frames:  list[dict] — One dict per frame with keys:
                    'timestep' (int)     — MD step number
+                   'time'     (float)   — Elapsed MD time of an 'ITEM: TIME'
+                                          item, in the unit style's time unit
+                                          (ps for metal, fs for real); present
+                                          only for frames that carry the item
                    'natoms'   (int)     — Number of atoms in this frame
-                    'box'      (ndarray) — Physical bounds, shape (3, 2); in
+                   'box'      (ndarray) — Physical bounds, shape (3, 2); in
                                           Box-aware mode, 'cell' and 'tilt'
                                           retain the complete restricted cell
                    'atoms'    (ndarray) — Shape (N, n_cols): all numeric atom data
@@ -139,6 +154,42 @@ ANALYSIS_COLUMNS = ('id', 'type', 'element', 'x', 'y', 'z', 'q')
 
 # DumpReader.index() returns scanned mmap pages to the OS every this many bytes.
 _INDEX_RELEASE_BYTES = 32 * 1024 ** 2
+
+
+# Whitespace the atom-row pre-check lets through (REV-IO-10): space and tab
+# separate columns; LF, CR and FF are the line breaks `str.splitlines` and the
+# row-count check handle. The native parser splits rows on exactly these five
+# ASCII characters, while `str.split()` and `np.loadtxt` split on Unicode
+# whitespace, which also covers VT, FS-US, NBSP and the Unicode spaces. A row
+# using one of those passed the shared width check and parsed differently per
+# backend, so it is rejected before either backend runs. LAMMPS itself writes
+# single spaces only.
+_SEPARATORS = ' \t\n\r\x0c'
+# `str.isspace` characters below U+0080 outside _SEPARATORS (VT, FS, GS, RS,
+# US): the all-ASCII fast path tests for these by substring; the regex matches
+# any `str.isspace` character outside _SEPARATORS on suspect blocks.
+_ODD_ASCII_SPACE = ''.join(chr(c) for c in range(128)
+                           if chr(c).isspace() and chr(c) not in _SEPARATORS)
+_FOREIGN_SPACE = re.compile('[^\\S%s]' % re.escape(_SEPARATORS))
+
+
+def _foreign_separator(text):
+    """Return (row_number, char) of the first whitespace outside _SEPARATORS, else None.
+
+    Rows are numbered on `str.splitlines` boundaries, as the width check counts
+    them, so CR and CRLF line ends number like LF. `str.isascii` and substring
+    tests keep the common all-ASCII block on fast C paths; the regex runs only
+    on suspects.
+    """
+    if text.isascii() and not any(ch in text for ch in _ODD_ASCII_SPACE):
+        return None
+    match = _FOREIGN_SPACE.search(text)
+    if match is None:
+        return None
+    # The sentinel makes the count the line holding the match whether or not
+    # the prefix ends in a line break ('a\n' + '.' is two lines, 'a' + '.' one).
+    row = len((text[:match.start()] + '.').splitlines())
+    return row, match.group()
 
 
 # One boundary token per axis in 'ITEM: BOX BOUNDS': a lo-face and a hi-face letter.
@@ -220,6 +271,48 @@ def pbc_from_boundary(boundary):
     return tuple(flag == 'pp' for flag in boundary)
 
 
+def _find_frame_marker(mm, marker, start):
+    """Return the offset of the next line that is exactly the frame marker, or -1.
+
+    Streaming accepts only a stripped line equal to the marker. A substring hit
+    inside an atom row (or a longer line) is skipped here so that the index
+    and streaming paths agree on frame boundaries.
+    """
+    pos = mm.find(marker, start)
+    while pos != -1:
+        if pos == 0 or mm[pos - 1:pos] == b'\n':
+            end = mm.find(b'\n', pos)
+            line = mm[pos:end if end != -1 else mm.size()]
+            if line.strip() == marker:
+                return pos
+        pos = mm.find(marker, pos + 1)
+    return -1
+
+
+# Optional header items LAMMPS writes before 'ITEM: TIMESTEP' when
+# `dump_modify units yes` / `time yes` are set (DumpCustom::header_item):
+# 'ITEM: UNITS' + the unit style once per opened file (Dump::openfile resets
+# unit_count, so appended or concatenated output repeats it) and
+# 'ITEM: TIME' + the elapsed time ({:.16} format) before every frame.
+_UNITS_ITEM = 'ITEM: UNITS'
+_TIME_ITEM = 'ITEM: TIME'
+_PREAMBLE_ITEMS = (_UNITS_ITEM, _TIME_ITEM)
+
+
+def _line_before(mm, floor, end):
+    """Return (start, bytes) of the line that ends at offset `end`, or None at `floor`.
+
+    `end` must be a line start (offset 0 or just after b'\\n'); the returned
+    slice includes its terminator. The line is cut at `floor` when no earlier
+    newline lies in [floor, end), so callers pass a line start as the floor.
+    """
+    if end <= floor:
+        return None
+    newline = mm.rfind(b'\n', floor, end - 1)
+    start = floor if newline == -1 else newline + 1
+    return start, mm[start:end]
+
+
 class DumpReader:
     """
     Lazy LAMMPS dump reader: iterating yields one frame dict at a time, so a
@@ -230,7 +323,10 @@ class DumpReader:
     construction and exposed as `raw_columns` (file order, all columns),
     `columns` (kept numeric columns) and `col_idx` (name -> atoms column).
     The first frame's boundary flags are exposed as `boundary` (see
-    parse_boundary_flags; None if the header has none). Header metadata is read
+    parse_boundary_flags; None if the header has none). `units` is the unit
+    style of an optional 'ITEM: UNITS' item (`dump_modify units yes`), else
+    None; a frame written with `dump_modify time yes` ('ITEM: TIME') carries
+    its elapsed time under the frame key 'time'. Header metadata is read
     by the shared Python scanner, independently of the native/NumPy atom-block
     backend. LazyFrames exposes the same metadata through its `reader`.
     The read-only `type_ids` property snapshots raw numeric types observed while
@@ -254,8 +350,12 @@ class DumpReader:
                     every frame; accept restricted-triclinic cells only with
                     complete literal Cartesian x, y, z in the raw layout.
 
-    Raises ValueError on a malformed or truncated atom block, or when a later
-    frame changes the column layout.
+    Raises ValueError on a malformed or truncated atom block, when a later
+    frame changes the column layout, or on an inconsistent UNITS/TIME
+    preamble (units that change or first appear after frame 0, a duplicate
+    item, a non-finite or non-numeric time, an item dangling at end of file).
+    Emits one RuntimeWarning per read when a timestep does not increase
+    (restart overlap or out-of-order frames); frames keep file order.
     """
 
     # Snapshot source identity and fix the retained column layout for this reader.
@@ -340,14 +440,148 @@ class DumpReader:
         # The first frame's 'ITEM: BOX BOUNDS' line also gives the boundary
         # flags; LAMMPS does not change them during a run.
         self.boundary = None
-        with open(self.filepath, 'r') as f:
+        self.units = None
+        # UTF-8 whatever the locale: read_frame decodes the same bytes as UTF-8,
+        # and a C locale must not turn one path's row report into UnicodeDecodeError.
+        with open(self.filepath, 'r', encoding='utf-8') as f:
             for line in f:
-                if line.strip() == 'ITEM: TIMESTEP':
-                    _, _, _, header, _ = self._read_header(f, first=True)
-                    return header
-                if line.strip():
-                    raise ValueError(f"{self.filepath}: invalid dump header: {line.strip()}")
+                if not line.strip():
+                    continue
+                _, key = self._read_preamble(f, line, 0)
+                if key != 'ITEM: TIMESTEP':
+                    raise ValueError(f"{self.filepath}: invalid dump header: {key or 'end of file'}")
+                _, _, _, header, _ = self._read_header(f, first=True)
+                return header
         return []
+
+    def _read_preamble(self, stream, line, frame):
+        """Consume optional UNITS/TIME items; return (time, next stripped line).
+
+        `line` is the first non-blank line of a frame header (text or bytes).
+        Reading stops at the first line that is not one of the optional items
+        (blank lines between items are skipped as between frames); the caller
+        then requires that line to be 'ITEM: TIMESTEP'. `frame` is the 0-based
+        ordinal for messages. The unit style is checked against the file's
+        first declaration; the time is returned as a float, or None.
+        """
+        def text(value):
+            """Strip one line read from a text or binary stream."""
+            return value.decode().strip() if isinstance(value, bytes) else value.strip()
+
+        time = None
+        seen = set()
+        while True:
+            key = text(line)
+            if key not in _PREAMBLE_ITEMS:
+                return time, key
+            if key in seen:
+                raise ValueError(f"{self.filepath}: duplicate {key} item before frame {frame}")
+            seen.add(key)
+            value = text(stream.readline())
+            if key == _UNITS_ITEM:
+                self._accept_units(value, frame)
+            else:
+                time = self._parse_time(value, frame)
+            line = stream.readline()
+            while line and not line.strip():
+                line = stream.readline()
+
+    def _preamble_before(self, mm, floor, pos, frame):
+        """Parse the optional UNITS/TIME items that end at marker offset `pos`.
+
+        Walks back over key/value line pairs, skipping blank lines between
+        them as the streaming path does, never before `floor` (the current atom
+        block's start, or 0). Returns (offset where the items start, time or
+        None); `pos` itself when there are none. A repeated item raises as a
+        duplicate, and the unit style is checked as in the streaming path. A
+        blank line between an item and its value raises the same "invalid
+        value" error the streaming path gives.
+        """
+        end = pos
+        time = None
+        seen = set()
+        while True:
+            probe = end
+            while True:                         # blank lines between items
+                line = _line_before(mm, floor, probe)
+                if line is None or line[1].strip():
+                    break
+                probe = line[0]
+            value = _line_before(mm, floor, probe)
+            key = None if value is None else _line_before(mm, floor, value[0])
+            if key is None:
+                break
+            if not key[1].strip():
+                # A blank line between an item and its value: the streaming
+                # path reads that blank line as the value and rejects it, so
+                # raise the same error here rather than leaving the lines in
+                # the previous frame's atom block (where they would fail only
+                # when that frame is read).
+                above = key
+                while above is not None and not above[1].strip():
+                    above = _line_before(mm, floor, above[0])
+                name = None if above is None else above[1].decode().strip()
+                if name == _UNITS_ITEM:
+                    self._accept_units('', frame)
+                elif name == _TIME_ITEM:
+                    self._parse_time('', frame)
+                break
+            name = key[1].decode().strip()
+            if name not in _PREAMBLE_ITEMS:
+                break
+            if name in seen:
+                raise ValueError(f"{self.filepath}: duplicate {name} item before frame {frame}")
+            seen.add(name)
+            if name == _UNITS_ITEM:
+                self._accept_units(value[1].decode().strip(), frame)
+            else:
+                time = self._parse_time(value[1].decode().strip(), frame)
+            end = key[0]
+        return end, time
+
+    def _check_step_order(self, previous, timestep, frame):
+        """Warn once per pass when a frame's timestep does not increase; return the new state.
+
+        `previous` is None before the first frame, the last timestep while the
+        order holds, and False after the warning (so it is issued once). Time
+        axes are built from step numbers, so a repeated or decreasing step
+        (concatenated or restarted dumps) would make them repeat or run
+        backwards; frames are kept in file order and not dropped.
+        """
+        if previous is False:
+            return False
+        if previous is not None and timestep <= previous:
+            warnings.warn(f"{self.filepath}: dump timesteps are not strictly increasing: "
+                          f"step {timestep} follows step {previous} (frame {frame}); "
+                          "time axes built from step numbers will repeat or run backwards. "
+                          "Remove duplicated or overlapping frames (e.g. from restarts) "
+                          "before time-dependent analyses",
+                          RuntimeWarning, stacklevel=3)
+            return False
+        return timestep
+
+    def _accept_units(self, value, frame):
+        """Record the first 'ITEM: UNITS' style; every later item must repeat it."""
+        if not value or len(value.split()) != 1:
+            raise ValueError(f"{self.filepath}: invalid ITEM: UNITS value {value!r} before frame {frame}")
+        if self.units is None:
+            if frame:
+                raise ValueError(f"{self.filepath}: ITEM: UNITS {value!r} declared before frame {frame} "
+                                 "but not before the first frame")
+            self.units = value
+        elif value != self.units:
+            raise ValueError(f"{self.filepath}: ITEM: UNITS changes before frame {frame}: "
+                             f"{value!r} != {self.units!r}")
+
+    def _parse_time(self, value, frame):
+        """Return the finite float of an 'ITEM: TIME' value line."""
+        try:
+            time = float(value)
+        except ValueError:
+            time = math.nan
+        if not math.isfinite(time):
+            raise ValueError(f"{self.filepath}: invalid ITEM: TIME value {value!r} before frame {frame}")
+        return time
 
     # Stat identity includes replacement, size and nanosecond modification/change
     # metadata. This is a mutation guard, not a content hash or a file lock.
@@ -464,10 +698,13 @@ class DumpReader:
 
         The search for each next 'ITEM: TIMESTEP' runs inside mmap.find (C
         speed), so indexing costs about one sequential read of the file.
-        Returns a DumpIndex with per-frame timestep, natoms, box and the byte
-        span of the atom block, which read_frame() uses for random access.
+        Returns a DumpIndex with per-frame timestep, natoms, box, elapsed time
+        ('ITEM: TIME', NaN when absent) and the byte span of the atom block,
+        which read_frame() uses for random access.
         The index is bound to this unchanged source and header interpretation;
         compatible readers may share it despite different projections/dtypes.
+        UNITS/TIME preamble errors raise ValueError exactly as iteration does,
+        and a non-increasing timestep emits the same single RuntimeWarning.
         """
         # Index every source frame; stride/max_frames belong to the later view.
         # This validates headers, not atom payloads: malformed rows fail on load.
@@ -484,7 +721,10 @@ class DumpReader:
                 mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
             size = mm.size()
             released = 0
-            pos = mm.find(marker)
+            pos = _find_frame_marker(mm, marker, 0)
+            time = None if pos == -1 else self._preamble_before(mm, 0, pos, 0)[1]
+            k = 0
+            previous = None
             while pos != -1:
                 # Scanned pages count toward RSS until dropped; release them in
                 # page-aligned steps so indexing a multi-GB dump stays small.
@@ -495,9 +735,22 @@ class DumpReader:
                 mm.seek(pos)
                 mm.readline()                   # ITEM: TIMESTEP
                 timestep, natoms, box, _, cell = self._read_header(mm)
+                previous = self._check_step_order(previous, timestep, k)
                 start = mm.tell()
-                pos = mm.find(marker, start)
-                idx.add(timestep, natoms, box, start, size if pos == -1 else pos, cell=cell)
+                pos = _find_frame_marker(mm, marker, start)
+                # The next frame's optional UNITS/TIME items precede its marker,
+                # so this frame's atom block ends where they begin.
+                if pos == -1:
+                    # Items after the last frame would fail the stream path.
+                    tail, _ = self._preamble_before(mm, start, size, k + 1)
+                    if tail != size:
+                        raise ValueError(f"{self.filepath}: unexpected atom lines or frame header: "
+                                         "end of file")
+                end, next_time = ((size, None) if pos == -1
+                                  else self._preamble_before(mm, start, pos, k + 1))
+                idx.add(timestep, natoms, box, start, end, cell=cell, time=time)
+                time = next_time
+                k += 1
         self._check_source()
         return idx.finalize()
 
@@ -533,6 +786,9 @@ class DumpReader:
             'atoms': atoms,
             'elements': elements,
         }
+        time = float(index.times[k])
+        if not math.isnan(time):
+            frame['time'] = time
         if self.box_model:
             frame['cell'] = cell
             frame['tilt'] = cell.tilt
@@ -545,35 +801,67 @@ class DumpReader:
         per_atom = len(self.columns) * self.dtype.itemsize + (8 if self.has_elements else 0)
         return natoms * per_atom
 
+    def _check_stream_source(self):
+        """Raise if the source changed (or vanished) while a streaming pass is active."""
+        try:
+            changed = self._signature() != self._source_signature
+        except OSError:
+            changed = True
+        if changed:
+            raise ValueError(f"{self.filepath}: dump source changed during reading; "
+                             "create a new DumpReader/index/cache")
+
     # Reopen for each pass, apply stride to source-frame positions, and stop after
     # the requested number of yielded frames. None/0 means unlimited, not empty.
     # Skipped atom rows are advanced without numeric conversion or payload checks.
     def __iter__(self):
         """Reopen and source-check at entry, then stream selected frames in file order."""
-        # Unlike indexed reads, this pass has no post-read stat check. The source
-        # must remain unchanged while the iterator is active; it is not a tailer.
+        # One os.stat per frame boundary guards the pass (append, truncate,
+        # replace, touch). The check runs after the block is read and before it
+        # is parsed, because parsing publishes type IDs/labels. It is not a lock:
+        # a same-size, same-mtime/ctime rewrite is not detected. Frames already
+        # yielded are unaffected. Not a tailer: an appended frame is an error.
         self._check_source()
         n_seen = 0
         n_yielded = 0
-        with open(self.filepath, 'r') as f:
+        previous = None                 # timestep order check (every frame, stride or not)
+        with open(self.filepath, 'r', encoding='utf-8') as f:  # UTF-8 as _read_layout
             while True:
-                line = f.readline()
-                if not line:
-                    return
-                if not line.strip():
-                    continue
-                if line.strip() != 'ITEM: TIMESTEP':
-                    raise ValueError(f"{self.filepath}: unexpected atom lines or frame header: {line.strip()}")
-                timestep, natoms, box, _, cell = self._read_header(f)
+                try:
+                    line = f.readline()
+                    if not line:
+                        # A truncation at a frame boundary would otherwise end the
+                        # pass silently and look like a complete trajectory.
+                        self._check_stream_source()
+                        return
+                    if not line.strip():
+                        continue
+                    time, key = self._read_preamble(f, line, n_seen)
+                    if key != 'ITEM: TIMESTEP':
+                        raise ValueError(f"{self.filepath}: unexpected atom lines or frame header: "
+                                         f"{key or 'end of file'}")
+                    timestep, natoms, box, _, cell = self._read_header(f)
+                    previous = self._check_step_order(previous, timestep, n_seen)
 
-                n_seen += 1
-                if (n_seen - 1) % self.stride:
-                    for _ in range(natoms):
-                        f.readline()
-                    continue
+                    n_seen += 1
+                    if (n_seen - 1) % self.stride:
+                        for _ in range(natoms):
+                            f.readline()
+                        self._check_stream_source()
+                        continue
 
-                block = ''.join([f.readline() for _ in range(natoms)]).encode()
-                atoms, elements = self._parse_block(block, natoms, timestep)
+                    block = ''.join([f.readline() for _ in range(natoms)]).encode()
+                    self._check_stream_source()
+                    atoms, elements = self._parse_block(block, natoms, timestep)
+                except ValueError as exc:
+                    # A mutated file often fails parsing first; report the cause.
+                    if 'source changed' in str(exc):
+                        raise
+                    try:
+                        self._check_stream_source()
+                    except ValueError as changed:
+                        raise changed from exc
+                    raise
                 frame = {
                     'timestep': timestep,
                     'natoms': natoms,
@@ -581,6 +869,8 @@ class DumpReader:
                     'atoms': atoms,
                     'elements': elements,
                 }
+                if time is not None:
+                    frame['time'] = time
                 if self.box_model:
                     frame['cell'] = cell
                     frame['tilt'] = cell.tilt
@@ -595,15 +885,32 @@ class DumpReader:
         # Validate the complete supplied block before either backend: blank,
         # missing or surplus rows are errors, not silently skipped observations.
         n_numeric = len(self._numeric_pos)
-        lines = block.decode().splitlines()
+        text = block.decode()
+        foreign = _foreign_separator(text)
+        if foreign is not None:
+            number, char = foreign
+            raise ValueError(f"{self.filepath}: malformed atom block at step {timestep}: "
+                             f"row {number} contains U+{ord(char):04X} as a separator; dump "
+                             f"columns are separated by spaces or tabs only")
+        lines = text.splitlines()
         if len(lines) != natoms or any(not row.strip() for row in lines):
             raise ValueError(f"{self.filepath}: frame at step {timestep} has invalid atom lines, "
                              f"expected {natoms} (truncated or surplus dump?)")
         fields = None
+        n_raw = len(self.raw_columns)
         if self._has_type_ids or self.has_elements or 'id' in self.col_idx:
             fields = [row.split() for row in lines]
-            if any(len(row) != len(self.raw_columns) for row in fields):
-                raise ValueError(f"{self.filepath}: malformed atom block at step {timestep}: wrong column count")
+            widths = map(len, fields)
+        else:
+            widths = (len(row.split()) for row in lines)
+        # Raw width is checked before any projection (REV-IO-3): the backends read
+        # only the selected fields and would accept a short or long row silently.
+        # One shared check keeps the native and NumPy decisions identical.
+        for number, width in enumerate(widths, 1):
+            if width != n_raw:
+                raise ValueError(f"{self.filepath}: malformed atom block at step {timestep}: "
+                                 f"row {number} has {width} columns, expected {n_raw}")
+        if fields is not None:
             # Integer identity must survive the homogeneous numeric array exactly.
             for name in ('id', 'type'):
                 if name not in self.col_idx:
@@ -684,7 +991,8 @@ class DumpReader:
 class DumpIndex:
     """Per-frame metadata bound to the source/header contract of DumpReader.index().
 
-    Arrays have length n_frames. A manually built index is unbound by default
+    Arrays have length n_frames; `times` holds the 'ITEM: TIME' value of each
+    frame and NaN for frames without one. A manually built index is unbound by default
     and cannot be read through DumpReader.read_frame; use reader.index() for
     validated source provenance. Reader compatibility excludes atom projections,
     dtypes, parsing backends and frame-selection limits.
@@ -698,9 +1006,9 @@ class DumpIndex:
         self._header_contract = header_contract
 
     # Append one frame's metadata and half-open atom-payload byte interval.
-    def add(self, timestep, natoms, box, block_start, block_end, *, cell=None):
+    def add(self, timestep, natoms, box, block_start, block_end, *, cell=None, time=None):
         """Append source metadata and the half-open byte span of one atom block."""
-        self._rows.append((timestep, natoms, box, block_start, block_end, cell))
+        self._rows.append((timestep, natoms, box, block_start, block_end, cell, time))
 
     # Seal the builder once, releasing row tuples; consumers treat the public
     # arrays as read-only even though NumPy write protection is not enforced.
@@ -714,6 +1022,7 @@ class DumpIndex:
         self.block_end = np.array([r[4] for r in rows], dtype=np.int64)
         # Retain the authoritative cell, never reconstruct it from bare bounds.
         self.cells = tuple(r[5] for r in rows) if rows and rows[0][5] is not None else None
+        self.times = np.array([np.nan if r[6] is None else r[6] for r in rows], dtype=np.float64)
         del self._rows
         return self
 
@@ -905,6 +1214,11 @@ class LazyFrames(Sequence):
     def boxes(self):
         """(n_frames, 3, 2) box bounds, from the index (no atom parsing)."""
         return self._store.index.boxes[list(self._positions)]
+
+    @property
+    def times(self):
+        """Elapsed MD time per selected frame from 'ITEM: TIME' (NaN where absent)."""
+        return self._store.index.times[list(self._positions)]
 
     @property
     def estimated_bytes(self):
@@ -1220,6 +1534,15 @@ def parse_log(filepath):
                         values = [float(field) for field in fields]
                     except ValueError as exc:
                         raise ValueError(f"{context}; nonnumeric value; row={line!r}") from exc
+                    # Rows are float64; from 2**53 on, adjacent signed-64-bit
+                    # counters collapse to one value and elapsed steps become
+                    # wrong. Same rule as the execution layer (application._steps):
+                    # finite, integral, abs < 2**53, or reject (REV-IO-5).
+                    step = values[0]   # a thermo header always starts with Step
+                    if not (np.isfinite(step) and step == np.trunc(step) and abs(step) < 2**53):
+                        raise ValueError(f"{filepath}:{lineno}: thermo Step {fields[0]!r} is not an "
+                                         "integral counter with abs(Step) < 2**53; float64 cannot "
+                                         f"represent it exactly; row={line!r}")
                     current_data.append(values)
                     current_stages.append(stage)
                     continue
@@ -1366,9 +1689,17 @@ def parse_log(filepath):
         warnings.warn(f"{filepath}: unresolved timestep command in log; supply confirmed input metadata",
                       RuntimeWarning)
 
+    # Two columns sharing one normalized key would overwrite each other and the
+    # last would win silently. Raising keeps every valid log's keys unchanged.
+    owners = {}
     for i, h in enumerate(headers):
         # Normalize: 'PotEng' -> 'pe', 'TotEng' -> 'etotal', etc.
         key = NORM.get(h.lower(), h.lower())
+        if key in owners:
+            raise ValueError(f"{filepath}: thermo block {selected[0][0]}: alias collision: columns "
+                             f"{headers[owners[key]]!r} and {h!r} both normalize to {key!r}; "
+                             "use distinct thermo columns")
+        owners[key] = i
         result[key] = arr[:, i]
 
     return result
@@ -1729,7 +2060,7 @@ def parse_input(filepath):
             'type_groups'  : dict         — {name: [type_ints]} for groups defined by type
             'variables'    : dict         — {name: value_string}
             'fixes'        : list[str]    — Fix definition strings
-            'dumps'        : list[dict]   — [{'name', 'group', 'every', 'file', 'columns'}]
+            'dumps'        : list[dict]   — [{'name', 'group', 'style', 'every', 'file', 'columns'}]
             'log_file'     : str or None
             'write_data'   : str or None
             'write_restart': str or None
@@ -1743,8 +2074,10 @@ def parse_input(filepath):
             'metadata'     : RunMetadata  — Immutable explicit pair_style/family/units/
                              timestep/dt_fs with per-field provenance (ADR-0005)
 
-    Raises ValueError if the input repeats `timestep`, `pair_style` or
-    `atom_style` with differing values; equal repeats are accepted.
+    Raises ValueError for conflicting repeats of `units`, `boundary`,
+    `timestep`, `pair_style` or `atom_style` (equal repeats are accepted), for
+    unsupported units styles, a non-positive timestep, and for unresolvable
+    includes, substitutions, expressions or `pair_coeff` species maps.
     """
     # Static extraction is deliberately not a LAMMPS interpreter: no loops,
     # jumps, functions or simulation-dependent equal-variable evaluation run.
@@ -1987,7 +2320,11 @@ def parse_input(filepath):
                     substyle = args.pop(0)
                     if args and args[0].isdigit():
                         substyle += ':' + args.pop(0)
-                    if not any(name in substyle for name in ('pace', 'ace', 'reax', 'hdnnp', 'n2p2')):
+                    # Only sub-styles whose exact LAMMPS name is in the ADR-0005
+                    # alias table carry a species map; a substring such as
+                    # 'ace' in 'mypace' is not evidence (REV-IO-9). ':N' is a
+                    # sub-style instance number, not part of the name.
+                    if _PAIR_STYLE_ALIASES.get(substyle.split(':')[0]) is None:
                         # Numeric pair coefficients do not encode species maps.
                         continue
                 if not args:
@@ -1999,7 +2336,10 @@ def parse_input(filepath):
                 else:
                     # Ordinary numeric pair coefficients carry no species map.
                     continue
-                if any(name in substyle for name in ('hdnnp', 'n2p2')):
+                # hdnnp reads its weights from the pair_style directory, so its
+                # pair_coeff lists elements only; every other style is
+                # `file elements` (exact name, REV-IO-9).
+                if _PAIR_STYLE_ALIASES.get(substyle.split(':')[0]) == 'hdnnp':
                     potential_file, elements = None, args
                 else:
                     potential_file, elements = args[0], args[1:]
@@ -2156,8 +2496,8 @@ def parse_input(filepath):
             warnings.warn(f"{filepath}: timestep present without explicit units; dt_fs remains unknown", RuntimeWarning)
 
     # Additive explicit-evidence record. Only commands the input declared fill
-    # fields, so `units` without `timestep` (or the reverse) leaves dt_fs
-    # unresolved even though the legacy dt_fs key above keeps its old value.
+    # fields; dt_fs is derived only when both `units` and `timestep` are
+    # explicit (the legacy dt_fs key above follows the same rule).
     config['metadata'] = RunMetadata.from_explicit(
         filepath,
         pair_style=config['pair_style'] or None,
@@ -2212,7 +2552,11 @@ def detect_forcefield(columns, col_idx, frames):
     Args:
         columns: list[str]       — Dump file column names (from parse_dump)
         col_idx: dict[str, int]  — Column name to array index mapping
-        frames:  list[dict]      — Parsed trajectory frames (needs at least 1)
+        frames:  list[dict]      — Parsed trajectory frames; only the first is
+                 inspected. An empty list disables rules 2 and 3; a missing
+                 'type' column disables rule 3 only, so a charge column (rule
+                 1) or a registry proxy-element label set (rule 2) still
+                 decides before the HDNNP default.
 
     Returns:
         dict with keys:

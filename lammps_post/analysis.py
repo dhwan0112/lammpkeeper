@@ -280,6 +280,7 @@ def analyze_charge_evolution(frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_
             'n_oxidized'   : np.array — Count of Fe atoms with q > q_thr
             'n_total_fe'   : np.array — Total Fe atom count per frame
             'frac_oxidized': np.array — Fraction of oxidized Fe atoms
+            'q_thr'        : float    — Charge cutoff (e) that defined "oxidized"
         Returns None if no charge column is found.
     """
     z_range = _range_param(z_range, 'z_range', 'Charge evolution')
@@ -331,7 +332,8 @@ def analyze_charge_evolution(frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_
 
     return {'time': np.array(time), 'avg': np.array(avg),
             'max': np.array(mx), 'n_oxidized': n_ox,
-            'n_total_fe': n_fe, 'frac_oxidized': frac_ox}
+            'n_total_fe': n_fe, 'frac_oxidized': frac_ox,
+            'q_thr': float(q_thr)}
 
 
 def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
@@ -412,6 +414,29 @@ def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
     return {'z': ctr, 'fe_charge': fe_q_avg, 'fe_count': fe_n, 'o_count': o_n}
 
 
+_RDF_MAX_IMAGE = 2 ** 45
+
+
+def _check_rdf_image_range(pos_a, pos_b, lo, L, periodic, step=None):
+    """
+    Raise ValueError when a periodic coordinate lies more than 2**45 box
+    lengths from the box origin (the core.geometry image limit).
+
+    Beyond it float64 cannot resolve a position within the cell, so a pair
+    could be counted or lost depending on rounding. Both RDF pair backends
+    call this with the same inputs, so they accept and reject identically.
+    """
+    for dim, is_periodic in enumerate(periodic):
+        if not is_periodic:
+            continue
+        for pos in (pos_a, pos_b):
+            if np.any(np.abs(pos[:, dim] - lo[dim]) / L[dim] > _RDF_MAX_IMAGE):
+                where = '' if step is None else f' timestep {step}'
+                raise ValueError(
+                    f'RDF{where}: periodic image coefficients exceed the '
+                    f'2**45 geometry limit on axis {"xyz"[dim]}')
+
+
 def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pbc=None):
     """
     (ia, ib, weight) for every (a, b) pair whose minimum-image distance may be
@@ -442,14 +467,24 @@ def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pb
 
     lo = box[:, 0]
     L = box[:, 1] - box[:, 0]
-    wa = pos_a - lo
-    wb = pos_b - lo
     boxsize = L.astype(float)
     periodic = (True, True, z_pbc) if pbc is None else pbc
+    _check_rdf_image_range(pos_a, pos_b, lo, L, periodic)
+    # The caller's distance formula rounds at ulp(|x|). Widen the nomination
+    # radius by that error so the candidates stay a superset of the pairs the
+    # fallback bins even for far-unwrapped coordinates (REV-ANALYSIS-6).
+    scale = max(float(np.abs(pos_a).max()), float(np.abs(pos_b).max()),
+                float(np.abs(lo).max()))
+    pad = 16.0 * np.finfo(np.float64).eps * scale
+    wa = pos_a - lo
+    wb = pos_b - lo
     for dim, is_periodic in enumerate(periodic):
         if is_periodic:
-            for w in (wa, wb):
-                w[:, dim] %= L[dim]
+            for w, pos in ((wa, pos_a), (wb, pos_b)):
+                # fmod is exact, unlike (x - lo) for |x| >> L. Reduce x and lo
+                # separately, then combine small numbers.
+                w[:, dim] = (np.fmod(pos[:, dim], L[dim])
+                             - np.fmod(lo[dim], L[dim])) % L[dim]
                 # cKDTree needs periodic coordinates in [0, L); float x % L
                 # can round up to exactly L, which is the same point as 0.
                 w[w[:, dim] >= L[dim], dim] = 0.0
@@ -462,7 +497,7 @@ def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pb
             # non-periodic axis.
             boxsize[dim] = max(wa[:, dim].max(), wb[:, dim].max()) + 2 * r_max + 1.0
 
-    radius = r_max * (1 + 1e-6) + 1e-6
+    radius = r_max * (1 + 1e-6) + 1e-6 + pad
     tree_a = cKDTree(wa, boxsize=boxsize)
     if same_species:
         pairs = tree_a.query_pairs(radius, output_type='ndarray')
@@ -641,6 +676,9 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
         if r_complete is None or frame_limit < r_complete:
             r_complete, limit_step = frame_limit, fr['timestep']
 
+        if not triclinic:
+            _check_rdf_image_range(pos_a, pos_b, box[:, 0], L, frame_periodic,
+                                   step=fr['timestep'])
         pairs = (None if triclinic else
                  _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc,
                                       same_species=same_species, pbc=frame_periodic))
@@ -800,6 +838,7 @@ def compute_or(frames, col_idx, dt_fs=0.25, q_thr=Q_OXIDIZED_E, z_range=None,
         dict with keys:
             'time' : np.array — Time in picoseconds
             'or'   : np.array — Oxidation rate (0 to 1) per frame
+            'q_thr': float    — Charge cutoff (e) that defined "oxidized"
         Returns None if no charge column is available.
     """
     z_range = _range_param(z_range, 'z_range', 'Oxidation rate')
@@ -832,7 +871,7 @@ def compute_or(frames, col_idx, dt_fs=0.25, q_thr=Q_OXIDIZED_E, z_range=None,
         time.append(fr['timestep'] * dt_fs / 1000)
         vals.append(np.sum(qs > q_thr) / len(qs) if len(qs) > 0 else 0)
 
-    return {'time': np.array(time), 'or': np.array(vals)}
+    return {'time': np.array(time), 'or': np.array(vals), 'q_thr': float(q_thr)}
 
 
 def analyze_penetration(frames, col_idx, surface_z, dt_fs=1.0, o_type=2):
@@ -840,8 +879,8 @@ def analyze_penetration(frames, col_idx, surface_z, dt_fs=1.0, o_type=2):
     Track oxygen atom penetration depth into the Fe slab over time.
 
     Monitors three quantities:
-    1. Maximum penetration depth: (surface_z - min_O_z), measuring how
-       deep the deepest O atom has reached into the Fe bulk.
+    1. Deepest O position: the minimum O z per frame, returned as 'o_min_z';
+       the depth (surface_z - o_min_z) is left to consumers.
     2. Adsorbed O count: O atoms more than NEAR_SURFACE_A (3.0 A) below
        the surface z-coordinate.
     3. Near-surface O count: O atoms within NEAR_SURFACE_A of the surface
@@ -953,7 +992,8 @@ def analyze_penetration_trend(frames, col_idx, surface_z, dt_fs=1.0,
             'max_depth'           : np.array — Max penetration depth (smoothed)
             'max_depth_raw'       : np.array — Raw
             'surface_z'           : float
-            'window'              : int      — Smoothing window used
+            'window'              : int      — Smoothing window used (clamped to the
+                                               number of frames; equal to n means no smoothing)
         Returns None if no O atoms found.
         Frames without selected atoms retain NaN spatial/ratio measurements.
     """
@@ -1084,11 +1124,12 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
     outside the range are excluded; the last histogram bin includes its upper
     endpoint, unlike analyze_charge_z. No wrapping, comoving rescaling or boundary
     correction is performed. Only orthogonal boxes are accepted. Callers must
-    supply a usable range for an empty trajectory. Invalid options raise
-    ValueError before any frame is read: n_bins must be an integer >= 1, an
-    explicit z_range two finite numbers with zlo < zhi, and an automatic range
-    must also have positive, finite thickness. Nonfinite z of any selected atom
-    raises ValueError: it is not an "outside the range" atom.
+    supply a usable range for an empty trajectory. An invalid n_bins or
+    explicit z_range raises ValueError before any frame is read: n_bins must
+    be an integer >= 1 and an explicit z_range two finite numbers with
+    zlo < zhi. An automatic range must have positive, finite thickness, which
+    is checked after the frame boxes are validated. Nonfinite z of any
+    selected atom raises ValueError: it is not an "outside the range" atom.
 
     Args:
         frames:       list[dict] — Trajectory frames
@@ -1116,14 +1157,16 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
                          '(no box bounds to derive an automatic range)')
 
     if z_range is None:
-        for fr in frames:
-            _orthogonal_box(fr, 'Density profile')
-        boxes = getattr(frames, 'boxes', None)   # LazyFrames: from the index, no parsing
+        # Use the validator's bounds: a cell-only frame has no 'box' key.
+        checked = [_orthogonal_box(fr, 'Density profile')[0] for fr in frames]
+        # LazyFrames expose .boxes (from the index): the z extent comes from
+        # there without parsing atoms, but every frame was already validated above.
+        boxes = getattr(frames, 'boxes', None)
         if boxes is not None:
             zlo, zhi = float(boxes[:, 2, 0].min()), float(boxes[:, 2, 1].max())
         else:
-            zlo = min(fr['box'][2][0] for fr in frames)
-            zhi = max(fr['box'][2][1] for fr in frames)
+            zlo = min(b[2][0] for b in checked)
+            zhi = max(b[2][1] for b in checked)
         # A zero-thickness union of box bounds is as unusable as an explicit
         # equal-endpoint range; reject it rather than emit NaN/inf densities.
         z_range = _density_options((zlo, zhi), n_bins)[1] if zlo < zhi else None
@@ -1138,7 +1181,7 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
 
     selected_types = None if species_type is None else _type_ids(species_type, 'species_type')
     for fr in frames:
-        _orthogonal_box(fr, 'Density profile')
+        box, _ = _orthogonal_box(fr, 'Density profile')
         atoms = fr['atoms']
         if species_type is not None:
             mask = np.isin(atoms[:, ti], list(selected_types))
@@ -1149,8 +1192,8 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
         # z is not a legitimate "outside the range" atom, so reject it first.
         _require_finite_z(z_coords, fr, 'Density profile')
 
-        Lx = fr['box'][0][1] - fr['box'][0][0]
-        Ly = fr['box'][1][1] - fr['box'][1][0]
+        Lx = box[0][1] - box[0][0]
+        Ly = box[1][1] - box[1][0]
         area = Lx * Ly
 
         # Normalize before accumulating to preserve equal configuration weight
@@ -1159,6 +1202,11 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
         density_sum += h / (area * dz)
         n_used += 1
 
+    if n_used == 0:
+        # An explicit range makes an empty trajectory legal, but the zeros are
+        # "no data", not a measured vacuum; say so (cf. the RDF empty warning).
+        warnings.warn('Density profile: no frames; returning zero density with n_frames=0',
+                      RuntimeWarning)
     density_avg = density_sum / n_used if n_used > 0 else density_sum
 
     return {'z': z_bins, 'density': density_avg, 'species': species_name,
@@ -1378,7 +1426,7 @@ def analyze_spin_evolution(frames, col_idx, dt_fs=1.0):
             'n_down'        : np.array — Count of spin-down Fe (type 2)
             'n_o'           : np.array — Count of O atoms (type 3)
             'total_fe'      : np.array — Total Fe count (up + down)
-            'total_atoms'   : np.array — Total atom count
+            'total_atoms'   : np.array — n_up + n_down + n_o (recognized ACE types only)
             'up_fraction'   : np.array — n_up / total_fe (0 to 1)
             'down_fraction' : np.array — n_down / total_fe
             'o_fraction'    : np.array — n_o / total_atoms

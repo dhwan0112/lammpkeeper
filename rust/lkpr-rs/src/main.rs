@@ -4,11 +4,17 @@
 //! `<python> -m lammpkeeper exec --capabilities` (doctor) and
 //! `<python> -m lammpkeeper run --request -` (thermo-summary), then prints a
 //! readable summary or, with `--json`, the backend's JSON byte-for-byte.
-//! It never guesses a Python environment and never replaces the `lkpr` command.
+//! `tui` (UI-2) drives the same two backend commands from an interactive
+//! terminal screen. It never guesses a Python environment and never replaces
+//! the `lkpr` command.
 
 mod backend;
+mod tui;
 
 use serde_json::{json, Value};
+use std::ffi::OsString;
+use std::fmt::Display;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -16,13 +22,20 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "\
 usage: lkpr-rs doctor --python PATH [--json]
        lkpr-rs thermo-summary --log FILE --python PATH [--timeout SECONDS] [--json]
+       lkpr-rs tui [--python PATH] [--log FILE] [--timeout SECONDS]
        lkpr-rs --help | --version
 
 The Python environment is required: --python PATH, or the LKPR_PYTHON
 environment variable. It must have the lammpkeeper package installed.
+Options, paths and LKPR_PYTHON must be valid UTF-8: they are echoed in
+messages and sent to the backend as text.
 
 doctor          check the Python backend, its versions and supported operations
 thermo-summary  thermo column statistics of a LAMMPS log (operation thermo.summary v1)
+tui             the same check and operation on an interactive terminal screen
+                (needs a terminal on stdin and stdout; options prefill the form)
+                keys: Tab/Shift-Tab field, Enter next, c cancel the run, s save
+                the snapshot, Esc back or quit, q quit, F1 or ? this key list
 
 --json          print the backend JSON unchanged (machine output on stdout)
 --timeout       overall job timeout passed to the backend (default 60)
@@ -76,7 +89,7 @@ fn failure(message: impl Into<String>) -> Failure {
 fn parse_args(args: &[String]) -> Result<Options, Failure> {
     let mut iter = args.iter();
     let command = match iter.next().map(String::as_str) {
-        Some(c @ ("doctor" | "thermo-summary")) => c.to_string(),
+        Some(c @ ("doctor" | "thermo-summary" | "tui")) => c.to_string(),
         Some(other) => return Err(usage_error(format!("unknown command {other:?}"))),
         None => return Err(usage_error("missing command")),
     };
@@ -92,11 +105,11 @@ fn parse_args(args: &[String]) -> Result<Options, Failure> {
         };
         match arg.as_str() {
             "--python" if options.python.is_none() => options.python = Some(value("--python")?),
-            "--json" if !options.json => options.json = true,
-            "--log" if options.command == "thermo-summary" && options.log.is_none() => {
+            "--json" if !options.json && options.command != "tui" => options.json = true,
+            "--log" if options.command != "doctor" && options.log.is_none() => {
                 options.log = Some(value("--log")?)
             }
-            "--timeout" if options.command == "thermo-summary" && options.timeout.is_none() => {
+            "--timeout" if options.command != "doctor" && options.timeout.is_none() => {
                 let text = value("--timeout")?;
                 let seconds: f64 = text.parse().map_err(|_| {
                     usage_error(format!("--timeout must be a number, got {text:?}"))
@@ -129,17 +142,59 @@ fn deadline_after(seconds: f64) -> Option<Instant> {
     Instant::now().checked_add(backend.checked_add(DEADLINE_SLACK)?)
 }
 
+/// How to select the Python environment, for the usage errors below.
+const SELECT_PYTHON_HINT: &str = "pass --python PATH or set LKPR_PYTHON";
+
 /// Explicit environment only: --python, then LKPR_PYTHON. No PATH guessing.
+/// An empty path from either source is a usage error, as is a non-UTF-8 one.
 fn select_python(options: &Options) -> Result<String, Failure> {
-    if let Some(python) = &options.python {
-        return Ok(python.clone());
+    let path = match &options.python {
+        Some(python) => python.clone(),
+        // `var_os`, not `var`: a non-UTF-8 value is named as such instead of
+        // being reported as "no environment selected" (REV-RS-1).
+        None => utf8(
+            std::env::var_os("LKPR_PYTHON").ok_or_else(|| {
+                usage_error(format!(
+                    "no Python environment selected: {SELECT_PYTHON_HINT}"
+                ))
+            })?,
+            "LKPR_PYTHON",
+        )?,
+    };
+    if path.is_empty() {
+        return Err(usage_error(format!(
+            "the Python environment path is empty: {SELECT_PYTHON_HINT}"
+        )));
     }
-    match std::env::var("LKPR_PYTHON") {
-        Ok(value) if !value.is_empty() => Ok(value),
-        _ => Err(usage_error(
-            "no Python environment selected: pass --python PATH or set LKPR_PYTHON",
-        )),
-    }
+    Ok(path)
+}
+
+/// `value` as a `String`, or a usage error naming `what` (for example
+/// "argument 3" or "LKPR_PYTHON"). `lkpr-rs` requires UTF-8 because every
+/// path is echoed in messages and sent to the backend as JSON text; the
+/// message says so and names a remedy that fits any argument, a command
+/// name as well as a path (REV-RS-1).
+fn utf8(value: OsString, what: impl Display) -> Result<String, Failure> {
+    value.into_string().map_err(|raw| {
+        usage_error(format!(
+            "{what} is not valid UTF-8: {:?}; lkpr-rs accepts only UTF-8 options, paths and \
+             LKPR_PYTHON (for a file, use a UTF-8 name or a symlink with one)",
+            raw.to_string_lossy()
+        ))
+    })
+}
+
+/// Command-line arguments after the program name, as UTF-8.
+///
+/// `std::env::args()` panics (exit 101) on a non-UTF-8 argument; Linux paths
+/// are arbitrary bytes, so a `--log` or `--python` value can be one. Such an
+/// argument is a usage error (exit 2) naming its position (REV-RS-1).
+fn utf8_args() -> Result<Vec<String>, Failure> {
+    std::env::args_os()
+        .skip(1)
+        .enumerate()
+        .map(|(index, arg)| utf8(arg, format!("argument {}", index + 1)))
+        .collect()
 }
 
 /// Run one backend command and require a JSON object on stdout.
@@ -153,9 +208,17 @@ fn run_backend(
     stdin: Option<&[u8]>,
     deadline: Instant,
 ) -> Result<(Value, backend::Outcome), Failure> {
-    let child = backend::spawn(python, &args, stdin)
+    let child = backend::spawn(python, &args, stdin, backend::StderrMode::Inherit)
         .map_err(|err| failure(format!("python_not_found: cannot start {python:?}: {err}")))?;
     let outcome = backend::supervise(child, deadline);
+    let value = interpret(python, &outcome)?;
+    Ok((value, outcome))
+}
+
+/// The JSON object a supervisor outcome carries, or the failure it means:
+/// forced termination, stdout held open, or output that is not one object.
+/// Shared by the CLI and the TUI so both name the same failures.
+fn interpret(python: &str, outcome: &backend::Outcome) -> Result<Value, Failure> {
     match outcome.forced {
         Some(backend::Forced::Unresponsive) => {
             return Err(failure(format!(
@@ -179,11 +242,11 @@ fn run_backend(
     if outcome.stdout_held_open {
         return Err(failure(
             "backend_stdout_held_open: the backend exited but another process kept its \
-             output open; no result was read",
+             output open; the backend's process group was signalled and no result was read",
         ));
     }
     match serde_json::from_slice::<Value>(&outcome.stdout) {
-        Ok(value) if value.is_object() => Ok((value, outcome)),
+        Ok(value) if value.is_object() => Ok(value),
         _ => {
             let status = outcome
                 .status
@@ -199,12 +262,63 @@ fn run_backend(
 }
 
 /// Text of a JSON value for display. Numbers keep their original digits
-/// (arbitrary_precision), so nothing is re-rounded.
+/// (arbitrary_precision), so nothing is re-rounded; strings pass through
+/// `visible`, so backend text cannot carry terminal control sequences.
 fn text(value: &Value) -> String {
     match value {
-        Value::String(s) => s.clone(),
+        Value::String(s) => visible(s),
         Value::Null => "-".to_string(),
         other => other.to_string(),
+    }
+}
+
+/// One line of text with control characters made visible (REV-RS-2): `\n`,
+/// `\r` and `\t` by name, every other control character (C0, DEL, C1) as
+/// `\u{..}`. Every backend string in a human-mode stdout report (messages,
+/// warnings, paths, column names) passes through this. Not covered: `--json`
+/// (the backend's bytes unchanged), the backend's inherited stderr, and the
+/// user's own `--python`, `--log` and `LKPR_PYTHON` values echoed in
+/// `exit_with` messages.
+fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {
+                // Writing to a String cannot fail.
+                let _ = write!(out, "\\u{{{:x}}}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// `visible` for a multi-line block (captured stderr): line feeds stay line
+/// breaks, everything else is escaped as in `visible`.
+fn visible_block(text: &str) -> String {
+    text.split('\n').map(visible).collect::<Vec<_>>().join("\n")
+}
+
+/// A human-readable report, written to stdout as one block at the end so a
+/// write failure (closed pipe, full disk) is reported as `output_write_failed`
+/// (exit 1) instead of the `println!` panic (exit 101) (REV-RS-2).
+#[derive(Default)]
+struct Report(String);
+
+impl Report {
+    /// Append one line to the report.
+    fn line(&mut self, line: impl AsRef<str>) {
+        self.0.push_str(line.as_ref());
+        self.0.push('\n');
+    }
+
+    /// Write the whole report to stdout at once; `print_raw` adds the trailing
+    /// newline when the text lacks one.
+    fn print(&self) -> Result<(), Failure> {
+        print_raw(self.0.as_bytes())
     }
 }
 
@@ -242,36 +356,41 @@ fn doctor(options: &Options, python: &str) -> Result<u8, Failure> {
         print_raw(&outcome.stdout)?;
     } else {
         let p = &caps["provenance"];
-        println!("python      {}", text(&p["python_executable"]));
-        println!(
+        let mut report = Report::default();
+        report.line(format!("python      {}", text(&p["python_executable"])));
+        report.line(format!(
             "            Python {}, NumPy {}",
             text(&p["python_version"]),
             text(&p["numpy_version"])
-        );
-        println!("backend     lammpkeeper {}", text(&p["package_version"]));
-        println!(
+        ));
+        report.line(format!(
+            "backend     lammpkeeper {}",
+            text(&p["package_version"])
+        ));
+        report.line(format!(
             "protocol    v{PROTOCOL_VERSION}: {}",
             if protocol_ok {
                 "supported"
             } else {
                 "NOT supported"
             }
-        );
-        println!(
+        ));
+        report.line(format!(
             "operation   {OPERATION} v{OPERATION_VERSION}: {}",
             if operation_ok {
                 "supported"
             } else {
                 "NOT supported"
             }
-        );
+        ));
         if !succeeded {
-            println!("error       {}", error_text(&caps["error"]));
+            report.line(format!("error       {}", error_text(&caps["error"])));
         }
-        println!(
+        report.line(format!(
             "status      {}",
             if ok { "ok" } else { "incompatible backend" }
-        );
+        ));
+        report.print()?;
     }
     if !ok {
         return Err(failure(format!(
@@ -290,10 +409,11 @@ fn error_text(error: &Value) -> String {
     format!("{}: {}", text(&error["code"]), text(&error["message"]))
 }
 
-/// Write backend stdout unchanged (plus a newline if it lacked one).
+/// Write bytes to stdout unchanged, adding a trailing newline if there is
+/// none: backend `--json` output, human-mode reports, usage and version text.
 ///
-/// A write failure (for example a closed pipe) is a failure: machine output
-/// that was not delivered must not exit 0.
+/// A write failure (for example a closed pipe or a full disk) is a failure:
+/// output that was not delivered must not exit 0.
 fn print_raw(bytes: &[u8]) -> Result<(), Failure> {
     let mut out = std::io::stdout().lock();
     let mut write = || -> std::io::Result<()> {
@@ -307,24 +427,25 @@ fn print_raw(bytes: &[u8]) -> Result<(), Failure> {
 }
 
 /// Readable report of a job snapshot. Values, units and warnings come from the
-/// backend unchanged; this only arranges them.
-fn print_summary(snapshot: &Value) {
+/// backend unchanged except for `visible`; this only arranges them.
+fn summary(snapshot: &Value) -> Report {
+    let mut report = Report::default();
     let state = text(&snapshot["state"]);
     let response = &snapshot["backend_response"];
     let result = &response["result"];
     if state == "succeeded" && result.is_object() {
-        println!(
+        report.line(format!(
             "{OPERATION}  {state}  ({} samples, unit system: {})",
             text(&result["sample_count"]),
             text(&result["unit_system"])
-        );
+        ));
         let mut rows = vec![["column", "unit", "min", "max", "mean", "std"]
             .map(String::from)
             .to_vec()];
         if let Some(stats) = result["statistics"].as_object() {
             for (column, s) in stats {
                 rows.push(vec![
-                    column.clone(),
+                    visible(column),
                     text(&result["units"][column]),
                     text(&s["min"]),
                     text(&s["max"]),
@@ -333,48 +454,52 @@ fn print_summary(snapshot: &Value) {
                 ]);
             }
         }
-        print_table(&rows);
+        table(&mut report, &rows);
     } else {
-        println!("{OPERATION}  {state}");
-        println!("error    {}", error_text(&snapshot["error"]));
+        report.line(format!("{OPERATION}  {state}"));
+        report.line(format!("error    {}", error_text(&snapshot["error"])));
     }
     if let Some(warnings) = response["warnings"].as_array() {
         for w in warnings {
-            println!("warning  {}", text(w));
+            report.line(format!("warning  {}", text(w)));
         }
     }
     let cleanup = &snapshot["cleanup"];
     if cleanup["status"] != "complete" && cleanup["status"] != "not_required" {
-        println!(
+        report.line(format!(
             "cleanup  {} ({})",
             text(&cleanup["status"]),
             error_text(&cleanup["error"])
-        );
+        ));
     }
     for phase in ["handshake", "execution"] {
-        let diag = text(&snapshot["diagnostics"][phase]);
-        if !diag.is_empty() && diag != "-" {
-            println!("{phase} stderr:\n{diag}");
+        // Captured stderr keeps its line breaks; other control characters are
+        // escaped (a traceback is text, an ESC sequence is not).
+        if let Some(diag) = snapshot["diagnostics"][phase].as_str() {
+            if !diag.is_empty() {
+                report.line(format!("{phase} stderr:\n{}", visible_block(diag)));
+            }
         }
     }
     let provenance = &response["provenance"];
     if provenance.is_object() {
-        println!(
+        report.line(format!(
             "input    {}",
             text(&provenance["input_fingerprint"]["resolved_path"])
-        );
-        println!(
+        ));
+        report.line(format!(
             "backend  lammpkeeper {}, Python {} ({}), NumPy {}",
             text(&provenance["package_version"]),
             text(&provenance["python_version"]),
             text(&provenance["python_executable"]),
             text(&provenance["numpy_version"])
-        );
+        ));
     }
+    report
 }
 
-/// Print rows as left-aligned columns; the first row is the header.
-fn print_table(rows: &[Vec<String>]) {
+/// Add rows as left-aligned columns; the first row is the header.
+fn table(report: &mut Report, rows: &[Vec<String>]) {
     let widths: Vec<usize> = (0..rows[0].len())
         .map(|c| rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0))
         .collect();
@@ -384,8 +509,45 @@ fn print_table(rows: &[Vec<String>]) {
             .zip(&widths)
             .map(|(cell, w)| format!("{cell:<w$}"))
             .collect();
-        println!("  {}", line.join("  ").trim_end());
+        report.line(format!("  {}", line.join("  ").trim_end()));
     }
+}
+
+/// The `thermo.summary` v1 request for `log` under `request_id`.
+fn request(request_id: &str, log: &str) -> Value {
+    json!({
+        "protocol_version": PROTOCOL_VERSION,
+        "request_id": request_id,
+        "operation": OPERATION,
+        "operation_version": OPERATION_VERSION,
+        "input": {"log": log},
+        "parameters": {},
+    })
+}
+
+/// Arguments of `python -m lammpkeeper run` reading the request from stdin.
+fn run_args(python: &str, timeout: f64) -> Vec<String> {
+    vec![
+        "-m".to_string(),
+        "lammpkeeper".to_string(),
+        "run".to_string(),
+        "--request".to_string(),
+        "-".to_string(),
+        "--python".to_string(),
+        python.to_string(),
+        "--timeout".to_string(),
+        timeout.to_string(),
+    ]
+}
+
+/// A `run` result must be a job snapshot (schema 1) with a state.
+fn check_snapshot(snapshot: &Value) -> Result<(), Failure> {
+    if snapshot["job_schema_version"] != 1 || !snapshot["state"].is_string() {
+        return Err(failure(
+            "invalid_backend_output: the backend did not return a job snapshot (job_schema_version 1)",
+        ));
+    }
+    Ok(())
 }
 
 /// `thermo-summary`: run `thermo.summary` v1 through `lkpr run` and report it.
@@ -399,36 +561,17 @@ fn thermo_summary(options: &Options, python: &str) -> Result<u8, Failure> {
         .as_ref()
         .ok_or_else(|| usage_error("thermo-summary needs --log FILE"))?;
     let timeout = options.timeout.unwrap_or(60.0);
-    let request = json!({
-        "protocol_version": PROTOCOL_VERSION,
-        "request_id": format!("lkpr-rs-{}", std::process::id()),
-        "operation": OPERATION,
-        "operation_version": OPERATION_VERSION,
-        "input": {"log": log},
-        "parameters": {},
-    });
+    let request = request(&format!("lkpr-rs-{}", std::process::id()), log);
     let body =
         serde_json::to_vec(&request).map_err(|e| failure(format!("cannot encode request: {e}")))?;
-    let args = vec![
-        "-m".to_string(),
-        "lammpkeeper".to_string(),
-        "run".to_string(),
-        "--request".to_string(),
-        "-".to_string(),
-        "--python".to_string(),
-        python.to_string(),
-        "--timeout".to_string(),
-        timeout.to_string(),
-    ];
+    let args = run_args(python, timeout);
     let deadline = deadline_after(timeout).ok_or_else(|| usage_error("--timeout is too large"))?;
     let (snapshot, outcome) = run_backend(python, args, Some(&body), deadline)?;
-    if snapshot["job_schema_version"] != 1 || !snapshot["state"].is_string() {
-        return Err(failure("invalid_backend_output: the backend did not return a job snapshot (job_schema_version 1)"));
-    }
+    check_snapshot(&snapshot)?;
     if options.json {
         print_raw(&outcome.stdout)?;
     } else {
-        print_summary(&snapshot);
+        summary(&snapshot).print()?;
     }
     if outcome.interrupted {
         return Ok(130);
@@ -442,38 +585,44 @@ fn thermo_summary(options: &Options, python: &str) -> Result<u8, Failure> {
 
 /// Parse arguments, install the Ctrl-C handler and run the chosen command.
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = match utf8_args() {
+        Ok(args) => args,
+        Err(err) => return exit_with(err),
+    };
     match args.first().map(String::as_str) {
         Some("--help" | "-h") if args.len() == 1 => {
-            println!("{USAGE}");
-            return ExitCode::SUCCESS;
+            return print_raw(USAGE.as_bytes()).map_or_else(exit_with, |()| ExitCode::SUCCESS);
         }
         Some("--version") if args.len() == 1 => {
-            println!("lkpr-rs {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
+            let version = format!("lkpr-rs {}", env!("CARGO_PKG_VERSION"));
+            return print_raw(version.as_bytes()).map_or_else(exit_with, |()| ExitCode::SUCCESS);
         }
         _ => {}
     }
     backend::install_sigint_handler();
-    let result = parse_args(&args).and_then(|options| {
-        let python = select_python(&options)?;
-        match options.command.as_str() {
-            "doctor" => doctor(&options, &python),
-            _ => thermo_summary(&options, &python),
-        }
+    let result = parse_args(&args).and_then(|options| match options.command.as_str() {
+        // The TUI asks for the environment on its form instead of failing.
+        "tui" => tui::run(&options),
+        "doctor" => doctor(&options, &select_python(&options)?),
+        _ => thermo_summary(&options, &select_python(&options)?),
     });
     match result {
         Ok(code) => ExitCode::from(code),
-        Err(err) => {
-            eprintln!("lkpr-rs: {}", err.message);
-            // A Ctrl-C that ended in a backend failure still reports interruption.
-            ExitCode::from(if backend::interrupted() && err.code == 1 {
-                130
-            } else {
-                err.code
-            })
-        }
+        Err(err) => exit_with(err),
     }
+}
+
+/// Report a failure on stderr and map it to the exit status.
+fn exit_with(err: Failure) -> ExitCode {
+    // There is nowhere left to report a stderr write failure, and it must not
+    // turn the exit status into a panic's 101 (REV-RS-2).
+    let _ = writeln!(std::io::stderr().lock(), "lkpr-rs: {}", err.message);
+    // A Ctrl-C that ended in a backend failure still reports interruption.
+    ExitCode::from(if backend::interrupted() && err.code == 1 {
+        130
+    } else {
+        err.code
+    })
 }
 
 #[cfg(test)]
@@ -507,6 +656,29 @@ mod tests {
     }
 
     #[test]
+    /// `tui` takes the run options (all optional, prefilling the form) but
+    /// not `--json`: the screen is not a machine output.
+    fn parses_tui_options() {
+        let o = parse_args(&args(&["tui"])).ok().unwrap();
+        assert_eq!(o.command, "tui");
+        assert!(o.python.is_none() && o.log.is_none() && o.timeout.is_none());
+        let o = parse_args(&args(&[
+            "tui",
+            "--log",
+            "x.log",
+            "--timeout",
+            "2.5",
+            "--python",
+            "p",
+        ]))
+        .ok()
+        .unwrap();
+        assert_eq!(o.log.as_deref(), Some("x.log"));
+        assert_eq!(o.timeout, Some(2.5));
+        assert_eq!(o.python.as_deref(), Some("p"));
+    }
+
+    #[test]
     /// Invalid, unknown and repeated options are usage errors (exit 2).
     fn rejects_bad_timeouts_unknown_and_repeated_options() {
         for bad in [
@@ -520,6 +692,8 @@ mod tests {
             &["thermo-summary", "--log", "a", "--log", "b"],
             &["doctor", "--log", "a"],
             &["doctor", "--frobnicate"],
+            &["tui", "--json"],
+            &["tui", "--timeout", "0"],
             &["thermo-summary", "--python"],
             &["unknown"],
             &[],
@@ -541,6 +715,53 @@ mod tests {
         assert_eq!(text(&v["a"]), "9007199254740993");
         assert_eq!(text(&v["b"]), "1.632993161855452");
         assert_eq!(text(&v["c"]), "-0.0");
+    }
+
+    #[test]
+    /// Control characters in backend strings are shown escaped; line feeds
+    /// survive in blocks only, and a column name cannot add table rows.
+    fn backend_text_is_made_visible() {
+        assert_eq!(
+            visible("a\u{1b}[31mb\r\n\tc\u{7f}\u{85}d"),
+            "a\\u{1b}[31mb\\r\\n\\tc\\u{7f}\\u{85}d"
+        );
+        assert_eq!(
+            visible("plain text, 10 \u{212b}"),
+            "plain text, 10 \u{212b}"
+        );
+        assert_eq!(visible_block("x\n\u{1b}y\r"), "x\n\\u{1b}y\\r");
+        assert_eq!(text(&json!("p\u{0}q")), "p\\u{0}q");
+        let snapshot = json!({"state": "succeeded", "cleanup": {"status": "complete"},
+            "backend_response": {"result": {
+            "sample_count": 1, "unit_system": "metal", "units": {"T\nemp": "K"},
+            "statistics": {"T\nemp": {"min": 1, "max": 1, "mean": 1, "std": 0}}}}});
+        let report = summary(&snapshot).0;
+        assert_eq!(report.lines().count(), 3, "{report}");
+        assert!(
+            report.contains("  T\\nemp  K     1    1    1     0\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    /// `diagnostics.<phase>` is printed only when it is a non-empty string;
+    /// an empty string, a number, a list or an object is skipped rather than
+    /// rendered as JSON (recorded decision, REV-RS-2).
+    fn non_string_diagnostics_are_skipped() {
+        let snapshot = json!({"state": "failed", "error": {"code": "x", "message": "m"},
+            "cleanup": {"status": "complete"},
+            "diagnostics": {"handshake": "", "execution": ["a\u{1b}b"]}});
+        let report = summary(&snapshot).0;
+        assert_eq!(report, "thermo.summary  failed\nerror    x: m\n");
+        let snapshot = json!({"state": "failed", "error": {"code": "x", "message": "m"},
+            "cleanup": {"status": "complete"},
+            "diagnostics": {"handshake": {"text": "t"}, "execution": "tb\n\u{1b}[0m"}});
+        let report = summary(&snapshot).0;
+        assert!(
+            report.ends_with("execution stderr:\ntb\n\\u{1b}[0m\n"),
+            "{report}"
+        );
+        assert!(!report.contains("handshake"), "{report}");
     }
 
     #[test]

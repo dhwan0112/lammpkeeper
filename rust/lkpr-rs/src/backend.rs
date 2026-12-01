@@ -3,8 +3,10 @@
 //! The Python side (EXEC-2 `lkpr run`) owns the scientific job: its state,
 //! deadline, cancellation and cleanup of its own children. This module only
 //! starts that process in its own process group, feeds stdin, collects stdout
-//! (bounded), forwards one SIGINT on Ctrl-C, and as a last resort terminates an
-//! unresponsive process. A forced kill is never reported as cancellation.
+//! (bounded), forwards one SIGINT on cancellation (Ctrl-C in the CLI, a key in
+//! the TUI), and as a last resort terminates an
+//! unresponsive process or a straggler that kept stdout open after the backend
+//! exited. A forced kill is never reported as cancellation.
 
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
@@ -25,11 +27,13 @@ pub const INTERRUPT_GRACE: Duration = Duration::from_secs(10);
 pub const KILL_GRACE: Duration = Duration::from_secs(2);
 /// After the backend exits, wait this long for its stdout pipe to close. Only
 /// a stray process still holding the pipe could delay it (EXEC-2 gives its own
-/// children separate pipes), so a timeout is reported, never waited out.
+/// children separate pipes), so a timeout is reported, never waited out; the
+/// backend's process group is then stopped so no straggler is left behind.
 pub const STDOUT_CLOSE_WAIT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(20);
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+static TERMINATED: AtomicBool = AtomicBool::new(false);
 
 /// SIGINT handler: record the interrupt for the supervision loop to forward.
 extern "C" fn on_sigint(_: libc::c_int) {
@@ -37,22 +41,64 @@ extern "C" fn on_sigint(_: libc::c_int) {
     INTERRUPTED.store(true, Ordering::SeqCst);
 }
 
-/// Route SIGINT to a flag instead of killing this process, so Ctrl-C can be
-/// forwarded to the backend as a cancellation request.
-pub fn install_sigint_handler() {
+/// SIGTERM/SIGHUP handler: record it so the TUI can restore the terminal
+/// and stop its backend first.
+extern "C" fn on_sigterm(_: libc::c_int) {
+    TERMINATED.store(true, Ordering::SeqCst);
+}
+
+/// Install `handler` for `signal` with SA_RESTART.
+fn install(signal: libc::c_int, handler: extern "C" fn(libc::c_int)) {
     // SAFETY: sigaction with a handler that only performs an atomic store.
     unsafe {
         let mut action: libc::sigaction = std::mem::zeroed();
-        action.sa_sigaction = on_sigint as *const () as usize;
+        action.sa_sigaction = handler as *const () as usize;
         libc::sigemptyset(&mut action.sa_mask);
         action.sa_flags = libc::SA_RESTART;
-        libc::sigaction(libc::SIGINT, &action, std::ptr::null_mut());
+        libc::sigaction(signal, &action, std::ptr::null_mut());
     }
+}
+
+/// Route SIGINT to a flag instead of killing this process, so Ctrl-C can be
+/// forwarded to the backend as a cancellation request.
+pub fn install_sigint_handler() {
+    install(libc::SIGINT, on_sigint);
+}
+
+/// Route SIGTERM to a flag so the TUI can leave the alternate screen and
+/// disable raw mode before exiting (UI-2); the CLI keeps the default action.
+pub fn install_sigterm_handler() {
+    install(libc::SIGTERM, on_sigterm);
+    // The terminal going away (SIGHUP) is the same situation: the backend,
+    // in its own process group, would not see it and must be stopped by us.
+    install(libc::SIGHUP, on_sigterm);
+}
+
+/// True once SIGTERM or SIGHUP reached this process (only after
+/// [`install_sigterm_handler`]).
+pub fn terminated() -> bool {
+    TERMINATED.load(Ordering::SeqCst)
 }
 
 /// True once Ctrl-C (SIGINT) reached this process.
 pub fn interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
+}
+
+/// Consume a pending interrupt: true once per SIGINT received. The TUI turns
+/// an external SIGINT into one key press instead of acting on it every poll.
+pub fn take_interrupt() -> bool {
+    INTERRUPTED.swap(false, Ordering::SeqCst)
+}
+
+/// Where the backend's stderr goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StderrMode {
+    /// This process's stderr: diagnostics stay visible and never mix into stdout.
+    Inherit,
+    /// A pipe the caller must drain (`Child::stderr`): the TUI reads lifecycle
+    /// events and diagnostics from it and keeps them off the alternate screen.
+    Piped,
 }
 
 /// Why the supervisor had to stop the backend itself.
@@ -71,17 +117,24 @@ pub struct Outcome {
     pub status: Option<ExitStatus>,
     /// Captured stdout (at most [`MAX_STDOUT`] bytes).
     pub stdout: Vec<u8>,
-    /// SIGINT was received and forwarded to the backend.
+    /// A cancellation (Ctrl-C or the TUI's cancel key) was forwarded as SIGINT.
     pub interrupted: bool,
     /// Set when this supervisor terminated the backend by force.
     pub forced: Option<Forced>,
-    /// The backend exited but something kept its stdout open; `stdout` is empty.
+    /// The backend exited but a member of its process group kept its stdout
+    /// open past [`STDOUT_CLOSE_WAIT`]; the group was stopped and `stdout` is
+    /// empty.
     pub stdout_held_open: bool,
 }
 
 /// Start `program args...` in a new process group with stdout captured and
-/// stderr inherited (diagnostics stay visible and never mix into stdout).
-pub fn spawn(program: &str, args: &[String], stdin: Option<&[u8]>) -> std::io::Result<Child> {
+/// stderr inherited or piped as `stderr` says.
+pub fn spawn(
+    program: &str,
+    args: &[String],
+    stdin: Option<&[u8]>,
+    stderr: StderrMode,
+) -> std::io::Result<Child> {
     let mut command = Command::new(program);
     command
         .args(args)
@@ -91,7 +144,10 @@ pub fn spawn(program: &str, args: &[String], stdin: Option<&[u8]>) -> std::io::R
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(match stderr {
+            StderrMode::Inherit => Stdio::inherit(),
+            StderrMode::Piped => Stdio::piped(),
+        })
         // Own process group: a terminal Ctrl-C reaches only this process, which
         // then forwards exactly one SIGINT. A duplicate SIGINT could interrupt
         // `lkpr run` while it is already cleaning up.
@@ -148,11 +204,29 @@ fn terminate(child: &mut Child) -> Option<ExitStatus> {
     child.wait().ok()
 }
 
+/// Stop the stragglers of a backend that already exited on its own: SIGTERM
+/// its group, wait up to a grace for the stdout pipe to close, then SIGKILL the
+/// group. The leader must still be unreaped so that its group id is reserved.
+/// A holder that left the group (`setsid`) is out of reach and stays reported.
+fn stop_group(pid: u32, reader: &mpsc::Receiver<Vec<u8>>) {
+    signal_group(pid, libc::SIGTERM);
+    let _ = reader.recv_timeout(KILL_GRACE);
+    signal_group(pid, libc::SIGKILL);
+}
+
 /// Supervise a started backend until it exits or must be stopped.
 ///
 /// `deadline` bounds the whole run; it should exceed the backend's own timeout
-/// so that `lkpr run` normally reports `timed_out` itself.
-pub fn supervise(mut child: Child, deadline: Instant) -> Outcome {
+/// so that `lkpr run` normally reports `timed_out` itself. Ctrl-C (SIGINT to
+/// this process) is forwarded once as the cancellation request.
+pub fn supervise(child: Child, deadline: Instant) -> Outcome {
+    supervise_with(child, deadline, &interrupted)
+}
+
+/// As [`supervise`], but `cancel` decides when the one SIGINT is forwarded.
+/// The TUI runs in raw mode, where Ctrl-C is a key, not a signal, so each run
+/// gets its own flag; the CLI passes [`interrupted`].
+pub fn supervise_with(mut child: Child, deadline: Instant, cancel: &dyn Fn() -> bool) -> Outcome {
     let overflow = Arc::new(AtomicBool::new(false));
     let mut pipe = child.stdout.take().expect("stdout is piped");
     let flag = Arc::clone(&overflow);
@@ -186,10 +260,12 @@ pub fn supervise(mut child: Child, deadline: Instant) -> Outcome {
     // Ctrl-C forwarding, then output overflow, then the deadline. Overflow that
     // happens in the same poll as the exit is caught after the loop.
     let status = loop {
-        if let Ok(Some(status)) = child.try_wait() {
-            break Some(status);
+        // Detect the exit without reaping: the leader's pid keeps the group id
+        // reserved until the group is known to be gone or has been stopped.
+        if exited_unreaped(child.id()) {
+            break None;
         }
-        if interrupted() && !forwarded {
+        if cancel() && !forwarded {
             // One SIGINT to `lkpr run` itself (not its group): it cancels its
             // owned job, cleans up its children and prints a final snapshot.
             // SAFETY: kill(2) on our direct child's pid.
@@ -212,8 +288,19 @@ pub fn supervise(mut child: Child, deadline: Instant) -> Outcome {
     // Bounded: a stray process holding the pipe must not hang the CLI.
     let (stdout, stdout_held_open) = match receiver.recv_timeout(STDOUT_CLOSE_WAIT) {
         Ok(bytes) => (bytes, false),
-        Err(_) => (Vec::new(), true),
+        Err(_) => {
+            // The leader exited on its own, but a member of its group still
+            // holds the pipe. Stop the group as the forced paths do, so the CLI
+            // leaves no orphan behind; the run is still reported as held open.
+            if forced.is_none() {
+                stop_group(child.id(), &receiver);
+            }
+            (Vec::new(), true)
+        }
     };
+    // The forced paths reaped the leader in `terminate`; the normal path reaps
+    // it here, after any group signal that needed its id reserved.
+    let status = status.or_else(|| child.wait().ok());
     // The backend may exit in the same poll in which it overflowed; the reader
     // has then finished, so this final check sees every dropped chunk.
     if forced.is_none() && overflow.load(Ordering::SeqCst) {
