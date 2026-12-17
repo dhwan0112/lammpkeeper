@@ -32,6 +32,7 @@ import queue
 import re
 import shlex
 import threading
+import time
 import warnings
 from collections.abc import Sequence
 from contextlib import contextmanager
@@ -313,6 +314,17 @@ def _line_before(mm, floor, end):
     return start, mm[start:end]
 
 
+_RACY_MARGIN_NS = 2_000_000_000
+
+
+def _content_digest(path):
+    digest = hashlib.blake2b()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(chunk)
+    return digest.digest()
+
+
 class DumpReader:
     """
     Lazy LAMMPS dump reader: iterating yields one frame dict at a time, so a
@@ -366,6 +378,7 @@ class DumpReader:
         stride, max_frames = _validate_frame_limits(stride, max_frames)
         self.filepath = filepath
         self._source_signature = self._signature()
+        self._racy_signature = self._source_signature if self._source_signature[-1] is not None else None
         self.dtype = np.dtype(dtype)
         self.stride = stride
         self.max_frames = max_frames
@@ -583,17 +596,27 @@ class DumpReader:
             raise ValueError(f"{self.filepath}: invalid ITEM: TIME value {value!r} before frame {frame}")
         return time
 
-    # Stat identity includes replacement, size and nanosecond modification/change
-    # metadata. This is a mutation guard, not a content hash or a file lock.
-    def _signature(self):
-        """Return stat-based source identity for detecting stale indexes and caches."""
+    def _signature(self, stored=None):
         st = os.stat(self.filepath)
-        return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        base = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        if stored is None:
+            racy = st.st_mtime_ns >= time.time_ns() - _RACY_MARGIN_NS
+        else:
+            racy = stored[-1] is not None and tuple(stored[:5]) == base
+        return base + ((_content_digest(self.filepath) if racy else None),)
+
+    def _source_changed(self):
+        stored = self._source_signature
+        if self._signature(stored) != stored:
+            return True
+        if stored[-1] is not None and time.time_ns() > stored[3] + _RACY_MARGIN_NS:
+            self._source_signature = stored[:-1] + (None,)
+        return False
 
     # Refuse stale offsets/cache entries instead of mixing trajectory revisions.
     def _check_source(self):
         """Raise if source metadata no longer matches this reader's snapshot."""
-        if self._signature() != self._source_signature:
+        if self._source_changed():
             raise ValueError(f"{self.filepath}: dump source changed; create a new DumpReader/index/cache")
 
     def _index_contract(self):
@@ -607,7 +630,7 @@ class DumpReader:
         contract = getattr(index, '_header_contract', None)
         if source is None or contract is None:
             raise ValueError(f"{self.filepath}: unbound index; create an index with DumpReader.index()")
-        if source != self._source_signature:
+        if source != self._source_signature and source != self._racy_signature:
             raise ValueError(f"{self.filepath}: dump index source does not match this reader "
                              "(foreign or stale index); create a new index")
         if contract != self._index_contract():
@@ -804,7 +827,7 @@ class DumpReader:
     def _check_stream_source(self):
         """Raise if the source changed (or vanished) while a streaming pass is active."""
         try:
-            changed = self._signature() != self._source_signature
+            changed = self._source_changed()
         except OSError:
             changed = True
         if changed:
