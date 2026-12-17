@@ -4062,9 +4062,6 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         lines.append(f"  {k}: {describe_time_basis(v)}")
                     elif k == 'msd_convention' and isinstance(v, dict):
                         lines.append(f"  {k}: {describe_msd_convention(v)}")
-            elif isinstance(data, dict):
-                for k, v in data.items():
-                    lines.append(f"  {k}: {v}")
 
         # Built in full above; only now create the output directory, as before
         # REV-UI-3, whatever name was given (a name inside output_dir must work
