@@ -11,6 +11,7 @@ import itertools
 from pathlib import Path
 from unittest.mock import patch
 
+import _image_bounds as image_bounds
 import _util
 
 
@@ -35,14 +36,6 @@ def _reject(call, fragment):
 
 
 def _cartesian_oracle(displacements, rows, flags, reach):
-    """Enumerate a caller-chosen Cartesian image cube, independent of production.
-
-    Probe coordinates and the deliberately generous integer range are explicit
-    in each test; no transform, QR, singular-value bound or production helper is
-    used here. The test verifies the optimum is not on an artificial cube edge.
-    That interior check is a guard for these chosen probes, not a general proof
-    that an arbitrary unreduced basis needs no images beyond the supplied cube.
-    """
     import numpy as np
 
     images = list(
@@ -62,11 +55,10 @@ def _cartesian_oracle(displacements, rows, flags, reach):
     for vector in np.asarray(displacements).reshape(-1, 3):
         candidates = vector - translations
         norms = np.sum(candidates * candidates, axis=1)
-        index = int(np.argmin(norms))
-        assert all(
-            not flags[axis] or abs(images[index][axis]) < reach for axis in range(3)
-        ), 'independent oracle range is too small'
-        result.append(candidates[index])
+        result.append(candidates[int(np.argmin(norms))])
+    image_bounds.assert_minimum_image_covered(
+        (reach,) * 3, rows, flags, displacements, result, 'Cartesian oracle'
+    )
     return np.asarray(result).reshape(np.asarray(displacements).shape)
 
 
@@ -293,6 +285,14 @@ def test_geometry_rank_two_large_perpendicular_matches_exact_cartesian_oracle():
                 image = images[
                     min(range(len(images)), key=lambda i: (objectives[i], images[i]))
                 ]
+                image_bounds.assert_minimum_image_covered(
+                    (4, 4),
+                    rows,
+                    (True, True),
+                    [vector],
+                    [vector - np.asarray(translation) @ rows],
+                    'rank-two oracle',
+                )
                 assert all(abs(value) < 4 for value in image)
                 np.testing.assert_array_equal(
                     geo.minimum_image(vector, cell), vector - np.asarray(image) @ rows

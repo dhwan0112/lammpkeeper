@@ -9,6 +9,7 @@ import itertools
 from unittest.mock import patch
 import warnings
 
+import _image_bounds as image_bounds
 import _util
 
 
@@ -42,18 +43,16 @@ def _frame(
 
 
 def _image(delta, h, pbc):
-    """Find an image by exhaustive Cartesian enumeration for these tiny cells.
-
-    The finite [-8, 8] coefficient range is specific to the literal positions
-    and tilts below, not a general MIC guarantee. Norm comparisons are ordinary
-    float64; core geometry tests, not this oracle, cover exact near-tie ordering.
-    """
     import numpy as np
 
     shifts = itertools.product(*(range(-8, 9) if flag else (0,) for flag in pbc))
     candidates = np.asarray(delta) - np.asarray(list(shifts)) @ h
     norms = np.sum(candidates * candidates, axis=1)
-    return candidates[np.argmin(norms)]
+    best = candidates[np.argmin(norms)]
+    image_bounds.assert_minimum_image_covered(
+        (8, 8, 8), h, pbc, [delta], [best], 'triclinic oracle'
+    )
+    return best
 
 
 def _wrap(pos, lo, h, pbc):

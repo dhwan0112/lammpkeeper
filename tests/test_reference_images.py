@@ -14,6 +14,7 @@ the result is not the argument.
 import itertools
 import math
 
+import _image_bounds as image_bounds
 import _util
 
 
@@ -126,6 +127,9 @@ def test_cutoff_beyond_the_cell_and_skew_cells_stay_complete():
     ref = compute_reference_rdf(cubic, pair=('X', 'X'), r_max=r_max, n_bins=n_bins)
     counts = _counts_from_rdf(ref, 1, 1, 8.0, r_max, n_bins)
     squares = {}
+    image_bounds.assert_lattice_ball_covered(
+        4, cubic['cell'], r_max, 'cubic shell oracle'
+    )
     for n in itertools.product(range(-4, 5), repeat=3):
         q = sum(v * v for v in n)
         if 0 < q * 4.0 < r_max**2:
