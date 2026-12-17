@@ -599,25 +599,6 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             s._metadata_transaction = original['_metadata_transaction']
 
     def _load_source(self, arg):
-        """
-        Load a file: load dump|log|data|input|manifest <filepath> [--max N] [--stride N]
-                     dump only: [--lite] [--all-columns] [--cache-mb N]
-          Only the columns analyses read (id type element x y z q) are kept.
-          --lite         store them as float32 (half the memory, approximate)
-          --all-columns  keep every dump column (e.g. vx vy vz)
-          --cache-mb N   parsed-frame memory budget (default 128); larger dumps stream
-        Multiple files: load dump f1.dump, log f2.log, data f3.data
-        Auto-detect:    load <filepath>  (detects type from extension)
-
-        Each branch publishes its parsed source and clears derived results.
-        Dump metadata starts from detection, then any loaded input overrides it;
-        a dump 'ITEM: UNITS' item is explicit unit evidence that must agree with
-        an input's `units` (a conflict raises ValueError and do_load rolls back).
-        Non-increasing dump timesteps warn once per load (RuntimeWarning).
-        log thermo metadata remains attached to the log, not copied into ff_info.
-        Loading is not a transaction across comma-separated files: an earlier
-        successful segment remains loaded if a later segment raises.
-        """
         parts = shlex.split(arg) if arg.strip() else []
 
         # ── Auto-detect type from extension if only a path is given ──
@@ -878,7 +859,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
             self.state.log_path = fpath
             self.state.log_data = log_data
+            self._publish_metadata()
             self.state.clear_cache()
+            reason = self.state.log_dt_rejection()
+            if reason:
+                progress_msg(f"Log timestep not used as session dt_fs: {reason}")
 
             n_points = len(log_data.get('step', []))
             headers = log_data.get('headers', [])
@@ -1093,6 +1078,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         elif ftype == 'log':
             self.state.log_path = None
             self.state.log_data = None
+            self._publish_metadata()
             self.state.clear_cache()
             progress_msg("Log data unloaded.")
         elif ftype == 'data':

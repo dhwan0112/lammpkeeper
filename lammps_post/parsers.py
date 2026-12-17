@@ -1415,56 +1415,6 @@ class _SharedPass:
 
 
 def parse_log(filepath):
-    """
-    Universal LAMMPS log file parser with automatic stage detection
-    and wall-clock time extraction.
-
-    LAMMPS log files contain thermodynamic output in tabular blocks
-    that look like:
-        Step  Temp  PotEng  KinEng  ...
-        0     300   -1234   45.6    ...
-        100   305   -1230   46.2    ...
-        ...
-        Loop time of 123.45 on 4 procs ...
-
-    This parser:
-    1. Scans for thermo header lines beginning with 'Step'
-    2. Reads numeric data rows until a terminator is found
-    3. Tracks simulation stages (spin_eq, minimize, equilibrate, oxidation)
-    4. Extracts 'Loop time' values for performance analysis
-    5. Normalizes column names (e.g., 'PotEng' -> 'pe', 'TotEng' -> 'etotal')
-    6. Reassembles compatible MD blocks in source order, never optimizer steps
-    7. Rejects malformed numeric-leading rows in any active thermo table with
-       source path, line number, header and offending row; no partial history
-       is returned. Files are not rewritten. This is format validation, not
-       finite-value/physical validation of otherwise float-convertible records.
-
-    Args:
-        filepath: str — Path to the LAMMPS log file.
-
-    Returns:
-        dict with keys:
-            'headers'     : list[str]         — Original column names from log
-            'step'        : np.array          — Step numbers (normalized key)
-            'temp'        : np.array          — Temperature values (if present)
-            'pe'          : np.array          — Potential energy (if present)
-            'ke'          : np.array          — Kinetic energy (if present)
-            'etotal'      : np.array          — Total energy (if present)
-            'press'       : np.array          — Pressure (if present)
-            'vol'         : np.array          — Volume (if present)
-            'stages'      : list[str]         — Stage label for each data row
-            'stage_times' : dict[str, float]  — Stage name -> wall time (seconds)
-            'raw_blocks'  : list              — All detected thermo blocks
-            'block_kinds' : list[str]         — 'md'/'minimize' for each raw block
-            'block_ids'   : np.array          — Source block index for each output row
-            'timeline_valid': bool           — False for ambiguous/reset or optimizer-only steps
-            'unit_system': str/None          — Explicit echoed metal/real units, never a dump guess
-            'dt_fs': float/None              — Explicit numeric echoed timestep in femtoseconds
-            'elapsed_md_steps': np.array/None — Within-block MD increments only,
-                                               excluding optimizer iterations;
-                                               not time without a confirmed timestep
-        Returns None if no thermo data is found.
-    """
     # Column name normalization map: LAMMPS uses different names depending
     # on thermo_style settings and unit system. This maps all variants to
     # consistent short keys used throughout the analysis functions.
@@ -1705,6 +1655,8 @@ def parse_log(filepath):
               'timeline_valid': timeline_valid,
               'elapsed_md_steps': np.array(elapsed) if md_blocks else None,
               'unit_system': unit_system,
+              'timestep': (timestep if timestep is not None and not unresolved_timestep
+                           else None),
               'dt_fs': (timestep * (1000.0 if unit_system == 'metal' else 1.0)
                         if timestep is not None and unit_system is not None
                         and not unresolved_timestep else None)}

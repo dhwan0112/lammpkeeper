@@ -166,6 +166,23 @@ class SessionState:
         """Return the session timestep in fs, or None when unresolved (display only)."""
         return self.ff_info['dt_fs']
 
+    def log_dt_field(self):
+        from lammpkeeper.io.metadata import EXPLICIT, MetadataField
+        log = self.log_data
+        if not log or log.get('dt_fs') is None or log.get('timestep') is None:
+            return None
+        return MetadataField(log['dt_fs'], None, EXPLICIT, self.log_path,
+                             f"log {self.log_path}: units {log['unit_system']}, "
+                             f"timestep {log['timestep']:g}")
+
+    def log_dt_rejection(self):
+        log = self.log_data
+        if not log or self.log_dt_field() is not None:
+            return None
+        if log.get('unit_system') is None:
+            return 'the log declares no supported units'
+        return 'the log declares no single numeric timestep'
+
     def time_basis(self):
         value = self.dt_fs
         md = self.run_metadata
@@ -180,27 +197,6 @@ class SessionState:
         return {'dt_fs': value, 'source': field.status, 'note': '; '.join(parts)}
 
     def effective_metadata(self, with_overrides=True):
-        """Resolve trajectory metadata from the loaded input and dump heuristic.
-
-        Returns ``(RunMetadata, values)``. The metadata object records evidence
-        only (explicit / guessed / unresolved with sources); ``values`` holds
-        the legacy ``forcefield``, ``unit_system`` and ``dt_fs`` that feed
-        ``ff_info``, with manual overrides applied when ``with_overrides``.
-
-        Rules (ADR-0005): fields come from the loaded input first. An explicit
-        pair_style always replaces the heuristic force field, including
-        'generic'. The legacy guessed dt is allowed only when the input
-        declares none of pair_style/units/timestep; any partial explicit
-        declaration leaves dt unresolved unless units and timestep give it.
-        Guessed units never turn an explicit timestep into femtoseconds.
-
-        A dump written with `dump_modify units yes` declares its unit style
-        explicitly ('ITEM: UNITS'). That layer sits between the input and the
-        heuristic: explicit input units must match it (ValueError otherwise),
-        it replaces the guessed units, and with an explicit input timestep it
-        gives an explicit dt. A guessed dt is dropped when the heuristic's
-        unit guess differs from the dump's unit style.
-        """
         from lammpkeeper.io.metadata import (EXPLICIT, GUESSED, MetadataField,
                                              RunMetadata, derive_dt_fs)
         from lammps_post.parsers import classify_pair_style
@@ -272,6 +268,24 @@ class SessionState:
                     None, None, 'unresolved', None,
                     f"{base.dt_fs.note}; the legacy guessed timestep is not used "
                     "when the input declares pair_style, units or timestep")
+        log_dt = self.log_dt_field()
+        if log_dt is not None:
+            log_units = self.log_data['unit_system']
+            if units.status == EXPLICIT and units.value != log_units:
+                origin = ('dump' if dump_units is not None and units.source == self.dump_path
+                          else 'input')
+                raise ValueError(
+                    f"Conflicting explicit units: log {self.log_path} declares "
+                    f"{log_units!r}, {origin} {units.source} declares {units.value!r}; "
+                    "load matching run metadata")
+            if dt_fs.status == EXPLICIT:
+                if not np.isclose(dt_fs.value, log_dt.value):
+                    raise ValueError(
+                        f"Conflicting explicit timesteps: log {self.log_path} declares "
+                        f"{log_dt.value!r} fs, input {dt_fs.source} declares "
+                        f"{dt_fs.value!r} fs; load matching run metadata")
+            else:
+                dt_fs = log_dt
         metadata = RunMetadata(pair_style=base.pair_style, ff_family=ff_family,
                                atom_style=base.atom_style, units=units,
                                timestep=base.timestep, dt_fs=dt_fs)

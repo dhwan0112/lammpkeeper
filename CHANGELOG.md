@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Log timestep supplies the session dt_fs (REV-ANALYSIS-12)
+
+- After `load log`, a log that echoes supported units and one numeric timestep now sets the session `dt_fs` as explicit evidence when no input script gives one. Time axes of dump analyses (spin, charge, MSD and the other time-dependent results) therefore use the log's timestep instead of the dump heuristic (for example 1 fs instead of the guessed 0.25 fs for the ACE examples); `time_basis` reports source `explicit` with the log path, units and timestep. If a loaded input (or input plus dump units) declares a different timestep or different units, the load that creates the conflict is rejected with a message naming both sources and the previous session is kept; equal values are accepted in any load order. Logs with variable, unresolved or missing timestep or units add nothing, and the shell says why. `set dt` still wins and is labelled manual; unloading the log restores the input value or the legacy guess. Results cached under the old dt are cleared on load and unload.
+
 ### Detect same-tick in-place dump rewrites (REV-TEST-6)
 
 - `DumpReader` no longer accepts an index or snapshot of the old content after a same-size in-place rewrite that keeps size, mtime and ctime unchanged (coarse kernel timestamps). A source signature taken within 2 s of the file modification time now also holds a blake2b content digest that every freshness check re-verifies; older files are not hashed. No parsed value changes; a racy source is read in full by each check until the first check made more than 2 s after its mtime, which verifies it once and then falls back to stat-only checks.
