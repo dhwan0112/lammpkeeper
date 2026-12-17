@@ -1,4 +1,5 @@
 """REV-SESSION-3: cached results must not be published after the dump changed."""
+
 import contextlib
 import io
 import os
@@ -19,15 +20,18 @@ def _write_dump(path, last_x):
     """
     text = ''
     for step, x in ((0, 1.0), (100, last_x)):
-        text += ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n1\n'
-                 'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
-                 'ITEM: ATOMS id type x y z\n1 1 %s 1 1\n' % (step, x))
+        text += (
+            'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n1\n'
+            'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
+            'ITEM: ATOMS id type x y z\n1 1 %s 1 1\n' % (step, x)
+        )
     path.write_text(text)
 
 
 def _shell(tmp):
     """Load the original dump (MSD 1) and analyze Fe MSD; return (shell, dump path)."""
     from lammps_post.shell import LammpsPostShell
+
     root = Path(tmp)
     dump = root / 't.dump'
     _write_dump(dump, 2.0)
@@ -79,7 +83,9 @@ def test_unchanged_source_export_still_works():
 def test_unchanged_source_plot_still_works():
     """Without a source change the cached MSD is plotted (Agg) as before."""
     _util.require_numpy()
-    _util.require(_util.have_module('matplotlib'), 'matplotlib not installed (Agg plot save)')
+    _util.require(
+        _util.have_module('matplotlib'), 'matplotlib not installed (Agg plot save)'
+    )
     with tempfile.TemporaryDirectory() as tmp:
         shell, _ = _shell(tmp)
         text = _run(shell, 'plot msd Fe')
@@ -109,7 +115,11 @@ def test_changed_source_plot_is_rejected_and_writes_nothing():
 def test_changed_source_export_is_rejected_and_writes_nothing():
     """Export csv/latex/summary refuse stale caches and create no file."""
     _util.require_numpy()
-    for command in ('export csv msd_Fe', 'export latex msd_Fe', 'export summary summary'):
+    for command in (
+        'export csv msd_Fe',
+        'export latex msd_Fe',
+        'export summary summary',
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             shell, dump = _shell(tmp)
             before = _outputs(tmp)
@@ -180,13 +190,31 @@ def test_batch_cli_exit_code_for_changed_source():
         home = root / 'home'
         home.mkdir()
         proc = subprocess.Popen(
-            [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(dump),
-             '--output', str(root / 'out'), '--batch', str(fifo)],
-            cwd=_util.REPO_ROOT, text=True, stdout=subprocess.PIPE,
+            [
+                sys.executable,
+                '-m',
+                'lammpkeeper',
+                'post',
+                '--dump',
+                str(dump),
+                '--output',
+                str(root / 'out'),
+                '--batch',
+                str(fifo),
+            ],
+            cwd=_util.REPO_ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            env=dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                     PYTHONPATH=_util.REPO_ROOT, MPLBACKEND='Agg',
-                     PYTHONUNBUFFERED='1'))
+            env=dict(
+                os.environ,
+                HOME=str(home),
+                LKPR_NO_HISTORY='1',
+                PYTHONPATH=_util.REPO_ROOT,
+                MPLBACKEND='Agg',
+                PYTHONUNBUFFERED='1',
+            ),
+        )
         try:
             with open(str(fifo), 'w') as script:
                 script.write('set types 1=Fe\nanalyze msd --species Fe\n')

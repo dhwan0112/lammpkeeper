@@ -6,6 +6,7 @@ LAMMPS manual), not derived from the production tables. Legacy `parse_input`
 values were captured from unmodified main (7192e64) before this change and are
 pinned here so the additive `metadata` key cannot alter them.
 """
+
 import math
 import os
 import tempfile
@@ -30,100 +31,135 @@ INPUTS = {
 }
 
 # Values returned by main 7192e64 `parse_input` for INPUTS (legacy schema).
-LEGACY = {'ace': {'atom_style': 'atomic',
-         'boundary': ['p', 'p', 'p'],
-         'dt_fs': 0.25,
-         'element_map': {1: 'Fe', 2: 'Mn', 3: 'O'},
-         'forcefield': 'ace',
-         'pair_coeff': {'elements': ['Fe', 'Mn', 'O'], 'potential_file': 'ACE_Fe-O.yace'},
-         'pair_style': 'pace',
-         'read_data': 'foo.data',
-         'timestep': 0.00025,
-         'units': 'metal'},
- 'bare': {'atom_style': 'full',
-          'boundary': [],
-          'dt_fs': None,
-          'element_map': {},
-          'forcefield': 'unknown',
-          'pair_coeff': None,
-          'pair_style': None,
-          'read_data': None,
-          'timestep': None,
-          'units': 'real'},
- 'eam': {'atom_style': 'atomic',
-         'boundary': [],
-         'dt_fs': 2.0,
-         'element_map': {1: 'Fe'},
-         'forcefield': 'unknown',
-         'pair_coeff': {'elements': ['Fe'], 'potential_file': 'Fe_mm.eam.alloy'},
-         'pair_style': 'eam/alloy',
-         'read_data': None,
-         'timestep': 0.002,
-         'units': 'metal'},
- 'filename_trap': {'atom_style': None,
-                   'boundary': [],
-                   'dt_fs': 1.0,
-                   'element_map': {1: 'Fe'},
-                   'forcefield': 'unknown',
-                   'pair_coeff': {'elements': ['Fe'],
-                                  'potential_file': 'pace_like_reaxff_ace.eam.alloy'},
-                   'pair_style': 'eam/alloy',
-                   'read_data': None,
-                   'timestep': 0.001,
-                   'units': 'metal'},
- 'hdnnp': {'atom_style': 'atomic',
-           'boundary': [],
-           'dt_fs': 0.5,
-           'element_map': {1: 'Fe', 2: 'O'},
-           'forcefield': 'hdnnp',
-           'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': None},
-           'pair_style': 'hdnnp 6.0 dir nnp',
-           'read_data': None,
-           'timestep': 0.0005,
-           'units': 'metal'},
- 'hybrid': {'atom_style': None,
-            'boundary': [],
-            'dt_fs': 1.0,
-            'element_map': {1: 'Fe', 2: 'O'},
-            'forcefield': 'ace',
-            'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'ACE_Fe-O.yace'},
-            'pair_style': 'hybrid/overlay pace zbl 1.0 2.0',
-            'read_data': None,
-            'timestep': 0.001,
-            'units': 'metal'},
- 'notimestep': {'atom_style': None,
-                'boundary': [],
-                'dt_fs': None,
-                'element_map': {1: 'Fe', 2: 'O'},
-                'forcefield': 'ace',
-                'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'x.yace'},
-                'pair_style': 'pace',
-                'read_data': None,
-                'timestep': None,
-                'units': 'metal'},
- 'nounits': {'atom_style': None,
-             'boundary': [],
-             'dt_fs': None,
-             'element_map': {1: 'Fe', 2: 'O'},
-             'forcefield': 'ace',
-             'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'x.yace'},
-             'pair_style': 'pace',
-             'read_data': None,
-             'timestep': 0.5,
-             'units': None},
- 'reaxff': {'atom_style': 'charge',
-            'boundary': ['p', 'p', 'f'],
-            'dt_fs': 0.25,
-            'element_map': {1: 'Fe', 2: 'O'},
-            'forcefield': 'reaxff',
-            'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'ffield.reax'},
-            'pair_style': 'reaxff NULL',
-            'read_data': None,
-            'timestep': 0.25,
-            'units': 'real'}}
+LEGACY = {
+    'ace': {
+        'atom_style': 'atomic',
+        'boundary': ['p', 'p', 'p'],
+        'dt_fs': 0.25,
+        'element_map': {1: 'Fe', 2: 'Mn', 3: 'O'},
+        'forcefield': 'ace',
+        'pair_coeff': {
+            'elements': ['Fe', 'Mn', 'O'],
+            'potential_file': 'ACE_Fe-O.yace',
+        },
+        'pair_style': 'pace',
+        'read_data': 'foo.data',
+        'timestep': 0.00025,
+        'units': 'metal',
+    },
+    'bare': {
+        'atom_style': 'full',
+        'boundary': [],
+        'dt_fs': None,
+        'element_map': {},
+        'forcefield': 'unknown',
+        'pair_coeff': None,
+        'pair_style': None,
+        'read_data': None,
+        'timestep': None,
+        'units': 'real',
+    },
+    'eam': {
+        'atom_style': 'atomic',
+        'boundary': [],
+        'dt_fs': 2.0,
+        'element_map': {1: 'Fe'},
+        'forcefield': 'unknown',
+        'pair_coeff': {'elements': ['Fe'], 'potential_file': 'Fe_mm.eam.alloy'},
+        'pair_style': 'eam/alloy',
+        'read_data': None,
+        'timestep': 0.002,
+        'units': 'metal',
+    },
+    'filename_trap': {
+        'atom_style': None,
+        'boundary': [],
+        'dt_fs': 1.0,
+        'element_map': {1: 'Fe'},
+        'forcefield': 'unknown',
+        'pair_coeff': {
+            'elements': ['Fe'],
+            'potential_file': 'pace_like_reaxff_ace.eam.alloy',
+        },
+        'pair_style': 'eam/alloy',
+        'read_data': None,
+        'timestep': 0.001,
+        'units': 'metal',
+    },
+    'hdnnp': {
+        'atom_style': 'atomic',
+        'boundary': [],
+        'dt_fs': 0.5,
+        'element_map': {1: 'Fe', 2: 'O'},
+        'forcefield': 'hdnnp',
+        'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': None},
+        'pair_style': 'hdnnp 6.0 dir nnp',
+        'read_data': None,
+        'timestep': 0.0005,
+        'units': 'metal',
+    },
+    'hybrid': {
+        'atom_style': None,
+        'boundary': [],
+        'dt_fs': 1.0,
+        'element_map': {1: 'Fe', 2: 'O'},
+        'forcefield': 'ace',
+        'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'ACE_Fe-O.yace'},
+        'pair_style': 'hybrid/overlay pace zbl 1.0 2.0',
+        'read_data': None,
+        'timestep': 0.001,
+        'units': 'metal',
+    },
+    'notimestep': {
+        'atom_style': None,
+        'boundary': [],
+        'dt_fs': None,
+        'element_map': {1: 'Fe', 2: 'O'},
+        'forcefield': 'ace',
+        'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'x.yace'},
+        'pair_style': 'pace',
+        'read_data': None,
+        'timestep': None,
+        'units': 'metal',
+    },
+    'nounits': {
+        'atom_style': None,
+        'boundary': [],
+        'dt_fs': None,
+        'element_map': {1: 'Fe', 2: 'O'},
+        'forcefield': 'ace',
+        'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'x.yace'},
+        'pair_style': 'pace',
+        'read_data': None,
+        'timestep': 0.5,
+        'units': None,
+    },
+    'reaxff': {
+        'atom_style': 'charge',
+        'boundary': ['p', 'p', 'f'],
+        'dt_fs': 0.25,
+        'element_map': {1: 'Fe', 2: 'O'},
+        'forcefield': 'reaxff',
+        'pair_coeff': {'elements': ['Fe', 'O'], 'potential_file': 'ffield.reax'},
+        'pair_style': 'reaxff NULL',
+        'read_data': None,
+        'timestep': 0.25,
+        'units': 'real',
+    },
+}
 
-LEGACY_KEYS = ('forcefield', 'dt_fs', 'timestep', 'units', 'atom_style', 'boundary',
-               'pair_style', 'pair_coeff', 'element_map', 'read_data')
+LEGACY_KEYS = (
+    'forcefield',
+    'dt_fs',
+    'timestep',
+    'units',
+    'atom_style',
+    'boundary',
+    'pair_style',
+    'pair_coeff',
+    'element_map',
+    'read_data',
+)
 
 # Exact first-token table. Verified against docs.lammps.org (2026-11-01):
 # pace, pace/extrapolation, their /kk variants and the APIP-package variants
@@ -150,12 +186,12 @@ CLASSIFY = {
     # Everything below is generic: no substring matching, ever.
     'pacemaker': 'generic',
     'pace_like': 'generic',
-    'ace': 'generic',            # not a LAMMPS pair style name
-    'n2p2': 'generic',           # n2p2 is the library; the pair style is hdnnp
+    'ace': 'generic',  # not a LAMMPS pair style name
+    'n2p2': 'generic',  # n2p2 is the library; the pair style is hdnnp
     'nnp': 'generic',
     'reax': 'generic',
     'reaxffx': 'generic',
-    'PACE': 'generic',           # LAMMPS command names are case-sensitive
+    'PACE': 'generic',  # LAMMPS command names are case-sensitive
     'eam': 'generic',
     'eam/alloy': 'generic',
     'lj/cut 8.0': 'generic',
@@ -284,8 +320,9 @@ def test_partial_metadata_leaves_dt_unresolved_with_reason():
 
 def test_lj_units_record_but_do_not_convert():
     """units lj is stored as declared; dt_fs is unresolved with a stated reason."""
-    md = RunMetadata.from_explicit('x.in', pair_style='lj/cut 2.5', ff_family='generic',
-                                   units='lj', timestep=0.005)
+    md = RunMetadata.from_explicit(
+        'x.in', pair_style='lj/cut 2.5', ff_family='generic', units='lj', timestep=0.005
+    )
     assert md.units.value == 'lj' and md.timestep.value == 0.005
     assert md.dt_fs.status == 'unresolved' and md.dt_fs.value is None
     assert 'lj' in md.dt_fs.note and 'no scale is invented' in md.dt_fs.note
@@ -294,8 +331,10 @@ def test_lj_units_record_but_do_not_convert():
 def test_invalid_timestep_rejected():
     """Non-finite, non-positive or non-numeric timesteps raise ValueError."""
     for bad in (0, -1.0, float('nan'), float('inf'), '0.5', True):
-        _raises(lambda b=bad: RunMetadata.from_explicit('x.in', units='metal', timestep=b),
-                'timestep')
+        _raises(
+            lambda b=bad: RunMetadata.from_explicit('x.in', units='metal', timestep=b),
+            'timestep',
+        )
 
 
 def test_unresolved_field_cannot_carry_a_value():
@@ -308,7 +347,10 @@ def test_unresolved_field_cannot_carry_a_value():
 def test_metadata_is_immutable():
     """RunMetadata and MetadataField are frozen value objects."""
     md = _parse('ace')[0]['metadata']
-    for fn in (lambda: setattr(md, 'units', None), lambda: setattr(md.units, 'value', 'real')):
+    for fn in (
+        lambda: setattr(md, 'units', None),
+        lambda: setattr(md.units, 'value', 'real'),
+    ):
         try:
             fn()
         except Exception as exc:  # dataclasses.FrozenInstanceError
@@ -324,8 +366,13 @@ def test_family_requires_its_pair_style():
 
 def test_legacy_guess_marks_populated_fields_guessed():
     """Wrapping a detect_forcefield dict never yields an 'explicit' field."""
-    info = {'forcefield': 'reaxff', 'unit_system': 'real', 'dt_fs': 0.25,
-            'has_charge': True, 'atom_types': {1: 'A', 2: 'B'}}
+    info = {
+        'forcefield': 'reaxff',
+        'unit_system': 'real',
+        'dt_fs': 0.25,
+        'has_charge': True,
+        'atom_types': {1: 'A', 2: 'B'},
+    }
     md = RunMetadata.from_guess(info)
     for name in ('ff_family', 'units', 'dt_fs'):
         f = getattr(md, name)
@@ -345,22 +392,27 @@ def test_describe_lists_every_field_with_status():
     by = {line.split(':')[0]: line for line in text}
     assert '[explicit]' in by['units'] and '.in' in by['units']
     assert '[unresolved]' in by['timestep'] and 'dt_fs' in by
-    guess = RunMetadata.from_guess({'forcefield': 'ace', 'unit_system': 'metal', 'dt_fs': 0.25})
+    guess = RunMetadata.from_guess(
+        {'forcefield': 'ace', 'unit_system': 'metal', 'dt_fs': 0.25}
+    )
     assert '[guessed]' in guess.describe()
 
 
 def test_made_up_labels_and_sparse_types_do_not_affect_classification():
     """Classification reads only the pair_style token, never labels or type IDs."""
-    text = ("units metal\npair_style eam/alloy\n"
-            "pair_coeff * * pot.eam.alloy A B X\ntimestep 0.001\n")
+    text = (
+        "units metal\npair_style eam/alloy\n"
+        "pair_coeff * * pot.eam.alloy A B X\ntimestep 0.001\n"
+    )
     path = _write(text)
     try:
         md = parse_input(path)['metadata']
     finally:
         os.remove(path)
     assert md.ff_family.value == 'generic'
-    sparse = ("units metal\npair_style pace\n"
-              "pair_coeff * * pot.yace X Q\ntimestep 0.001\n")
+    sparse = (
+        "units metal\npair_style pace\npair_coeff * * pot.yace X Q\ntimestep 0.001\n"
+    )
     path = _write(sparse)
     try:
         config = parse_input(path)
@@ -422,7 +474,9 @@ def test_repeated_differing_timestep_rejected_with_path_and_values():
 
 def test_repeated_timestep_via_variables_compared_after_resolution():
     """Differently written but numerically equal timesteps are accepted."""
-    path = _write("units real\nvariable a equal 0.5\ntimestep ${a}\ntimestep 0.25*2/1\n")
+    path = _write(
+        "units real\nvariable a equal 0.5\ntimestep ${a}\ntimestep 0.25*2/1\n"
+    )
     try:
         config = parse_input(path)
     finally:
@@ -440,15 +494,21 @@ def test_style_declarations_resolve_substitutions_or_raise():
     A resolvable variable must give the real style; an unresolvable one must
     raise, never become an invented explicit value (ADR-0005).
     """
-    path = _write('variable u string metal\nvariable a string atomic\nvariable ff string pace\n'
-                  'units ${u}\natom_style ${a}\npair_style ${ff}\npair_coeff * * x.yace A B\n'
-                  'timestep 0.001\n')
+    path = _write(
+        'variable u string metal\nvariable a string atomic\nvariable ff string pace\n'
+        'units ${u}\natom_style ${a}\npair_style ${ff}\npair_coeff * * x.yace A B\n'
+        'timestep 0.001\n'
+    )
     try:
         config = parse_input(path)
     finally:
         os.remove(path)
     md = config['metadata']
-    assert (config['units'], config['atom_style'], config['pair_style']) == ('metal', 'atomic', 'pace')
+    assert (config['units'], config['atom_style'], config['pair_style']) == (
+        'metal',
+        'atomic',
+        'pace',
+    )
     assert md.ff_family.value == 'ace' and md.ff_family.status == 'explicit'
     assert md.atom_style.value == 'atomic' and md.units.value == 'metal'
     assert config['element_map'] == {1: 'A', 2: 'B'}

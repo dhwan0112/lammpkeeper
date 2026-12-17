@@ -12,6 +12,7 @@ lammpkeeper/common/display.py.
 Re-export the original objects rather than wrappers, preserving their terminal
 color handling and optional Rich behavior for legacy prep callers.
 """
+
 from lammpkeeper.common.display import (  # noqa: F401
     C,
     HAS_RICH,

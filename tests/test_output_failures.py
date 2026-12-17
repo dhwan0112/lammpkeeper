@@ -6,6 +6,7 @@ no artifact. Those paths now raise, the shell records a failure, and nothing
 (not even the output directory) is created first. `plot all` may still skip an
 inapplicable pressure plot deliberately, with a notice.
 """
+
 import contextlib
 import io
 import os
@@ -23,9 +24,11 @@ def _write_dump(path):
     """Two frames of one Fe atom moving 1 -> 2 Å in x (MSD [0, 1])."""
     text = ''
     for step, x in ((0, 1.0), (100, 2.0)):
-        text += ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n1\n'
-                 'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
-                 'ITEM: ATOMS id type x y z\n1 1 %s 1 1\n' % (step, x))
+        text += (
+            'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n1\n'
+            'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
+            'ITEM: ATOMS id type x y z\n1 1 %s 1 1\n' % (step, x)
+        )
     path.write_text(text)
 
 
@@ -35,12 +38,19 @@ def _write_log(path, pressure):
     rows = ['0 300 1.0', '10 301 2.0'] if pressure else ['0 300', '10 301']
     # `units metal` as LAMMPS echoes it, so units are explicit and only the
     # pressure columns differ between the two variants.
-    path.write_text('\n'.join(['units metal', header] + rows + ['Loop time of 1 on 1 procs for 10 steps with 1 atoms', '']))
+    path.write_text(
+        '\n'.join(
+            ['units metal', header]
+            + rows
+            + ['Loop time of 1 on 1 procs for 10 steps with 1 atoms', '']
+        )
+    )
 
 
 def _shell(root, dump=True, log=None):
     """A noninteractive session writing to root/out; MSD of Fe is cached when a dump is loaded."""
     from lammps_post.shell import LammpsPostShell
+
     shell = LammpsPostShell()
     shell.noninteractive = True
     shell.state.output_dir = str(root / 'out')
@@ -84,10 +94,19 @@ def test_failed_export_requests_fail_and_create_nothing():
         root = Path(tmp)
         shell = _shell(root)
         shell.state.cache['meta_only'] = {'label': 'x', 'n_frames': 3}
-        for command in ('export csv missing', 'export latex missing', 'export bogus msd_Fe',
-                        'export', 'export csv', 'export csv meta_only', 'export latex meta_only'):
+        for command in (
+            'export csv missing',
+            'export latex missing',
+            'export bogus msd_Fe',
+            'export',
+            'export csv',
+            'export csv meta_only',
+            'export latex meta_only',
+        ):
             _fails(shell, command)
-        assert not (root / 'out').exists(), sorted(p.name for p in (root / 'out').glob('*'))
+        assert not (root / 'out').exists(), sorted(
+            p.name for p in (root / 'out').glob('*')
+        )
 
 
 def test_missing_pandas_fails_for_tabular_exports():
@@ -109,8 +128,11 @@ def test_csv_header_failure_leaves_no_partial_file():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         shell = _shell(root)
-        with patch.object(type(shell), '_export_header_lines',
-                          side_effect=RuntimeError('header failed')):
+        with patch.object(
+            type(shell),
+            '_export_header_lines',
+            side_effect=RuntimeError('header failed'),
+        ):
             _fails(shell, 'export csv msd_Fe')
             _fails(shell, 'export latex msd_Fe')
         assert not (root / 'out' / 'msd_Fe.csv').exists()
@@ -125,7 +147,12 @@ def test_successful_exports_and_summary_names_follow_the_help_text():
         root = Path(tmp)
         shell = _shell(root)
         _ok(shell, 'export csv msd_Fe')
-        assert (root / 'out' / 'msd_Fe.csv').read_text().splitlines()[0] == 'time,msd'
+        rows = [
+            r
+            for r in (root / 'out' / 'msd_Fe.csv').read_text().splitlines()
+            if not r.startswith('# ')
+        ]
+        assert rows[0] == 'time,msd'
         _ok(shell, 'export latex msd_Fe')
         assert (root / 'out' / 'msd_Fe.tex').exists()
         _ok(shell, 'export summary')
@@ -169,11 +196,31 @@ def test_batch_cli_exit_code_for_failed_export():
         home = root / 'home'
         home.mkdir()
         proc = subprocess.run(
-            [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(dump),
-             '--output', str(root / 'out'), '--batch', str(script)],
-            cwd=_util.REPO_ROOT, text=True, capture_output=True, stdin=subprocess.DEVNULL,
-            env=dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                     PYTHONPATH=_util.REPO_ROOT, MPLBACKEND='Agg'), timeout=120)
+            [
+                sys.executable,
+                '-m',
+                'lammpkeeper',
+                'post',
+                '--dump',
+                str(dump),
+                '--output',
+                str(root / 'out'),
+                '--batch',
+                str(script),
+            ],
+            cwd=_util.REPO_ROOT,
+            text=True,
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            env=dict(
+                os.environ,
+                HOME=str(home),
+                LKPR_NO_HISTORY='1',
+                PYTHONPATH=_util.REPO_ROOT,
+                MPLBACKEND='Agg',
+            ),
+            timeout=120,
+        )
         assert proc.returncode == 1, proc.stdout + proc.stderr
         assert not (root / 'out' / 'missing.csv').exists()
 

@@ -5,6 +5,7 @@ fallback counted. Contract: both pair backends give identical g for coordinates
 up to 2**45 box lengths from the origin and both raise the same ValueError
 (naming the timestep) beyond that, the core.geometry image limit.
 """
+
 from unittest.mock import patch
 
 import numpy as np
@@ -15,6 +16,7 @@ import _util
 def require(condition, message):
     """Assert, not skip: _util.require raises Skip, which would hide a failure."""
     assert condition, message
+
 
 COL = dict(id=0, type=1, x=2, y=3, z=4)
 TA, TB = 4, 9
@@ -34,10 +36,12 @@ def _both(fr, **kw):
     def run():
         """g(r) of the frame, or the ValueError compute_rdf raised."""
         try:
-            return a.compute_rdf([fr], COL, type_a=TA, type_b=TB, r_max=4.0,
-                                 n_bins=40, **kw)['g']
+            return a.compute_rdf(
+                [fr], COL, type_a=TA, type_b=TB, r_max=4.0, n_bins=40, **kw
+            )['g']
         except ValueError as exc:
             return exc
+
     fast = run()
     with patch.object(a, '_rdf_candidate_pairs', return_value=None):
         slow = run()
@@ -59,14 +63,16 @@ def test_near_limit_matches_fallback():
     """Just inside 2**45 box lengths, with a nonzero origin, SciPy == fallback."""
     _util.require_numpy()
     length = 10.0
-    far = length * 2.0 ** 44
+    far = length * 2.0**44
     # Both coordinates are exactly representable here (spacing 2**-9 at 2**47).
     # Atom B sits 2 + 1/8 away from A modulo L, so the pair is inside r_max.
     fr = _frame([far, 5.0, 5.0], [0.125 + 2.0, 5.0, 5.0], lo=0.5)
     fr['atoms'][1, 2] = far + 2.125
     fast, slow = _both(fr, pbc=(True, False, False))
-    require(not isinstance(fast, Exception) and not isinstance(slow, Exception),
-            f'{fast!r} {slow!r}')
+    require(
+        not isinstance(fast, Exception) and not isinstance(slow, Exception),
+        f'{fast!r} {slow!r}',
+    )
     require(np.array_equal(fast, slow), 'SciPy and fallback g differ near limit')
 
 
@@ -86,7 +92,7 @@ def test_far_unwrapped_matches_fallback():
 def test_beyond_image_limit_rejected_identically():
     """Past 2**45 box lengths both backends raise the same error with the step."""
     _util.require_numpy()
-    fr = _frame([0.0, 5.0, 5.0], [10.0 * 2.0 ** 46, 5.0, 5.0])
+    fr = _frame([0.0, 5.0, 5.0], [10.0 * 2.0**46, 5.0, 5.0])
     fast, slow = _both(fr, pbc=(True, True, True))
     for got in (fast, slow):
         require(isinstance(got, ValueError), f'expected ValueError, got {got!r}')
@@ -97,8 +103,10 @@ def test_beyond_image_limit_rejected_identically():
 def test_nonperiodic_axis_is_not_limited():
     """The limit applies to periodic axes only."""
     _util.require_numpy()
-    fr = _frame([0.0, 5.0, 5.0], [1.0, 5.0, 5.0 + 10.0 * 2.0 ** 50])
+    fr = _frame([0.0, 5.0, 5.0], [1.0, 5.0, 5.0 + 10.0 * 2.0**50])
     fast, slow = _both(fr, pbc=(True, True, False))
-    require(not isinstance(fast, Exception) and not isinstance(slow, Exception),
-            f'{fast!r} {slow!r}')
+    require(
+        not isinstance(fast, Exception) and not isinstance(slow, Exception),
+        f'{fast!r} {slow!r}',
+    )
     require(np.array_equal(fast, slow), 'g differ')

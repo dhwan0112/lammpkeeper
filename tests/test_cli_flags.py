@@ -4,6 +4,7 @@ Before this fix, bad `--dpi` values printed a traceback, `--dpi 0` was ignored,
 an empty `--find` exited 0, presentation settings accepted NaN/inf/negatives,
 and `--batch` with `--analyze`/`--plot` dropped the script silently.
 """
+
 import contextlib
 import io
 import os
@@ -19,17 +20,29 @@ REPO = Path(__file__).resolve().parents[1]
 
 def _cli(args, cwd, home):
     """Run `python -m lammpkeeper post ARGS` isolated; return CompletedProcess."""
-    env = dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1', MPLBACKEND='Agg',
-               PYTHONDONTWRITEBYTECODE='1',
-               PYTHONPATH=str(REPO) + os.pathsep + os.environ.get('PYTHONPATH', ''))
-    return subprocess.run([sys.executable, '-W', 'ignore', '-m', 'lammpkeeper', 'post'] + args,
-                          cwd=str(cwd), env=env, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=120)
+    env = dict(
+        os.environ,
+        HOME=str(home),
+        LKPR_NO_HISTORY='1',
+        MPLBACKEND='Agg',
+        PYTHONDONTWRITEBYTECODE='1',
+        PYTHONPATH=str(REPO) + os.pathsep + os.environ.get('PYTHONPATH', ''),
+    )
+    return subprocess.run(
+        [sys.executable, '-W', 'ignore', '-m', 'lammpkeeper', 'post'] + args,
+        cwd=str(cwd),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
 
 
 def _shell():
     """A fresh noninteractive shell."""
     from lammps_post.shell import LammpsPostShell
+
     shell = LammpsPostShell()
     shell.noninteractive = True
     return shell
@@ -100,20 +113,62 @@ def test_bad_presentation_values_rejected_without_state_change():
     _util.require_numpy()
     shell = _shell()
     s = shell.state
-    before = (s.dpi, s.font_size, s.linewidth, s.marker_size, s.grid_alpha,
-              s.z_focus, s.figsize_override, s.fig_width, s.fig_height)
-    bad = ['dpi 0', 'dpi -1', 'dpi nan', 'dpi inf', 'dpi 1.5',
-           'fontsize 0', 'fontsize -2', 'fontsize nan',
-           'linewidth 0', 'linewidth -1', 'linewidth nan', 'linewidth inf',
-           'markersize 0', 'markersize -3', 'markersize nan',
-           'grid_alpha -0.1', 'grid_alpha 1.5', 'grid_alpha nan', 'grid_alpha inf',
-           'figsize 0 5', 'figsize 5 -1', 'figsize nan 5', 'figsize 5 inf', 'figsize 4 5 6',
-           'z_focus nan 5', 'z_focus 1 inf', 'z_focus 5 1', 'z_focus 3 3', 'z_focus 1 2 3']
+    before = (
+        s.dpi,
+        s.font_size,
+        s.linewidth,
+        s.marker_size,
+        s.grid_alpha,
+        s.z_focus,
+        s.figsize_override,
+        s.fig_width,
+        s.fig_height,
+    )
+    bad = [
+        'dpi 0',
+        'dpi -1',
+        'dpi nan',
+        'dpi inf',
+        'dpi 1.5',
+        'fontsize 0',
+        'fontsize -2',
+        'fontsize nan',
+        'linewidth 0',
+        'linewidth -1',
+        'linewidth nan',
+        'linewidth inf',
+        'markersize 0',
+        'markersize -3',
+        'markersize nan',
+        'grid_alpha -0.1',
+        'grid_alpha 1.5',
+        'grid_alpha nan',
+        'grid_alpha inf',
+        'figsize 0 5',
+        'figsize 5 -1',
+        'figsize nan 5',
+        'figsize 5 inf',
+        'figsize 4 5 6',
+        'z_focus nan 5',
+        'z_focus 1 inf',
+        'z_focus 5 1',
+        'z_focus 3 3',
+        'z_focus 1 2 3',
+    ]
     for command in bad:
         ok, out = _run(shell, 'set ' + command)
         assert ok is False, command
-    after = (s.dpi, s.font_size, s.linewidth, s.marker_size, s.grid_alpha,
-             s.z_focus, s.figsize_override, s.fig_width, s.fig_height)
+    after = (
+        s.dpi,
+        s.font_size,
+        s.linewidth,
+        s.marker_size,
+        s.grid_alpha,
+        s.z_focus,
+        s.figsize_override,
+        s.fig_width,
+        s.fig_height,
+    )
     assert before == after, (before, after)
     assert shell.command_failures == len(bad)
 
@@ -122,10 +177,22 @@ def test_valid_presentation_values_accepted():
     """Ordinary values, including grid_alpha 0 and 1, still set."""
     _util.require_numpy()
     shell = _shell()
-    for command in ('dpi 200', 'fontsize 12', 'linewidth 2.5', 'markersize 4',
-                    'grid_alpha 0', 'grid_alpha 1', 'figsize 6 4', 'z_focus 1 9'):
+    for command in (
+        'dpi 200',
+        'fontsize 12',
+        'linewidth 2.5',
+        'markersize 4',
+        'grid_alpha 0',
+        'grid_alpha 1',
+        'figsize 6 4',
+        'z_focus 1 9',
+    ):
         ok, out = _run(shell, 'set ' + command)
         assert ok, (command, out)
     s = shell.state
     assert (s.dpi, s.font_size, s.linewidth, s.marker_size) == (200, 12, 2.5, 4.0)
-    assert s.grid_alpha == 1.0 and s.figsize_override == (6.0, 4.0) and s.z_focus == (1.0, 9.0)
+    assert (
+        s.grid_alpha == 1.0
+        and s.figsize_override == (6.0, 4.0)
+        and s.z_focus == (1.0, 9.0)
+    )

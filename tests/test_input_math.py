@@ -9,6 +9,7 @@ follow LAMMPS `src/variable.cpp` (checked 2026-11-01): `round` is MYROUND
 equal precedence associate left to right, and `min()`/`max()` are special
 functions of one vector argument, not scalar math.
 """
+
 import contextlib
 import io
 import os
@@ -54,9 +55,15 @@ def test_lammps_math_functions_use_lammps_semantics():
     """round is half-up (LAMMPS MYROUND), not Python's half-even; others exact."""
     expected = {
         'round(500/0.00025)': 2000000.0,
-        'round(0.5)': 1.0, 'round(2.5)': 3.0, 'round(-2.5)': -2.0, 'round(-2.6)': -3.0,
-        'floor(-1.5)': -2.0, 'ceil(-1.5)': -1.0, 'abs(-3)': 3.0,
-        'ternary(1,2,3)': 2.0, 'ternary(0,2,3)': 3.0,
+        'round(0.5)': 1.0,
+        'round(2.5)': 3.0,
+        'round(-2.5)': -2.0,
+        'round(-2.6)': -3.0,
+        'floor(-1.5)': -2.0,
+        'ceil(-1.5)': -1.0,
+        'abs(-3)': 3.0,
+        'ternary(1,2,3)': 2.0,
+        'ternary(0,2,3)': 3.0,
         'ternary(5-6>0,5-6,0)': 0.0,
         # Only the selected branch is evaluated, as in LAMMPS.
         'ternary(0,1/0,7)': 7.0,
@@ -68,10 +75,20 @@ def test_lammps_math_functions_use_lammps_semantics():
 def test_comparisons_modulo_and_power_follow_lammps_rules():
     """Comparisons give 1/0, % is fmod, unary minus binds tighter than ^."""
     expected = {
-        '2<3': 1.0, '3<=2': 0.0, '2>1': 1.0, '2>=3': 0.0, '2==2': 1.0, '2!=2': 0.0,
+        '2<3': 1.0,
+        '3<=2': 0.0,
+        '2>1': 1.0,
+        '2>=3': 0.0,
+        '2==2': 1.0,
+        '2!=2': 0.0,
         '1+1>1': 1.0,
-        '-7%3': -1.0, '7%-3': 1.0,
-        '(-2)^2': 4.0, '-(2^2)': -4.0, '(2^3)^2': 64.0, '2^(3^2)': 512.0, '2*3^2': 18.0,
+        '-7%3': -1.0,
+        '7%-3': 1.0,
+        '(-2)^2': 4.0,
+        '-(2^2)': -4.0,
+        '(2^3)^2': 64.0,
+        '2^(3^2)': 512.0,
+        '2*3^2': 18.0,
     }
     for formula, value in expected.items():
         assert _value(formula) == value, (formula, _value(formula), value)
@@ -100,6 +117,7 @@ def test_prep_written_inputs_load_with_explicit_timestep():
     _util.require_numpy()
     from lammps_pre.writers import get_filenames, write_all
     from test_audit_prep import _build, _state
+
     expected_dt = {'ace': 0.25, 'reaxff2010': 0.25, 'reaxff2015': 0.25}
     for ff, dt_fs in expected_dt.items():
         s = _state()
@@ -113,7 +131,10 @@ def test_prep_written_inputs_load_with_explicit_timestep():
                 warnings.simplefilter('ignore')
                 config = parse_input(path)
         md = config['metadata']
-        assert config['dt_fs'] == dt_fs and md.dt_fs.status == 'explicit', (ff, md.dt_fs)
+        assert config['dt_fs'] == dt_fs and md.dt_fs.status == 'explicit', (
+            ff,
+            md.dt_fs,
+        )
         assert md.ff_family.value == ('ace' if ff == 'ace' else 'reaxff'), ff
         steps = config['z_variables']
         ox = round(s.get_ox_ps() * (1 if ff == 'ace' else 1000) / s.ff['dt'])

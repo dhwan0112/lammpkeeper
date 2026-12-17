@@ -20,9 +20,11 @@ from _util import require_numpy
 
 def _frame(step):
     """Return a two-atom orthogonal frame at `step`."""
-    return (f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
-            'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
-            'ITEM: ATOMS id type x y z\n1 1 0.1 0.2 0.3\n2 1 1.1 1.2 1.3\n')
+    return (
+        f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
+        'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
+        'ITEM: ATOMS id type x y z\n1 1 0.1 0.2 0.3\n2 1 1.1 1.2 1.3\n'
+    )
 
 
 def _write(steps):
@@ -38,14 +40,18 @@ def _order_warnings(call):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         result = call()
-    return result, [str(w.message) for w in caught
-                    if issubclass(w.category, RuntimeWarning)
-                    and 'not strictly increasing' in str(w.message)]
+    return result, [
+        str(w.message)
+        for w in caught
+        if issubclass(w.category, RuntimeWarning)
+        and 'not strictly increasing' in str(w.message)
+    ]
 
 
 def _access_paths(path):
     """Return {name: callable returning the loaded timesteps} for each access path."""
     from lammps_post.parsers import DumpReader, LazyFrames, parse_dump
+
     return {
         'stream': lambda: [f['timestep'] for f in DumpReader(path)],
         'strided stream': lambda: [f['timestep'] for f in DumpReader(path, stride=3)],
@@ -74,12 +80,17 @@ def test_duplicate_restart_frame_warns():
     """A restart frame that repeats the previous step warns on stream and index."""
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     path = _write([0, 100, 100, 200])
     try:
         _, texts = _order_warnings(lambda: list(DumpReader(path)))
-        assert len(texts) == 1 and 'step 100 follows step 100 (frame 2)' in texts[0], texts
+        assert len(texts) == 1 and 'step 100 follows step 100 (frame 2)' in texts[0], (
+            texts
+        )
         _, texts = _order_warnings(lambda: DumpReader(path).index())
-        assert len(texts) == 1 and 'step 100 follows step 100 (frame 2)' in texts[0], texts
+        assert len(texts) == 1 and 'step 100 follows step 100 (frame 2)' in texts[0], (
+            texts
+        )
     finally:
         os.unlink(path)
 
@@ -101,12 +112,15 @@ def test_shell_load_reports_the_warning():
     """`load dump` surfaces the step-order warning and keeps the frames as read."""
     require_numpy()
     from lammps_post.shell import LammpsPostShell
+
     path = _write([0, 100, 50])
     try:
         shell = LammpsPostShell()
         shell.noninteractive = True
         with contextlib.redirect_stdout(io.StringIO()):
-            _, texts = _order_warnings(lambda: shell.do_load(f'dump {shlex.quote(path)}'))
+            _, texts = _order_warnings(
+                lambda: shell.do_load(f'dump {shlex.quote(path)}')
+            )
         assert len(texts) == 1 and 'step 50 follows step 100' in texts[0], texts
         assert [f['timestep'] for f in shell.state.dump_frames] == [0, 100, 50]
     finally:
@@ -123,6 +137,7 @@ def test_reloading_the_same_dump_warns_again_in_the_shell():
     """
     require_numpy()
     from lammps_post.shell import LammpsPostShell
+
     path = _write([0, 100, 50])
     try:
         shell = LammpsPostShell()

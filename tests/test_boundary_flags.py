@@ -5,6 +5,7 @@ token per axis; 'p' only as 'pp'; input: one or two letters per axis, 'p' only
 paired with 'p'), not derived from the production regex. Invalid metadata must
 raise a visible ValueError instead of publishing wrong periodicity.
 """
+
 import os
 import tempfile
 
@@ -19,17 +20,28 @@ VALID = {
     'fm sm ms': (False, False, False),
     'ff pp ss': (False, True, False),
 }
-INVALID = ['p p f', 'pf pp ff', 'sp pp ff', 'pm pp pp', 'pp pp', 'pp pp ff ff',
-           'pp pp fx', 'pp pp ppp', 'pp pp f']
+INVALID = [
+    'p p f',
+    'pf pp ff',
+    'sp pp ff',
+    'pm pp pp',
+    'pp pp',
+    'pp pp ff ff',
+    'pp pp fx',
+    'pp pp ppp',
+    'pp pp f',
+]
 
 
 def _dump(bounds, steps=1):
     """Write a synthetic one-atom dump with literal header flags; return its path."""
     text = ''
     for s in range(steps):
-        text += (f'ITEM: TIMESTEP\n{s}\nITEM: NUMBER OF ATOMS\n1\n'
-                 f'ITEM: BOX BOUNDS {bounds}\n0 10\n0 10\n0 20\n'
-                 'ITEM: ATOMS id type x y z\n1 1 1.0 1.0 1.0\n')
+        text += (
+            f'ITEM: TIMESTEP\n{s}\nITEM: NUMBER OF ATOMS\n1\n'
+            f'ITEM: BOX BOUNDS {bounds}\n0 10\n0 10\n0 20\n'
+            'ITEM: ATOMS id type x y z\n1 1 1.0 1.0 1.0\n'
+        )
     fd, path = tempfile.mkstemp(suffix='.dump')
     with os.fdopen(fd, 'w') as f:
         f.write(text)
@@ -51,11 +63,16 @@ def _raises(fn, *needles):
 def test_parse_boundary_flags_rejects_invalid_tokens():
     """Malformed BOX BOUNDS flags raise; absent flags give None, not a guess."""
     from lammps_post.parsers import parse_boundary_flags
+
     for bad in INVALID:
         _raises(lambda b=bad: parse_boundary_flags(f'ITEM: BOX BOUNDS {b}'))
     assert parse_boundary_flags('ITEM: BOX BOUNDS') is None
     assert parse_boundary_flags('ITEM: BOX BOUNDS xy xz yz') is None
-    assert parse_boundary_flags('ITEM: BOX BOUNDS xy xz yz pp pp ff') == ('pp', 'pp', 'ff')
+    assert parse_boundary_flags('ITEM: BOX BOUNDS xy xz yz pp pp ff') == (
+        'pp',
+        'pp',
+        'ff',
+    )
 
 
 def test_dump_reader_rejects_invalid_flags_all_access_modes():
@@ -63,6 +80,7 @@ def test_dump_reader_rejects_invalid_flags_all_access_modes():
     if not have_numpy():
         skip('numpy unavailable')
     from lammps_post.parsers import DumpReader
+
     for box_model in (False, True):
         for bad in INVALID:
             path = _dump(bad)
@@ -78,13 +96,16 @@ def test_dump_reader_rejects_invalid_flags_in_later_frame():
     if not have_numpy():
         skip('numpy unavailable')
     from lammps_post.parsers import DumpReader
+
     good = _dump('pp pp ff')
     try:
         with open(good) as f:
             first = f.read()
     finally:
         os.unlink(good)
-    mixed = first + first.replace('pp pp ff', 'p p f').replace('TIMESTEP\n0', 'TIMESTEP\n1')
+    mixed = first + first.replace('pp pp ff', 'p p f').replace(
+        'TIMESTEP\n0', 'TIMESTEP\n1'
+    )
     fd, path = tempfile.mkstemp(suffix='.dump')
     with os.fdopen(fd, 'w') as f:
         f.write(mixed)
@@ -102,6 +123,7 @@ def test_valid_flags_publish_exact_pbc_streaming_and_indexed():
     if not have_numpy():
         skip('numpy unavailable')
     from lammps_post.parsers import DumpReader, pbc_from_boundary
+
     for flags, expected in VALID.items():
         path = _dump(flags, steps=2)
         try:
@@ -115,7 +137,10 @@ def test_valid_flags_publish_exact_pbc_streaming_and_indexed():
                 assert len(frames) == 4
                 if box_model:
                     for fr in frames:
-                        assert tuple(fr['cell'].pbc) == expected, (flags, fr['cell'].pbc)
+                        assert tuple(fr['cell'].pbc) == expected, (
+                            flags,
+                            fr['cell'].pbc,
+                        )
         finally:
             os.unlink(path)
 
@@ -125,6 +150,7 @@ def test_dump_without_flags_keeps_working():
     if not have_numpy():
         skip('numpy unavailable')
     from lammps_post.parsers import DumpReader
+
     path = _dump('')
     try:
         for box_model in (False, True):
@@ -146,9 +172,12 @@ def _input(line):
 def test_input_boundary_valid_words_unchanged():
     """Valid input `boundary` lines keep their per-axis words exactly."""
     from lammps_post.parsers import parse_input
-    for line, words in [('boundary p p f', ['p', 'p', 'f']),
-                        ('boundary pp pp fs', ['pp', 'pp', 'fs']),
-                        ('boundary p p m', ['p', 'p', 'm'])]:
+
+    for line, words in [
+        ('boundary p p f', ['p', 'p', 'f']),
+        ('boundary pp pp fs', ['pp', 'pp', 'fs']),
+        ('boundary p p m', ['p', 'p', 'm']),
+    ]:
         path = _input(line)
         try:
             assert parse_input(path)['boundary'] == words
@@ -159,8 +188,15 @@ def test_input_boundary_valid_words_unchanged():
 def test_input_boundary_invalid_words_rejected_with_path():
     """Invalid or wrong-length input `boundary` lines raise and name the file."""
     from lammps_post.parsers import parse_input
-    for line in ['boundary pp potato f', 'boundary pf p p', 'boundary p p',
-                 'boundary p p f f', 'boundary p p x', 'boundary p p sp']:
+
+    for line in [
+        'boundary pp potato f',
+        'boundary pf p p',
+        'boundary p p',
+        'boundary p p f f',
+        'boundary p p x',
+        'boundary p p sp',
+    ]:
         path = _input(line)
         try:
             _raises(lambda: parse_input(path), path, 'boundary')

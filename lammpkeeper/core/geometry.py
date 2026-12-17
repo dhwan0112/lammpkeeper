@@ -42,7 +42,7 @@ from lammpkeeper.io import Box
 _MAX_CONDITION = 1.0e10
 _MIN_SCALE = 1.0e-150
 _MAX_SCALE = 1.0e150
-_MAX_IMAGE = 2 ** 45
+_MAX_IMAGE = 2**45
 _MAX_SEARCH_NODES = 50_000
 _ROUNDING_PAD = 128.0 * np.finfo(np.float64).eps
 _MAX_RADIUS = np.sqrt(np.finfo(np.float64).max) / 4.0
@@ -68,8 +68,11 @@ def _cell(cell, periodic=False):
     """Require typed metadata, and resolved lattice flags when needed."""
     if not isinstance(cell, Box):
         raise ValueError('cell must be an explicit lammpkeeper.io.Box')
-    if periodic and (cell.pbc is None or len(cell.pbc) != 3
-                     or not all(isinstance(flag, (bool, np.bool_)) for flag in cell.pbc)):
+    if periodic and (
+        cell.pbc is None
+        or len(cell.pbc) != 3
+        or not all(isinstance(flag, (bool, np.bool_)) for flag in cell.pbc)
+    ):
         raise ValueError('periodic geometry requires three resolved boolean PBC flags')
 
 
@@ -79,8 +82,11 @@ def _condition(matrix):
         singular = np.linalg.svd(matrix, compute_uv=False)
     except np.linalg.LinAlgError as exc:
         raise ValueError('cell conditioning could not be determined') from exc
-    if (not np.all(np.isfinite(singular)) or singular[-1] <= 0
-            or singular[-1] < singular[0] / _MAX_CONDITION):
+    if (
+        not np.all(np.isfinite(singular))
+        or singular[-1] <= 0
+        or singular[-1] < singular[0] / _MAX_CONDITION
+    ):
         raise ValueError('cell conditioning exceeds the geometry limit of 1e10')
     if singular[-1] < _MIN_SCALE or singular[0] > _MAX_SCALE:
         raise ValueError('cell scale outside the safe geometry range [1e-150, 1e150]')
@@ -176,7 +182,7 @@ def wrap_positions(positions, cell):
     if np.all(_inside(periodic, tol)):
         return points
     periodic = periodic - np.floor(periodic)
-    periodic[periodic >= 1] = 0.0   # x - floor(x) rounded up to 1: same face as 0
+    periodic[periodic >= 1] = 0.0  # x - floor(x) rounded up to 1: same face as 0
     fractional[..., mask] = periodic
     result = to_cartesian(fractional, cell)
     if cell.is_orthogonal:
@@ -187,8 +193,10 @@ def wrap_positions(positions, cell):
             back = (result[..., axis] - lo[axis]) / lengths[axis]
             result[..., axis] = np.where(back >= 1, lo[axis], result[..., axis])
     if not np.all(_inside(to_fractional(result, cell)[..., mask], tol)):
-        raise ValueError('wrap_positions could not meet the wrap convention; cell '
-                         'conditioning is too poor')
+        raise ValueError(
+            'wrap_positions could not meet the wrap convention; cell '
+            'conditioning is too poor'
+        )
     return result
 
 
@@ -237,10 +245,14 @@ def _image_comparator(displacement, basis):
         extended_delta = np.asarray(delta, dtype=np.longdouble)
         extended_total = np.asarray(total, dtype=np.longdouble)
         with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-            difference = np.sum((extended_delta @ extended_b)
-                                * (2 * extended_d - extended_total @ extended_b))
-            scale = np.sum((np.abs(extended_delta) @ absolute_b)
-                           * (2 * np.abs(extended_d) + np.abs(extended_total) @ absolute_b))
+            difference = np.sum(
+                (extended_delta @ extended_b)
+                * (2 * extended_d - extended_total @ extended_b)
+            )
+            scale = np.sum(
+                (np.abs(extended_delta) @ absolute_b)
+                * (2 * np.abs(extended_d) + np.abs(extended_total) @ absolute_b)
+            )
             error = 128 * precision.eps * scale + 128 * precision.tiny
         if np.isfinite(difference) and np.isfinite(error):
             if difference > error:
@@ -249,13 +261,18 @@ def _image_comparator(displacement, basis):
                 return -1
         if exact_d is None:
             exact_d = tuple(Fraction.from_float(float(value)) for value in displacement)
-            exact_b = tuple(tuple(Fraction.from_float(float(value)) for value in row)
-                            for row in basis)
+            exact_b = tuple(
+                tuple(Fraction.from_float(float(value)) for value in row)
+                for row in basis
+            )
         difference = sum(
             sum(delta[row] * exact_b[row][axis] for row in range(len(basis)))
-            * (2 * exact_d[axis]
-               - sum(total[row] * exact_b[row][axis] for row in range(len(basis))))
-            for axis in range(3))
+            * (
+                2 * exact_d[axis]
+                - sum(total[row] * exact_b[row][axis] for row in range(len(basis)))
+            )
+            for axis in range(3)
+        )
         return (difference > 0) - (difference < 0)
 
     return compare
@@ -269,7 +286,9 @@ def _nearest_image(displacement, basis, q, r, condition):
     """
     k = len(basis)
     coefficients = np.linalg.solve(r, q.T @ displacement)
-    if not np.all(np.isfinite(coefficients)) or np.any(np.abs(coefficients) > _MAX_IMAGE):
+    if not np.all(np.isfinite(coefficients)) or np.any(
+        np.abs(coefficients) > _MAX_IMAGE
+    ):
         raise ValueError('periodic image coefficients exceed the 2**45 geometry limit')
     base = np.round(coefficients)
     shifted = displacement - base @ basis
@@ -280,8 +299,10 @@ def _nearest_image(displacement, basis, q, r, condition):
     # Nearest-plane initialization avoids a huge sphere from unreduced tilts.
     babai = np.zeros(k, dtype=np.float64)
     for level in range(k - 1, -1, -1):
-        babai[level] = np.round((projected[level] - r[level, level + 1:] @
-                                 babai[level + 1:]) / r[level, level])
+        babai[level] = np.round(
+            (projected[level] - r[level, level + 1 :] @ babai[level + 1 :])
+            / r[level, level]
+        )
     if not np.all(np.isfinite(babai)):
         raise ValueError('minimum-image nearest-plane arithmetic is nonfinite')
     compare = _image_comparator(displacement, basis)
@@ -290,17 +311,21 @@ def _nearest_image(displacement, basis, q, r, condition):
     for seed in (np.zeros(k), babai):
         image = tuple(int(value) for value in base + seed)
         if any(abs(value) > _MAX_IMAGE for value in image):
-            raise ValueError('periodic image coefficients exceed the 2**45 geometry limit')
+            raise ValueError(
+                'periodic image coefficients exceed the 2**45 geometry limit'
+            )
         parallel = projected - r @ seed
         difference = -1 if best_image is None else compare(image, best_image)
         if difference < 0 or (difference == 0 and image < best_image):
             best_image = image
             best_parallel = float(parallel @ parallel)
-    scale = max(float(np.linalg.norm(displacement)),
-                float(np.linalg.norm(base @ basis)),
-                float(np.linalg.norm(basis)) * (1.0 + float(np.linalg.norm(base))
-                                                + float(np.linalg.norm(babai))),
-                float(np.sqrt(best_parallel)))
+    scale = max(
+        float(np.linalg.norm(displacement)),
+        float(np.linalg.norm(base @ basis)),
+        float(np.linalg.norm(basis))
+        * (1.0 + float(np.linalg.norm(base)) + float(np.linalg.norm(babai))),
+        float(np.sqrt(best_parallel)),
+    )
     # QR is backward stable, but a periodic subspace may be sensitive by cond(B).
     # The unprojected displacement scale is essential when a large perpendicular
     # component nearly cancels in Q.T @ d. Inside the incumbent sphere,
@@ -323,18 +348,22 @@ def _nearest_image(displacement, basis, q, r, condition):
         available = radius * radius - partial
         if available < 0:
             return
-        offset = float(r[level, level + 1:] @ trial[level + 1:])
+        offset = float(r[level, level + 1 :] @ trial[level + 1 :])
         center = (projected[level] - offset) / r[level, level]
         extent = np.sqrt(available) / abs(r[level, level])
         endpoint_pad = _ROUNDING_PAD * max(1.0, abs(center), extent)
         low = int(np.ceil(center - extent - endpoint_pad))
         high = int(np.floor(center + extent + endpoint_pad))
         if low + base[level] < -_MAX_IMAGE or high + base[level] > _MAX_IMAGE:
-            raise ValueError('periodic image coefficients exceed the 2**45 geometry limit')
+            raise ValueError(
+                'periodic image coefficients exceed the 2**45 geometry limit'
+            )
         for integer in _integers_nearest_first(low, high, center):
             nodes += 1
             if nodes > _MAX_SEARCH_NODES:
-                raise ValueError('minimum-image search work limit exceeded (50000 nodes)')
+                raise ValueError(
+                    'minimum-image search work limit exceeded (50000 nodes)'
+                )
             trial[level] = integer
             error = projected[level] - offset - r[level, level] * integer
             next_partial = partial + error * error
@@ -374,8 +403,12 @@ def minimum_image(displacements, cell):
         with np.errstate(over='ignore', invalid='ignore', divide='ignore'):
             for axis in np.flatnonzero(mask):
                 ratios = result[..., axis] / lengths[axis]
-                if not np.all(np.isfinite(ratios)) or np.any(np.abs(ratios) > _MAX_IMAGE):
-                    raise ValueError('periodic image coefficients exceed the 2**45 geometry limit')
+                if not np.all(np.isfinite(ratios)) or np.any(
+                    np.abs(ratios) > _MAX_IMAGE
+                ):
+                    raise ValueError(
+                        'periodic image coefficients exceed the 2**45 geometry limit'
+                    )
                 result[..., axis] -= lengths[axis] * np.round(ratios)
         return _finite_result(result)
     basis = cell.matrix[mask]
@@ -411,8 +444,8 @@ def unique_image_radius(cell):
     basis = cell.matrix[mask]
     _condition(basis)
     gram = basis @ basis.T
-    upper = np.linalg.cholesky(gram).T          # gram = upper.T @ upper
-    best = float(np.min(np.diag(gram)))         # a basis row is an upper bound
+    upper = np.linalg.cholesky(gram).T  # gram = upper.T @ upper
+    best = float(np.min(np.diag(gram)))  # a basis row is an upper bound
     # Outward padding only admits extra candidates; each is scored exactly below.
     bound = best * (1.0 + 1.0e-9)
     size = len(basis)
@@ -426,12 +459,17 @@ def unique_image_radius(cell):
         if visited > _MAX_SEARCH_NODES:
             raise ValueError('shortest-vector search exceeds the geometry node limit')
         diag = upper[level, level]
-        center = -sum(upper[level, j] * coeffs[j] for j in range(level + 1, size)) / diag
+        center = (
+            -sum(upper[level, j] * coeffs[j] for j in range(level + 1, size)) / diag
+        )
         spread = np.sqrt(max(remaining, 0.0)) / diag
-        for value in range(int(np.ceil(center - spread)), int(np.floor(center + spread)) + 1):
+        for value in range(
+            int(np.ceil(center - spread)), int(np.floor(center + spread)) + 1
+        ):
             coeffs[level] = value
-            partial = upper[level, level] * value + sum(upper[level, j] * coeffs[j]
-                                                        for j in range(level + 1, size))
+            partial = upper[level, level] * value + sum(
+                upper[level, j] * coeffs[j] for j in range(level + 1, size)
+            )
             rest = remaining - partial * partial
             if rest < -bound * 1.0e-9:
                 continue

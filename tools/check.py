@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import tokenize
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -16,7 +17,9 @@ MAINTAINER = "Kim Donghwan <e1075536@u.nus.edu>"
 CO_AUTHOR = re.compile(r"^\s*co-authored-by\s*:", re.IGNORECASE | re.MULTILINE)
 IDENT = re.compile(r"^(.*?<[^>]*>)")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-RUST_SUPPRESSION = re.compile(r"#!?\[\s*(?:allow|expect|cfg_attr\s*\(.*\b(?:allow|expect))\b")
+RUST_SUPPRESSION = re.compile(
+    r"#!?\[\s*(?:allow|expect|cfg_attr\s*\(.*\b(?:allow|expect))\b"
+)
 RUST_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RUST_RAW_TAIL = re.compile(r'(#*)"')
 HEREDOC = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
@@ -26,8 +29,16 @@ SHELL_COMMENT_START = " \t\n;|&()"
 
 
 def run(cmd, cwd=ROOT, env=None, stdin=None):
-    return subprocess.run(cmd, cwd=cwd, env=env, input=stdin, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+    return subprocess.run(
+        cmd,
+        cwd=cwd,
+        env=env,
+        input=stdin,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
 
 
 def git(*args):
@@ -78,8 +89,11 @@ def python_comment_lines(text):
         found[exc.lineno or 0] = f"syntax error: {exc.msg}"
         return found
     for node in ast.walk(tree):
-        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
-                and isinstance(node.value.value, str)):
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
             for line in range(node.lineno, (node.end_lineno or node.lineno) + 1):
                 found.setdefault(line, "docstring or bare string statement")
     return found
@@ -116,7 +130,11 @@ def rust_comment_lines(text):
         elif c.isalpha() or c == "_":
             word = RUST_WORD.match(text, i)
             j = word.end()
-            raw = RUST_RAW_TAIL.match(text, j) if word.group() in ("r", "br", "cr") else None
+            raw = (
+                RUST_RAW_TAIL.match(text, j)
+                if word.group() in ("r", "br", "cr")
+                else None
+            )
             if raw:
                 close = '"' + raw.group(1)
                 end = text.find(close, raw.end())
@@ -205,7 +223,7 @@ def toml_comment_lines(text):
             line += 1
             i += 1
         elif text.startswith('"""', i) or text.startswith("'''", i):
-            delim = text[i:i + 3]
+            delim = text[i : i + 3]
             end = text.find(delim, i + 3)
             end = n if end < 0 else end + 3
             line += text.count("\n", i, end)
@@ -257,7 +275,13 @@ def added_lines(diff):
     for line in diff.split("\n"):
         if line.startswith("+++ "):
             target = line[4:]
-            path = None if target == "/dev/null" else target[2:] if target.startswith("b/") else target
+            path = (
+                None
+                if target == "/dev/null"
+                else target[2:]
+                if target.startswith("b/")
+                else target
+            )
             if path is not None:
                 result.setdefault(path, set())
         elif path is not None:
@@ -273,28 +297,121 @@ def diff_and_reader(commit_range):
     if commit_range:
         base, _, head = commit_range.partition("..")
         head = head or "HEAD"
-        diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR", base, head)
-        return diff, lambda path: git("show", f"{head}:{path}")
-    diff = git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR")
-    return diff, lambda path: git("show", f":{path}")
+        diff = git(
+            "diff",
+            "-U0",
+            "--no-color",
+            "--no-ext-diff",
+            "--diff-filter=AMR",
+            base,
+            head,
+        )
+        return (
+            diff,
+            lambda path: git("show", f"{head}:{path}"),
+            lambda path: previous_text(base, path),
+        )
+    diff = git(
+        "diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR"
+    )
+    return (
+        diff,
+        lambda path: git("show", f":{path}"),
+        lambda path: previous_text("HEAD", path),
+    )
+
+
+def previous_text(revision, path):
+    result = run(["git", "show", f"{revision}:{path}"])
+    return result.stdout if result.returncode == 0 else ""
+
+
+def whole_line_key(line, reason):
+    return reason, re.sub(r"\s+", "", line)
+
+
+def comment_text_key(line, reason):
+    at = line.find("#") if reason == "comment" else -1
+    return whole_line_key(line[at:] if at >= 0 else line, reason)
+
+
+def python_code_signature(text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            node.value.value = " ".join(node.value.value.split())
+    return ast.dump(tree)
+
+
+def only_layout_changed(kind, old_text, new_text):
+    if kind != "python" or not old_text:
+        return False
+    signature = python_code_signature(old_text)
+    return signature is not None and signature == python_code_signature(new_text)
+
+
+def new_comment_lines(kind, old_text, new_text, changed):
+    scan = SCANNERS[kind]
+    key_of = (
+        comment_text_key
+        if only_layout_changed(kind, old_text, new_text)
+        else whole_line_key
+    )
+    old_lines = old_text.split("\n")
+    pool = (
+        Counter(
+            key_of(old_lines[number - 1], reason)
+            for number, reason in scan(old_text).items()
+            if 0 < number <= len(old_lines)
+        )
+        if old_text
+        else Counter()
+    )
+    new_lines = new_text.split("\n")
+    found = {}
+    for number, reason in sorted(scan(new_text).items()):
+        if number != 0 and number not in changed:
+            continue
+        key = (
+            key_of(new_lines[number - 1], reason)
+            if 0 < number <= len(new_lines)
+            else None
+        )
+        if key is not None and pool[key] > 0:
+            pool[key] -= 1
+            continue
+        found[number] = reason
+    return found
 
 
 def comment_findings(commit_range=None):
-    diff, read = diff_and_reader(commit_range)
+    diff, read, read_previous = diff_and_reader(commit_range)
     findings = []
     for path, lines in sorted(added_lines(diff).items()):
         text = read(path)
         kind = kind_of(path, text)
         if kind is None:
             continue
-        for number, reason in sorted(SCANNERS[kind](text).items()):
-            if number == 0 or number in lines:
-                findings.append(f"{path}:{number}: {reason}")
+        for number, reason in new_comment_lines(
+            kind, read_previous(path), text, lines
+        ).items():
+            findings.append(f"{path}:{number}: {reason}")
     return findings
 
 
 def staged_paths():
-    return [p for p in git("diff", "--cached", "--name-only", "--diff-filter=AMR").split("\n") if p]
+    return [
+        p
+        for p in git("diff", "--cached", "--name-only", "--diff-filter=AMR").split("\n")
+        if p
+    ]
 
 
 def check_comments(commit_range=None):
@@ -302,8 +419,10 @@ def check_comments(commit_range=None):
     for finding in findings:
         print(f"no-comments: {finding}")
     if findings:
-        print("Remove these comments or docstrings; put the reason in the commit message "
-              "or docs/decisions.tsv (AGENTS.md §5).")
+        print(
+            "Remove these comments or docstrings; put the reason in the commit message "
+            "or docs/decisions.tsv (AGENTS.md §5)."
+        )
     return not findings
 
 
@@ -335,7 +454,11 @@ def check_ruff():
     result = run([ruff, "check", "--no-cache", "--quiet", "."])
     if result.returncode != 0:
         print(result.stdout + result.stderr)
-    return result.returncode == 0
+    formatted = run([ruff, "format", "--check", "--no-cache", "--quiet", "."])
+    if formatted.returncode != 0:
+        print(formatted.stdout + formatted.stderr)
+        print("ruff format: run `.venv/bin/ruff format .` and stage the result")
+    return result.returncode == 0 and formatted.returncode == 0
 
 
 def tracked_shell_files():
@@ -360,7 +483,9 @@ def tracked_shell_files():
 def check_modes():
     bad = [path for path, mode in tracked_shell_files() if mode != "100755"]
     for path in bad:
-        print(f"modes: {path} is not executable in the index; run `git update-index --chmod=+x {path}`")
+        print(
+            f"modes: {path} is not executable in the index; run `git update-index --chmod=+x {path}`"
+        )
     return not bad
 
 
@@ -379,13 +504,19 @@ def check_shellcheck():
 
 
 def touched_crates(paths, everything):
-    return [c for c in RUST_CRATES if everything or any(p.startswith(c + "/") for p in paths)]
+    return [
+        c
+        for c in RUST_CRATES
+        if everything or any(p.startswith(c + "/") for p in paths)
+    ]
 
 
 def cargo(crate, *args):
     result = run(["cargo", *args], cwd=ROOT / crate)
     if result.returncode != 0:
-        print(f"cargo {' '.join(args)} in {crate} failed:\n{result.stdout}{result.stderr}")
+        print(
+            f"cargo {' '.join(args)} in {crate} failed:\n{result.stdout}{result.stderr}"
+        )
     return result.returncode == 0
 
 
@@ -419,7 +550,9 @@ def message_body(text):
 
 def check_message(text):
     if CO_AUTHOR.search(message_body(text)):
-        print("commit-msg: co-author lines are not allowed; commits carry only the maintainer's identity")
+        print(
+            "commit-msg: co-author lines are not allowed; commits carry only the maintainer's identity"
+        )
         return False
     return True
 
@@ -449,28 +582,47 @@ def python_for_tests():
     return str(local) if local.exists() else sys.executable
 
 
+def hook_test_environment(**overrides):
+    env = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    env.pop("LKPR_SLOW", None)
+    env.update(overrides)
+    return env
+
+
 def run_python_tests():
     with tempfile.TemporaryDirectory() as home:
-        env = dict(os.environ, HOME=home)
-        env.pop("LKPR_SLOW", None)
-        result = subprocess.run([python_for_tests(), "tests/run.py"], cwd=ROOT, env=env,
-                                capture_output=True, text=True, encoding="utf-8", errors="replace")
+        env = hook_test_environment(HOME=home)
+        result = subprocess.run(
+            [python_for_tests(), "tests/run.py"],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
     summary = result.stdout.strip().split("\n")[-1] if result.stdout.strip() else ""
     print(f"tests/run.py: {summary}")
     if result.returncode != 0:
-        failures = [line for line in result.stdout.split("\n") if line.startswith("FAIL")]
+        failures = [
+            line for line in result.stdout.split("\n") if line.startswith("FAIL")
+        ]
         print("\n".join(failures[:40]))
     return result.returncode == 0
 
 
 def run_rust_tests():
     ok = True
-    env = dict(os.environ, LKPR_PYTHON=python_for_tests())
+    env = hook_test_environment(LKPR_PYTHON=python_for_tests())
     for crate in RUST_CRATES:
         args = ["test"] if crate == "rust/lkpr-rs" else ["build"]
         result = run(["cargo", *args], cwd=ROOT / crate, env=env)
         if result.returncode != 0:
-            print(f"cargo {args[0]} in {crate} failed:\n{result.stdout[-4000:]}{result.stderr[-4000:]}")
+            print(
+                f"cargo {args[0]} in {crate} failed:\n{result.stdout[-4000:]}{result.stderr[-4000:]}"
+            )
             ok = False
     return ok
 
@@ -513,20 +665,31 @@ def pre_commit(everything=False):
 
 def pushed_tips(stdin_text):
     zero = "0" * 40
-    return [parts[1] for parts in (line.split() for line in stdin_text.split("\n"))
-            if len(parts) == 4 and parts[1] != zero]
+    return [
+        parts[1]
+        for parts in (line.split() for line in stdin_text.split("\n"))
+        if len(parts) == 4 and parts[1] != zero
+    ]
 
 
 def check_pushed_tree(stdin_text):
     head = git("rev-parse", "HEAD").strip()
     other = [sha for sha in pushed_tips(stdin_text) if sha != head]
     if other:
-        print("pre-push: the tests run on the working tree, so push only the checked-out branch "
-              f"(pushed {', '.join(sha[:10] for sha in other)}, HEAD is {head[:10]})")
+        print(
+            "pre-push: the tests run on the working tree, so push only the checked-out branch "
+            f"(pushed {', '.join(sha[:10] for sha in other)}, HEAD is {head[:10]})"
+        )
         return False
-    dirty = [line for line in git("status", "--porcelain", "--untracked-files=no").split("\n") if line]
+    dirty = [
+        line
+        for line in git("status", "--porcelain", "--untracked-files=no").split("\n")
+        if line
+    ]
     if dirty:
-        print("pre-push: tracked files are modified; commit or restore them so the tests see the pushed tree")
+        print(
+            "pre-push: tracked files are modified; commit or restore them so the tests see the pushed tree"
+        )
         return False
     return True
 
@@ -568,7 +731,9 @@ def main(argv=None):
         return pre_commit(args.all_crates)
     if args.command == "commit-msg":
         text = Path(args.message_file).read_text(encoding="utf-8", errors="replace")
-        return report([("identity", check_identity_now()), ("message", check_message(text))])
+        return report(
+            [("identity", check_identity_now()), ("message", check_message(text))]
+        )
     if args.command == "pre-push":
         return pre_push(sys.stdin.read())
     if args.command == "comments":

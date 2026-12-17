@@ -10,6 +10,7 @@ integer offset ``n_i`` of a site whose unwrapped fractional difference lies in
 ``ceil(r_max / w_i) + 1`` on every axis is therefore complete; interiority of
 the result is not the argument.
 """
+
 import itertools
 import math
 
@@ -19,6 +20,7 @@ import _util
 def _brute_force_counts(crystal, pair, r_max, n_bins):
     """Oracle pair-count histogram from an explicit, generously sized supercell."""
     import numpy as np
+
     cell = np.asarray(crystal['cell'], dtype=float)
     elements = [e for e, _ in crystal['atoms']]
     frac = np.array([f for _, f in crystal['atoms']], dtype=float)
@@ -27,7 +29,9 @@ def _brute_force_counts(crystal, pair, r_max, n_bins):
     pos_b = cart[[e == pair[1] for e in elements]]
     widths = 1.0 / np.linalg.norm(np.linalg.inv(cell).T, axis=1)
     reach = [math.ceil(r_max / w) + 1 for w in widths]
-    shifts = np.array(list(itertools.product(*[range(-k, k + 1) for k in reach]))) @ cell
+    shifts = (
+        np.array(list(itertools.product(*[range(-k, k + 1) for k in reach]))) @ cell
+    )
     counts = np.zeros(n_bins, dtype=int)
     dr = r_max / n_bins
     for a in pos_a:
@@ -41,6 +45,7 @@ def _brute_force_counts(crystal, pair, r_max, n_bins):
 def _counts_from_rdf(ref, n_a, n_b, vol, r_max, n_bins):
     """Recover integer pair counts per bin from g(r) and the normalization."""
     import numpy as np
+
     edges = np.linspace(0, r_max, n_bins + 1)
     shell_vol = (4 / 3) * np.pi * (edges[1:] ** 3 - edges[:-1] ** 3)
     counts = ref['g'] * n_a * shell_vol * (n_b / vol)
@@ -58,13 +63,21 @@ def test_alpha_fe_outer_shells_are_complete_at_the_default_cutoff():
     crystal = CRYSTAL_DB['alpha-Fe']
     a = float(np.linalg.norm(crystal['cell'][0]))
     r_max, n_bins = 6.0, 200
-    ref = compute_reference_rdf('alpha-Fe', pair=('Fe', 'Fe'), r_max=r_max, n_bins=n_bins)
+    ref = compute_reference_rdf(
+        'alpha-Fe', pair=('Fe', 'Fe'), r_max=r_max, n_bins=n_bins
+    )
     # Pair counts summed over both sites of the cell; per-site coordination
     # is half of that.
-    counts = _counts_from_rdf(ref, 2, 2, a ** 3, r_max, n_bins) // 2
+    counts = _counts_from_rdf(ref, 2, 2, a**3, r_max, n_bins) // 2
     # Independent bcc shell table: radius in units of a, neighbours per site.
-    shells = [(math.sqrt(3) / 2, 8), (1.0, 6), (math.sqrt(2), 12),
-              (math.sqrt(11) / 2, 24), (math.sqrt(3), 8), (2.0, 6)]
+    shells = [
+        (math.sqrt(3) / 2, 8),
+        (1.0, 6),
+        (math.sqrt(2), 12),
+        (math.sqrt(11) / 2, 24),
+        (math.sqrt(3), 8),
+        (2.0, 6),
+    ]
     assert a * 2.0 < r_max < a * math.sqrt(19) / 2
     dr = r_max / n_bins
     for scale, expected in shells:
@@ -75,7 +88,7 @@ def test_alpha_fe_outer_shells_are_complete_at_the_default_cutoff():
     # The former fourfold-supercell scheme gave 3 at 2a; a larger cutoff still
     # recovers the next shell (24 at a*sqrt(19)/2) without any replication knob.
     wide = compute_reference_rdf('alpha-Fe', pair=('Fe', 'Fe'), r_max=7.0, n_bins=700)
-    wide_counts = _counts_from_rdf(wide, 2, 2, a ** 3, 7.0, 700) // 2
+    wide_counts = _counts_from_rdf(wide, 2, 2, a**3, 7.0, 700) // 2
     radius = a * math.sqrt(19) / 2
     window = (wide['r'] > radius - 0.02) & (wide['r'] < radius + 0.02)
     assert wide_counts[window].sum() == 24
@@ -109,14 +122,13 @@ def test_cutoff_beyond_the_cell_and_skew_cells_stay_complete():
 
     r_max, n_bins = 7.0, 350
     # Simple cubic, one site, cutoff 3.5 cells: shell table in units of a.
-    cubic = {'name': 'sc', 'cell': np.eye(3) * 2.0,
-             'atoms': [('X', [0.0, 0.0, 0.0])]}
+    cubic = {'name': 'sc', 'cell': np.eye(3) * 2.0, 'atoms': [('X', [0.0, 0.0, 0.0])]}
     ref = compute_reference_rdf(cubic, pair=('X', 'X'), r_max=r_max, n_bins=n_bins)
     counts = _counts_from_rdf(ref, 1, 1, 8.0, r_max, n_bins)
     squares = {}
     for n in itertools.product(range(-4, 5), repeat=3):
         q = sum(v * v for v in n)
-        if 0 < q * 4.0 < r_max ** 2:
+        if 0 < q * 4.0 < r_max**2:
             squares[q] = squares.get(q, 0) + 1
     assert counts.sum() == sum(squares.values())
     dr = r_max / n_bins
@@ -127,9 +139,11 @@ def test_cutoff_beyond_the_cell_and_skew_cells_stay_complete():
 
     # Strongly oblique two-site cell: the componentwise minimum image of the
     # former scheme is wrong here; the brute-force oracle is the reference.
-    skew = {'name': 'skew',
-            'cell': np.array([[3.0, 0.0, 0.0], [2.6, 1.1, 0.0], [1.9, 2.2, 1.4]]),
-            'atoms': [('A', [0.0, 0.0, 0.0]), ('B', [0.37, 0.81, 0.52])]}
+    skew = {
+        'name': 'skew',
+        'cell': np.array([[3.0, 0.0, 0.0], [2.6, 1.1, 0.0], [1.9, 2.2, 1.4]]),
+        'atoms': [('A', [0.0, 0.0, 0.0]), ('B', [0.37, 0.81, 0.52])],
+    }
     for pair in (('A', 'B'), ('B', 'A'), ('A', 'A')):
         expected, n_a, n_b, vol = _brute_force_counts(skew, pair, r_max, n_bins)
         ref = compute_reference_rdf(skew, pair=pair, r_max=r_max, n_bins=n_bins)
@@ -152,22 +166,29 @@ def test_offset_box_is_the_width_bound_and_singular_cells_are_rejected():
     assert len(offsets) == 9 * 5 * 3
     # A sheared cell with the same volume keeps the same widths only along
     # the unsheared axis; the sheared axes need more images, never fewer.
-    sheared = _lattice_image_offsets(np.array([[2.0, 0, 0], [3.0, 4.0, 0], [0, 0, 13.0]]), 6.0)
+    sheared = _lattice_image_offsets(
+        np.array([[2.0, 0, 0], [3.0, 4.0, 0], [0, 0, 13.0]]), 6.0
+    )
     assert sheared.max(axis=0)[2] == 1
     assert sheared.max(axis=0)[0] >= 4 and sheared.max(axis=0)[1] >= 2
 
-    singular = {'name': 'flat', 'cell': [[1, 0, 0], [0, 1, 0], [1, 1, 0]],
-                'atoms': [('X', [0, 0, 0])]}
+    singular = {
+        'name': 'flat',
+        'cell': [[1, 0, 0], [0, 1, 0], [1, 1, 0]],
+        'atoms': [('X', [0, 0, 0])],
+    }
     for bad_call in (
-            lambda: compute_reference_rdf(singular, pair=('X', 'X')),
-            lambda: _lattice_image_offsets(np.zeros((3, 3)), 6.0),
-            lambda: _lattice_image_offsets(np.eye(3), 0.0),
-            lambda: _lattice_image_offsets(np.eye(3) * float('nan'), 6.0),
+        lambda: compute_reference_rdf(singular, pair=('X', 'X')),
+        lambda: _lattice_image_offsets(np.zeros((3, 3)), 6.0),
+        lambda: _lattice_image_offsets(np.eye(3), 0.0),
+        lambda: _lattice_image_offsets(np.eye(3) * float('nan'), 6.0),
     ):
         try:
             bad_call()
         except ValueError as exc:
-            assert 'singular' in str(exc) or 'r_max' in str(exc) or 'finite' in str(exc), exc
+            assert (
+                'singular' in str(exc) or 'r_max' in str(exc) or 'finite' in str(exc)
+            ), exc
         else:
             raise AssertionError('expected ValueError')
 

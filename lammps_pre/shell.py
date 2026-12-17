@@ -16,14 +16,26 @@ from lammpkeeper.common.display import banner
 from lammpkeeper.common.hosted import HostedShellMixin
 from lammps_pre.state import PreState, FF_PRESETS
 from lammps_pre.builders import build_all
-from lammps_pre.writers import (write_all, write_data_file, write_regions_inc,
-                                write_input_script, write_run_script, write_xyz,
-                                get_filenames)
+from lammps_pre.writers import (
+    write_all,
+    write_data_file,
+    write_regions_inc,
+    write_input_script,
+    write_run_script,
+    write_xyz,
+    get_filenames,
+)
 
-BANNER = '\n' + banner([
-    f"{C.BOLD}LAMMPS-PRE:{C.RESET} Pre-Processing Interactive CLI  v{VERSION}",
-    "Type 'help' for commands, 'quit' to exit",
-]) + '\n'
+BANNER = (
+    '\n'
+    + banner(
+        [
+            f"{C.BOLD}LAMMPS-PRE:{C.RESET} Pre-Processing Interactive CLI  v{VERSION}",
+            "Type 'help' for commands, 'quit' to exit",
+        ]
+    )
+    + '\n'
+)
 
 
 class LammpsPreShell(HostedShellMixin, cmd.Cmd):
@@ -33,6 +45,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
     validation/I/O failure separately so batch callers can stop with an error
     while an interactive session remains usable.
     """
+
     prompt = f"\x01{C.BLUE}\x02lammps-pre>\x01{C.RESET}\x02 "
     intro = BANNER
     shell_name = 'prep'
@@ -74,7 +87,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         """
         suffix = f" [{default}]" if default else ""
         try:
-            ans = input(f"  \x01{C.YELLOW}\x02?\x01{C.RESET}\x02 {prompt}{suffix}: ").strip()
+            ans = input(
+                f"  \x01{C.YELLOW}\x02?\x01{C.RESET}\x02 {prompt}{suffix}: "
+            ).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return None
@@ -152,8 +167,18 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         try:
             # Zero thermostat/fixed layers are unsupported by region indexing;
             # zero gas molecules and zero-duration stages are supported cases.
-            positive_ints = {'temperature', 'temp', 'fixed_layers', 'nvt_layers',
-                             'thermo', 'dump', 'ncpus', 'walltime', 'memory', 'mem'}
+            positive_ints = {
+                'temperature',
+                'temp',
+                'fixed_layers',
+                'nvt_layers',
+                'thermo',
+                'dump',
+                'ncpus',
+                'walltime',
+                'memory',
+                'mem',
+            }
             if key in positive_ints and int(parts[1]) < 1:
                 raise ValueError(f'{key} must be a positive integer')
             if key == 'o2' and int(parts[1]) < 0:
@@ -168,12 +193,16 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 val = parts[1].lower()
                 if s.set_ff(val):
                     ff = s.ff
-                    progress_msg(f"Force field: {C.bold(ff['label'])} "
-                                 f"({ff['unit_system']} units, "
-                                 f"dt={ff['dt_display_fs']} fs, "
-                                 f"atom_style={ff['atom_style']})")
+                    progress_msg(
+                        f"Force field: {C.bold(ff['label'])} "
+                        f"({ff['unit_system']} units, "
+                        f"dt={ff['dt_display_fs']} fs, "
+                        f"atom_style={ff['atom_style']})"
+                    )
                 else:
-                    raise ValueError(f"Unknown FF. Available: {', '.join(FF_PRESETS.keys())}")
+                    raise ValueError(
+                        f"Unknown FF. Available: {', '.join(FF_PRESETS.keys())}"
+                    )
 
             elif key == 'temperature' or key == 'temp':
                 s.temperature = int(parts[1])
@@ -192,8 +221,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                     raise ValueError('slab requires three positive integer dimensions')
                 s.nx, s.ny, s.nz = dims
                 n_fe = s.nx * s.ny * s.nz
-                progress_msg(f"Supercell: {s.nx} x {s.ny} x {s.nz} layers "
-                             f"({n_fe} Fe atoms)")
+                progress_msg(
+                    f"Supercell: {s.nx} x {s.ny} x {s.nz} layers ({n_fe} Fe atoms)"
+                )
 
             elif key == 'surface':
                 val = parts[1]
@@ -225,18 +255,22 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             elif key == 'dt':
                 # Deliberately informational: preset dt stays in native units;
                 # there is no assignment or implicit conversion from this value.
-                progress_msg(f"Note: dt is set per force field preset. "
-                             f"Current: {s.dt_display_fs} fs")
+                progress_msg(
+                    f"Note: dt is set per force field preset. "
+                    f"Current: {s.dt_display_fs} fs"
+                )
 
             elif key == 'eq_time':
                 s.eq_ps = float(parts[1])
-                progress_msg(f"Equilibration: {s.eq_ps} ps "
-                             f"({s.ps_to_steps(s.eq_ps)} steps)")
+                progress_msg(
+                    f"Equilibration: {s.eq_ps} ps ({s.ps_to_steps(s.eq_ps)} steps)"
+                )
 
             elif key == 'ox_time':
                 s.ox_ps = float(parts[1])
-                progress_msg(f"Oxidation: {s.ox_ps} ps "
-                             f"({s.ps_to_steps(s.ox_ps)} steps)")
+                progress_msg(
+                    f"Oxidation: {s.ox_ps} ps ({s.ps_to_steps(s.ox_ps)} steps)"
+                )
 
             elif key == 'spin_time':
                 s.spin_ps = float(parts[1])
@@ -260,11 +294,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
             elif key == 'wall':
                 from lammps_pre.state import WALL_CUTOFF
-                progress_msg(f"Wall position is auto-computed: slab top + "
-                             f"{WALL_CUTOFF} A + 0.9. That cutoff is shared by every "
-                             f"force field on purpose, so all of them start from "
-                             f"identical coordinates. "
-                             f"Use 'set fixed_layers' or 'set nvt_layers' to adjust.")
+
+                progress_msg(
+                    f"Wall position is auto-computed: slab top + "
+                    f"{WALL_CUTOFF} A + 0.9. That cutoff is shared by every "
+                    f"force field on purpose, so all of them start from "
+                    f"identical coordinates. "
+                    f"Use 'set fixed_layers' or 'set nvt_layers' to adjust."
+                )
 
             elif key == 'thermo':
                 s.thermo_interval = int(parts[1])
@@ -310,10 +347,31 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         This lightweight token split is for suggestions only; do_set owns the
         quote-aware parsing and actual validation.
         """
-        keys = ['ff', 'temperature', 'slab', 'surface', 'o2', 'vacuum',
-                'lattice', 'boundary', 'dt', 'eq_time', 'ox_time', 'seed',
-                'fixed_layers', 'nvt_layers', 'wall', 'thermo', 'dump',
-                'output', 'job_name', 'queue', 'ncpus', 'walltime', 'memory']
+        keys = [
+            'ff',
+            'temperature',
+            'slab',
+            'surface',
+            'o2',
+            'vacuum',
+            'lattice',
+            'boundary',
+            'dt',
+            'eq_time',
+            'ox_time',
+            'seed',
+            'fixed_layers',
+            'nvt_layers',
+            'wall',
+            'thermo',
+            'dump',
+            'output',
+            'job_name',
+            'queue',
+            'ncpus',
+            'walltime',
+            'memory',
+        ]
         tokens = line.split()
         if len(tokens) == 2 and text:
             return [k + ' ' for k in keys if k.startswith(text)]
@@ -364,21 +422,23 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             return
 
         progress_msg(f"Atoms: {info['n_atoms']}, Types: {info['n_types']}")
-        progress_msg(f"Box: {info['xhi']-info['xlo']:.1f} x "
-                     f"{info['yhi']-info['ylo']:.1f} x "
-                     f"{info['zhi']-info['zlo']:.1f} A")
+        progress_msg(
+            f"Box: {info['xhi'] - info['xlo']:.1f} x "
+            f"{info['yhi'] - info['ylo']:.1f} x "
+            f"{info['zhi'] - info['zlo']:.1f} A"
+        )
         if info['masses']:
             for tid, mass in sorted(info['masses'].items()):
                 progress_msg(f"  Type {tid}: {mass} amu")
 
         # Report a workflow-specific hint, not a species mapping or state change.
         if info.get('atom_style') == 'charge':
-            progress_msg(f"Detected: atom_style charge (ReaxFF)")
+            progress_msg("Detected: atom_style charge (ReaxFF)")
         elif info.get('atom_style') == 'atomic':
             if info['n_types'] == 3:
-                progress_msg(f"Detected: atom_style atomic, 3 types (ACE)")
+                progress_msg("Detected: atom_style atomic, 3 types (ACE)")
             else:
-                progress_msg(f"Detected: atom_style atomic")
+                progress_msg("Detected: atom_style atomic")
 
     @staticmethod
     def _parse_data_file(filepath):
@@ -392,9 +452,18 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         Inline `# label` text is ignored. Never use this result to reconstruct
         coordinates or prove box support.
         """
-        info = {'n_atoms': 0, 'n_types': 0, 'masses': {},
-                'xlo': 0, 'xhi': 0, 'ylo': 0, 'yhi': 0,
-                'zlo': 0, 'zhi': 0, 'atom_style': None}
+        info = {
+            'n_atoms': 0,
+            'n_types': 0,
+            'masses': {},
+            'xlo': 0,
+            'xhi': 0,
+            'ylo': 0,
+            'yhi': 0,
+            'zlo': 0,
+            'zhi': 0,
+            'atom_style': None,
+        }
         in_masses = False
         masses_started = False
         with open(filepath) as f:
@@ -467,8 +536,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         # Validate before building
         n_nve = s.nz - s.n_fixed_layers - s.n_thermostat_layers
         if n_nve < 1:
-            self._fail(f'fixed({s.n_fixed_layers}) + NVT({s.n_thermostat_layers}) '
-                       f'>= slab layers({s.nz}). Increase nz or reduce layer counts.')
+            self._fail(
+                f'fixed({s.n_fixed_layers}) + NVT({s.n_thermostat_layers}) '
+                f'>= slab layers({s.nz}). Increase nz or reduce layer counts.'
+            )
             return
         if s.forcefield is None:
             self._fail("no force field set. Use 'set ff <name>' first.")
@@ -495,8 +566,6 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         or regenerate coordinates. Built region values are shown when available.
         """
         sub = arg.strip().lower() if arg else ''
-        s = self.state
-        ff = s.ff
 
         if sub == 'ff':
             self._show_ff()
@@ -528,7 +597,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             ('Temperature', f"{s.temperature} K"),
             ('Surface', f"Fe({s.surface}), a={s.a_fe} A"),
             ('Slab', f"{s.nx}x{s.ny}x{s.nz} ({n_fe} Fe atoms)"),
-            ('Layers', f"fixed {s.n_fixed_layers} / NVT {s.n_thermostat_layers} / NVE {n_nve}"),
+            (
+                'Layers',
+                f"fixed {s.n_fixed_layers} / NVT {s.n_thermostat_layers} / NVE {n_nve}",
+            ),
             ('O2 molecules', f"{s.n_o2} ({n_o} O atoms)"),
             ('Total atoms', f"{n_fe + n_o}"),
             ('Boundary', s.boundary),
@@ -591,19 +663,33 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         headers = ['Zone', 'Ensemble', 'z range (A)', 'Atoms']
         rows = [
             ['Fixed', 'frozen', f'z < {r["z_fixed_top"]:.2f}', str(r['n_fixed'])],
-            ['Lower NVT', 'NVT', f'{r["z_fixed_top"]:.2f} – {r["z_lower_nvt_top"]:.2f}',
-             str(r['n_lower_nvt'])],
-            ['NVE reaction', 'NVE', f'{r["z_lower_nvt_top"]:.2f} – {r["z_nve_top"]:.2f}',
-             str(r['n_nve'])],
-            ['Upper NVT', 'NVT', f'{r["z_wall_lower"]:.2f} – {b.box[5]:.1f}',
-             str(len(b.o2_positions))],
+            [
+                'Lower NVT',
+                'NVT',
+                f'{r["z_fixed_top"]:.2f} – {r["z_lower_nvt_top"]:.2f}',
+                str(r['n_lower_nvt']),
+            ],
+            [
+                'NVE reaction',
+                'NVE',
+                f'{r["z_lower_nvt_top"]:.2f} – {r["z_nve_top"]:.2f}',
+                str(r['n_nve']),
+            ],
+            [
+                'Upper NVT',
+                'NVT',
+                f'{r["z_wall_lower"]:.2f} – {b.box[5]:.1f}',
+                str(len(b.o2_positions)),
+            ],
         ]
         print_table(headers, rows, title='Region / Ensemble Layout')
 
-        print(f"  Walls:")
-        print(f"    upper  : wall/reflect zhi EDGE (all atoms)")
-        print(f"    lower O: wall/reflect z={r['z_wall_lower']:.2f} A "
-              f"{C.dim('(removed in Stage 3)')}")
+        print("  Walls:")
+        print("    upper  : wall/reflect zhi EDGE (all atoms)")
+        print(
+            f"    lower O: wall/reflect z={r['z_wall_lower']:.2f} A "
+            f"{C.dim('(removed in Stage 3)')}"
+        )
         print()
 
     def _show_hpc(self):
@@ -640,8 +726,12 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             ('Dump fields', ff['dump_fields']),
         ]
         if s.has_spin:
-            pairs.append(('Dense dump', f"first {s.dump_dense_ps} ps, "
-                                        f"every {s.dump_dense_interval} steps"))
+            pairs.append(
+                (
+                    'Dense dump',
+                    f"first {s.dump_dense_ps} ps, every {s.dump_dense_interval} steps",
+                )
+            )
         print_kv(pairs, title='Output Settings')
 
     def _show_files(self):
@@ -684,7 +774,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         what = parts[0].lower() if parts else 'all'
         directory = parts[1] if len(parts) > 1 else s.output_dir
         if what not in ('all', 'data', 'regions', 'input', 'runscript', 'xyz'):
-            self._fail(f'Unknown target: {what}; options: all, data, regions, input, runscript, xyz')
+            self._fail(
+                f'Unknown target: {what}; options: all, data, regions, input, runscript, xyz'
+            )
             return
 
         if b is None:

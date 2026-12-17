@@ -1,4 +1,5 @@
 """pytest bootstrap: put the repo root on sys.path so package imports resolve."""
+
 import os
 import sys
 

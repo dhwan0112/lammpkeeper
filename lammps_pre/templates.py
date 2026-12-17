@@ -21,6 +21,7 @@ from lammpkeeper.common.mapping import element_order
 # Input Script Renderer
 # ═══════════════════════════════════════════════════════════════
 
+
 def render_input_script(build, state):
     """Validate finite nonnegative ps durations, then select an oxidation protocol.
 
@@ -31,10 +32,12 @@ def render_input_script(build, state):
     Boundary text is emitted verbatim; the reflecting z walls require a compatible
     nonperiodic z boundary, and placement still assumes periodic x/y.
     """
-    for name, value in (('equilibration time', state.get_eq_ps()),
-                        ('oxidation time', state.get_ox_ps()),
-                        ('spin time', state.get_spin_ps()),
-                        ('dense dump time', state.dump_dense_ps)):
+    for name, value in (
+        ('equilibration time', state.get_eq_ps()),
+        ('oxidation time', state.get_ox_ps()),
+        ('spin time', state.get_spin_ps()),
+        ('dense dump time', state.dump_dense_ps),
+    ):
         if not math.isfinite(value) or value < 0:
             raise ValueError(f'{name} must be finite and nonnegative')
     ff = state.forcefield
@@ -411,6 +414,7 @@ print "========== ${{label}} Complete =========="
 # ═══════════════════════════════════════════════════════════════
 # PBS Run Script Renderer
 # ═══════════════════════════════════════════════════════════════
+
 
 def render_run_script(build, state):
     """Render the site-specific PBS/MPI launcher and recovery lifecycle.

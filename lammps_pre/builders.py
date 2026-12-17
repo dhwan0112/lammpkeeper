@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 
 try:
     from ase.build import bcc100, bcc110, bcc111
+
     HAS_ASE = True
 except ImportError:
     HAS_ASE = False
@@ -21,6 +22,7 @@ from lammps_pre.display import progress_msg, C
 # Build Result
 # ═══════════════════════════════════════════════════════════════
 
+
 @dataclass
 class BuildResult:
     """Retain one Fe/O geometry independently of its force-field serialization.
@@ -30,12 +32,13 @@ class BuildResult:
     crystalline repeat, whereas ``box`` includes the gas space. Writers compare
     ``geometry_signature`` with current settings to reject stale metadata.
     """
-    fe_positions: np.ndarray       # (N_Fe, 3)
-    o2_positions: np.ndarray       # (N_O, 3)
-    cell: np.ndarray               # (3, 3)
-    regions: dict                  # region boundaries and counts
-    box: tuple                     # (xlo, xhi, ylo, yhi, zlo, zhi)
-    n_atoms: int                   # total atom count
+
+    fe_positions: np.ndarray  # (N_Fe, 3)
+    o2_positions: np.ndarray  # (N_O, 3)
+    cell: np.ndarray  # (3, 3)
+    regions: dict  # region boundaries and counts
+    box: tuple  # (xlo, xhi, ylo, yhi, zlo, zhi)
+    n_atoms: int  # total atom count
     unique_z: list = field(default_factory=list)  # slab layer z-coords
     geometry_signature: tuple = None  # settings used for this build
 
@@ -43,6 +46,7 @@ class BuildResult:
 # ═══════════════════════════════════════════════════════════════
 # 1. Fe Slab
 # ═══════════════════════════════════════════════════════════════
+
 
 def build_fe_slab(state):
     """
@@ -66,8 +70,10 @@ def build_fe_slab(state):
     nx, ny, nz = state.nx, state.ny, state.nz
     a_fe = state.a_fe
 
-    if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1
-           for n in (nx, ny, nz)):
+    if any(
+        not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1
+        for n in (nx, ny, nz)
+    ):
         print(C.err('  Error: slab dimensions must be positive integers'))
         return None
     if not np.isfinite(a_fe) or a_fe <= 0:
@@ -76,8 +82,12 @@ def build_fe_slab(state):
     # The legacy writer emits a rectangular box. Even-width perfect surface
     # repeats are compatible with it; odd widths retain a real lateral tilt.
     if miller in ('110', '111') and ny % 2:
-        print(C.err(f'  Error: Fe({miller}) requires even ny for the supported '
-                    'orthogonal output; odd ny would lose cell tilt'))
+        print(
+            C.err(
+                f'  Error: Fe({miller}) requires even ny for the supported '
+                'orthogonal output; odd ny would lose cell tilt'
+            )
+        )
         return None
 
     if HAS_ASE:
@@ -138,6 +148,7 @@ def _detect_layers(z_coords, tol=0.3):
 # 2. Region Computation
 # ═══════════════════════════════════════════════════════════════
 
+
 def compute_regions(slab_data, state):
     """
     Compute 4-zone region boundaries from slab geometry.
@@ -168,13 +179,21 @@ def compute_regions(slab_data, state):
     # comparison assumes identical coordinates. See state.WALL_CUTOFF.
     rc = state.wall_cutoff
 
-    if any(not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1
-           for n in (n_fix, n_nvt)):
-        print(C.err('  Error: fixed and NVT layer counts must be positive integers '
-                    '(zero layers are not supported)'))
+    if any(
+        not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 1
+        for n in (n_fix, n_nvt)
+    ):
+        print(
+            C.err(
+                '  Error: fixed and NVT layer counts must be positive integers '
+                '(zero layers are not supported)'
+            )
+        )
         return None
     if n_fix + n_nvt >= n_layers:
-        print(C.err(f"  Error: fixed({n_fix}) + NVT({n_nvt}) >= total layers({n_layers})"))
+        print(
+            C.err(f"  Error: fixed({n_fix}) + NVT({n_nvt}) >= total layers({n_layers})")
+        )
         return None
 
     n_nve_layers = n_layers - n_fix - n_nvt
@@ -209,6 +228,7 @@ def compute_regions(slab_data, state):
 # ═══════════════════════════════════════════════════════════════
 # 3. O2 Placement
 # ═══════════════════════════════════════════════════════════════
+
 
 def place_o2(slab_data, regions, state):
     """
@@ -254,8 +274,7 @@ def place_o2(slab_data, regions, state):
     for _ in range(max_trials):
         if len(centers) >= n_mol:
             break
-        c = np.array([rng.uniform(0, Lx), rng.uniform(0, Ly),
-                       rng.uniform(z_lo, z_hi)])
+        c = np.array([rng.uniform(0, Lx), rng.uniform(0, Ly), rng.uniform(z_lo, z_hi)])
         ok = True
         for e in centers:
             dx = c - e
@@ -268,8 +287,10 @@ def place_o2(slab_data, regions, state):
             centers.append(c)
 
     if len(centers) < n_mol:
-        raise ValueError(f'could only place {len(centers)}/{n_mol} O2 molecules; '
-                         'increase vacuum or reduce count/separation')
+        raise ValueError(
+            f'could only place {len(centers)}/{n_mol} O2 molecules; '
+            'increase vacuum or reduce count/separation'
+        )
 
     o_positions = []
     for c in centers:
@@ -277,8 +298,7 @@ def place_o2(slab_data, regions, state):
         cos_theta = rng.uniform(-1.0, 1.0)
         phi = rng.uniform(0, 2 * np.pi)
         sin_theta = np.sqrt(max(0.0, 1.0 - cos_theta * cos_theta))
-        d = np.array([sin_theta * np.cos(phi),
-                       sin_theta * np.sin(phi), cos_theta])
+        d = np.array([sin_theta * np.cos(phi), sin_theta * np.sin(phi), cos_theta])
         half = d * bond / 2
         o_positions.extend([c + half, c - half])
 
@@ -288,6 +308,7 @@ def place_o2(slab_data, regions, state):
 # ═══════════════════════════════════════════════════════════════
 # 4. Build All
 # ═══════════════════════════════════════════════════════════════
+
 
 def build_all(state):
     """
@@ -303,28 +324,33 @@ def build_all(state):
     # Never leave a previously successful build usable after a failed rebuild.
     state.build_result = None
     # 1. Fe slab
-    progress_msg(f"Building Fe({state.surface}) slab: "
-                 f"{state.nx}x{state.ny}x{state.nz} (a={state.a_fe} A)...")
+    progress_msg(
+        f"Building Fe({state.surface}) slab: "
+        f"{state.nx}x{state.ny}x{state.nz} (a={state.a_fe} A)..."
+    )
     slab = build_fe_slab(state)
     if slab is None:
         return None
 
     n_fe = slab['n_atoms']
     cell = slab['cell']
-    progress_msg(f"Slab: {n_fe} Fe atoms, box: "
-                 f"{cell[0][0]:.1f} x {cell[1][1]:.1f} x "
-                 f"{slab['positions'][:, 2].max():.1f} A")
+    progress_msg(
+        f"Slab: {n_fe} Fe atoms, box: "
+        f"{cell[0][0]:.1f} x {cell[1][1]:.1f} x "
+        f"{slab['positions'][:, 2].max():.1f} A"
+    )
 
     # 2. Regions
-    progress_msg(f"Computing regions ({state.n_fixed_layers} fixed, "
-                 f"{state.n_thermostat_layers} NVT layers)...")
+    progress_msg(
+        f"Computing regions ({state.n_fixed_layers} fixed, "
+        f"{state.n_thermostat_layers} NVT layers)..."
+    )
     regions = compute_regions(slab, state)
     if regions is None:
         return None
 
     # 3. O2
-    progress_msg(f"Placing {state.n_o2} O2 molecules "
-                 f"({state.n_o2 * 2} O atoms)...")
+    progress_msg(f"Placing {state.n_o2} O2 molecules ({state.n_o2 * 2} O atoms)...")
     try:
         o2_pos = place_o2(slab, regions, state)
     except ValueError as exc:

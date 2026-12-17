@@ -1,4 +1,5 @@
 """REV-ANALYSIS-3: reject invalid density ranges and bin counts up front."""
+
 import contextlib
 import io
 from pathlib import Path
@@ -13,8 +14,12 @@ COL = {'type': 0, 'z': 1}
 def _frame(rows, zlo=0.0, zhi=10.0, side=2.0):
     """Build one orthogonal frame; rows are (arbitrary type ID, z)."""
     import numpy as np
-    return {'timestep': 1, 'atoms': np.array(rows, dtype=float),
-            'box': np.array([[0, side], [0, side], [zlo, zhi]], dtype=float)}
+
+    return {
+        'timestep': 1,
+        'atoms': np.array(rows, dtype=float),
+        'box': np.array([[0, side], [0, side], [zlo, zhi]], dtype=float),
+    }
 
 
 def _reject(call, *words):
@@ -34,6 +39,7 @@ def _reject(call, *words):
 def _density():
     """Return the function under test."""
     from lammps_post.analysis import compute_density_profile
+
     return compute_density_profile
 
 
@@ -60,10 +66,21 @@ def test_invalid_bin_counts_reject():
     """Non-integer, bool, zero, negative and nonfinite counts are rejected."""
     _util.require_numpy()
     import numpy as np
+
     f = _density()
     frames = [_frame([[7, 1.0]])]
-    for bad in [0, -3, 2.5, True, np.bool_(True), float('nan'), float('inf'),
-                '4', None, 2.0]:
+    for bad in [
+        0,
+        -3,
+        2.5,
+        True,
+        np.bool_(True),
+        float('nan'),
+        float('inf'),
+        '4',
+        None,
+        2.0,
+    ]:
         _reject(lambda: f(frames, COL, z_range=(0, 4), n_bins=bad), 'n_bins')
 
 
@@ -99,8 +116,9 @@ def test_degenerate_automatic_range_rejects():
     """
     _util.require_numpy()
     f = _density()
-    _reject(lambda: f([_frame([[7, 5.0]], zlo=5, zhi=5)], COL, n_bins=2),
-            'box', 'positive')
+    _reject(
+        lambda: f([_frame([[7, 5.0]], zlo=5, zhi=5)], COL, n_bins=2), 'box', 'positive'
+    )
 
 
 def test_empty_trajectory_without_range_rejects_clearly():
@@ -113,11 +131,14 @@ def test_valid_profiles_match_analytic_values():
     """Explicit and automatic ranges, numpy ints and types give exact densities."""
     _util.require_numpy()
     import numpy as np
+
     f = _density()
     # Area 4, two bins of width 5: frame 1 has 2 selected atoms in bin 0 and
     # 1 in bin 1; frame 2 has 0 and 2. Type 9 is excluded.
-    frames = [_frame([[7, 1], [7, 4], [7, 6], [9, 2]]),
-              _frame([[7, 6], [7, 10], [9, 1]])]
+    frames = [
+        _frame([[7, 1], [7, 4], [7, 6], [9, 2]]),
+        _frame([[7, 6], [7, 10], [9, 1]]),
+    ]
     for kwargs in ({'z_range': (0, 10)}, {}):
         r = f(frames, COL, n_bins=np.int64(2), species_type=7, **kwargs)
         assert np.allclose(r['z'], [2.5, 7.5])
@@ -134,13 +155,15 @@ def test_shell_density_reports_failed_command_for_invalid_options():
     import shlex
     from unittest.mock import patch
     from lammps_post import shell as shell_module
+
     real = shell_module.compute_density_profile
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'slab.dump'
         path.write_text(
             'ITEM: TIMESTEP\n10\nITEM: NUMBER OF ATOMS\n1\n'
             'ITEM: BOX BOUNDS pp pp ff\n0 10\n0 10\n0 10\n'
-            'ITEM: ATOMS id type element x y z\n1 1 Fe 1 1 5\n')
+            'ITEM: ATOMS id type element x y z\n1 1 Fe 1 1 5\n'
+        )
         shell = shell_module.LammpsPostShell()
         shell.state.output_dir = tmp
         with contextlib.redirect_stdout(io.StringIO()):

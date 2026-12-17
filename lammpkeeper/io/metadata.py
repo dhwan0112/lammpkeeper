@@ -46,7 +46,9 @@ class MetadataField:
     def __post_init__(self):
         """Reject unknown statuses and unresolved fields that carry a value."""
         if self.status not in STATUSES:
-            raise ValueError(f"metadata status must be one of {STATUSES}, got {self.status!r}")
+            raise ValueError(
+                f"metadata status must be one of {STATUSES}, got {self.status!r}"
+            )
         if self.status == UNRESOLVED and self.value is not None:
             raise ValueError("an unresolved metadata field must have value None")
         if self.status != UNRESOLVED and self.value is None:
@@ -86,8 +88,10 @@ def derive_dt_fs(units, timestep):
     if timestep is None:
         return None, "units is declared but timestep is not"
     if units not in _FS_PER_TIME_UNIT:
-        return None, (f"units {units!r} has no supported femtosecond conversion; "
-                      "no scale is invented")
+        return None, (
+            f"units {units!r} has no supported femtosecond conversion; "
+            "no scale is invented"
+        )
     return _check_timestep(timestep) * _FS_PER_TIME_UNIT[units], None
 
 
@@ -109,8 +113,17 @@ class RunMetadata:
     FIELDS = ('pair_style', 'ff_family', 'atom_style', 'units', 'timestep', 'dt_fs')
 
     @classmethod
-    def from_explicit(cls, source, *, pair_style=None, ff_family=None, atom_style=None,
-                      units=None, timestep=None, timestep_raw=None):
+    def from_explicit(
+        cls,
+        source,
+        *,
+        pair_style=None,
+        ff_family=None,
+        atom_style=None,
+        units=None,
+        timestep=None,
+        timestep_raw=None,
+    ):
         """Build metadata from commands a LAMMPS input explicitly declared.
 
         Every argument left as None becomes an unresolved field. ``ff_family``
@@ -120,6 +133,7 @@ class RunMetadata:
         otherwise it is unresolved with the reason. Raises ValueError for a
         non-finite or non-positive timestep.
         """
+
         def field(value, raw=None):
             """Explicit field for a declared value, unresolved when not declared."""
             if value is None:
@@ -131,15 +145,30 @@ class RunMetadata:
         if dt_value is None:
             dt_field = _unresolved(reason)
         else:
-            dt_field = MetadataField(dt_value, None, EXPLICIT, source,
-                                     f"{step!r} x {_FS_PER_TIME_UNIT[units]:g} fs ({units} units)")
+            dt_field = MetadataField(
+                dt_value,
+                None,
+                EXPLICIT,
+                source,
+                f"{step!r} x {_FS_PER_TIME_UNIT[units]:g} fs ({units} units)",
+            )
         if ff_family is not None and pair_style is None:
-            raise ValueError("ff_family needs the explicit pair_style it was classified from")
+            raise ValueError(
+                "ff_family needs the explicit pair_style it was classified from"
+            )
         return cls(
             pair_style=field(pair_style),
-            ff_family=(MetadataField(ff_family, pair_style, EXPLICIT, source,
-                                     "classified from the first pair_style token")
-                       if ff_family is not None else _unresolved('no explicit pair_style')),
+            ff_family=(
+                MetadataField(
+                    ff_family,
+                    pair_style,
+                    EXPLICIT,
+                    source,
+                    "classified from the first pair_style token",
+                )
+                if ff_family is not None
+                else _unresolved('no explicit pair_style')
+            ),
             atom_style=field(atom_style),
             units=field(units),
             timestep=field(step, timestep_raw),
@@ -155,6 +184,7 @@ class RunMetadata:
         native timestep stay unresolved because the heuristic never saw them.
         Nothing here is explicit, so guessed units never confirm a timestep.
         """
+
         def field(key, note):
             """Guessed field for a heuristic value, unresolved when it gave none."""
             value = info.get(key)

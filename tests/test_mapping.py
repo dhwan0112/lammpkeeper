@@ -8,11 +8,17 @@ Population and element-only cases exercise compatibility inference, not proof
 that an arbitrary three-type system is this force field. Explicit identity and
 conflict handling have separate GEN-1 tests.
 """
+
 import _util  # noqa: F401  (path bootstrap)
 
 from lammpkeeper.common.mapping import (
-   type_to_label, element_to_label, label_to_type, element_to_type,
-   element_order, FORCE_FIELDS)
+    type_to_label,
+    element_to_label,
+    label_to_type,
+    element_to_type,
+    element_order,
+    FORCE_FIELDS,
+)
 
 
 def test_canonical_tables():
@@ -33,6 +39,7 @@ def test_canonical_tables():
 def test_prep_presets_preserved():
     """Builder presets must keep the published type-to-species conventions."""
     from lammps_pre.state import FF_PRESETS
+
     assert FF_PRESETS['ace']['atom_types'] == {1: 'Fe_up', 2: 'Fe_down', 3: 'O'}
     assert FF_PRESETS['reaxff2010']['atom_types'] == {1: 'Fe', 2: 'O'}
     assert FF_PRESETS['reaxff2015']['atom_types'] == {1: 'Fe', 2: 'O'}
@@ -41,6 +48,7 @@ def test_prep_presets_preserved():
 def test_prep_ace_emits_element_labels():
     """prep must write the convention into the trajectory, not leave it implicit."""
     from lammps_pre.state import FF_PRESETS
+
     ace = FF_PRESETS['ace']
     assert 'element' in ace['dump_fields'].split()
     # pair_coeff and dump_modify must carry the same element order.
@@ -57,6 +65,7 @@ def test_post_detect_ace_element_path_is_type_keyed():
     _util.require_numpy()
     import numpy as np
     from lammps_post.parsers import detect_forcefield
+
     frames = [{'elements': ['Fe', 'Mn', 'O'], 'atoms': np.zeros((3, 3), dtype=float)}]
     info = detect_forcefield(['id', 'x', 'y', 'z'], {'x': 0, 'y': 1, 'z': 2}, frames)
     assert info['forcefield'] == 'ace'
@@ -85,14 +94,16 @@ def test_post_detect_ace_labelless_uses_the_convention_not_atom_counts():
         atoms = np.zeros((len(types), 2), dtype=float)
         atoms[:, 1] = types
         frames = [{'atoms': atoms, 'elements': None}]
-        return detect_forcefield(['id', 'type'], {'id': 0, 'type': 1}, frames)['atom_types']
+        return detect_forcefield(['id', 'type'], {'id': 0, 'type': 1}, frames)[
+            'atom_types'
+        ]
 
     for n_up, n_down, n_o in [
-          # These populations are adversarial inputs, not a species-identification oracle.
-          (41, 87, 8),        # slab + O2 gas (O is rarest)
-          (64, 128, 256),     # bulk Fe3O4    (O is the MAJORITY)
-          (400, 3600, 400),   # 10% spin-up   (used to yield {2:Fe_up, 3:Fe_down, 1:O})
-          (80, 3920, 400),    # 2%  spin-up   (same failure)
+        # These populations are adversarial inputs, not a species-identification oracle.
+        (41, 87, 8),  # slab + O2 gas (O is rarest)
+        (64, 128, 256),  # bulk Fe3O4    (O is the MAJORITY)
+        (400, 3600, 400),  # 10% spin-up   (used to yield {2:Fe_up, 3:Fe_down, 1:O})
+        (80, 3920, 400),  # 2%  spin-up   (same failure)
     ]:
         assert detect(n_up, n_down, n_o) == type_to_label('ace'), (n_up, n_down, n_o)
 
@@ -100,9 +111,17 @@ def test_post_detect_ace_labelless_uses_the_convention_not_atom_counts():
 def _write_element_dump(path, counts):
     """Minimal element-only dump: `id element x y z`, like the ACE examples."""
     n = sum(counts.values())
-    lines = ['ITEM: TIMESTEP', '0', 'ITEM: NUMBER OF ATOMS', str(n),
-             'ITEM: BOX BOUNDS pp pp pp', '0 10', '0 10', '0 10',
-             'ITEM: ATOMS id element x y z']
+    lines = [
+        'ITEM: TIMESTEP',
+        '0',
+        'ITEM: NUMBER OF ATOMS',
+        str(n),
+        'ITEM: BOX BOUNDS pp pp pp',
+        '0 10',
+        '0 10',
+        '0 10',
+        'ITEM: ATOMS id element x y z',
+    ]
     i = 0
     for el, c in counts.items():
         for _ in range(c):

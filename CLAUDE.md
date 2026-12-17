@@ -31,7 +31,7 @@ Install the hooks once per clone: `.venv/bin/python tools/check.py hooks-install
 
 | Layer | When | What | Command |
 |---|---|---|---|
-| 1 | `pre-commit` hook | identity; no comments in added lines; staged Python compiles; ruff (E9, F63, F7, F82); shell scripts executable; shellcheck (severity warning); `cargo fmt --check` and `clippy -D warnings` for each crate the commit touches | `tools/check.py pre-commit [--all-crates]` |
+| 1 | `pre-commit` hook | identity; no new comments in added or changed lines (a comment that only moved with whitespace does not count); staged Python compiles; ruff check (E9 and all of F) and `ruff format --check`; shell scripts executable; shellcheck (severity warning); `cargo fmt --check` and `clippy -D warnings` for each crate the commit touches | `tools/check.py pre-commit [--all-crates]` |
 | 1 | `commit-msg` hook | identity; no co-author lines | `tools/check.py commit-msg <file>` |
 | 2 | `pre-push` hook | the pushed tip is the checked-out `HEAD` with no modified tracked files; pushed commits carry only the maintainer's identity; fast `tests/run.py` with an isolated HOME; `cargo test` of `lkpr-rs`; `cargo build` of `native` | `tools/check.py pre-push` |
 | 3 | before a branch is offered for merge | `LKPR_SLOW=1` suite in NumPy and native mode, `/verify-lkpr full`, on `dirac` or `planck` | records in the item's devlog and `docs/agent/BACKLOG.md` |
@@ -76,7 +76,8 @@ once those PRs are merged, each feature PR shows only its own commits.
 |---|---|---|
 | No comments or docstrings in added or changed lines; no lint suppressions | `tools/check.py` no-comments over the staged diff (Python, Rust, shell, TOML, YAML) | `tools/check.py`, `.githooks/pre-commit`, `tests/test_check_tool.py` |
 | Commits carry only the maintainer's identity, no co-author lines | `commit-msg` hook; `pre-push` checks every pushed commit | `.githooks/commit-msg`, `.githooks/pre-push`, `tools/check.py` |
-| Python syntax and undefined names | ruff `E9, F63, F7, F82` | `pyproject.toml` `[tool.ruff]`, `tools/check.py` |
+| Python syntax and undefined names | ruff `E9` and all of `F` | `pyproject.toml` `[tool.ruff]`, `tools/check.py` |
+| Python layout | `ruff format --check` (quote style preserved, Markdown excluded) in pre-commit and in the fast suite; the one-time format commit is listed in `.git-blame-ignore-revs` | `pyproject.toml` `[tool.ruff.format]`, `tools/check.py`, `tests/test_check_tool.py` |
 | Rust formatting and lints | `cargo fmt --check`, `cargo clippy -D warnings` per touched crate | `tools/check.py` |
 | Shell scripts and hooks are executable and pass shellcheck | modes check (100755 in the index), `shellcheck --severity=warning` | `tools/check.py` |
 | Build and fast tests pass before a push | `pre-push` hook | `.githooks/pre-push`, `tests/run.py` |

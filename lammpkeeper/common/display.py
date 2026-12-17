@@ -20,6 +20,7 @@ try:
     from rich.panel import Panel
     from rich.text import Text
     from rich import box as rich_box
+
     _console = Console()
     HAS_RICH = True
 except ImportError:
@@ -85,16 +86,17 @@ class C:
         print(C.ok("Success"))              # Convenience wrappers
         print(C.err("Failed"))
     """
-    BOLD = '\033[1m'       # Bold / bright text
-    DIM = '\033[2m'        # Dimmed / faint text (for secondary info)
-    RED = '\033[91m'       # Bright red (errors, O atoms in plots)
-    GREEN = '\033[92m'     # Bright green (success messages, O2 in plots)
-    YELLOW = '\033[93m'    # Bright yellow (warnings, interactive prompts)
-    BLUE = '\033[94m'      # Bright blue (CLI prompt, Fe atoms in plots)
-    MAGENTA = '\033[95m'   # Bright magenta (accent color)
-    CYAN = '\033[96m'      # Bright cyan (info messages, table headers)
-    WHITE = '\033[97m'     # Bright white
-    RESET = '\033[0m'      # Reset all attributes to terminal default
+
+    BOLD = '\033[1m'  # Bold / bright text
+    DIM = '\033[2m'  # Dimmed / faint text (for secondary info)
+    RED = '\033[91m'  # Bright red (errors, O atoms in plots)
+    GREEN = '\033[92m'  # Bright green (success messages, O2 in plots)
+    YELLOW = '\033[93m'  # Bright yellow (warnings, interactive prompts)
+    BLUE = '\033[94m'  # Bright blue (CLI prompt, Fe atoms in plots)
+    MAGENTA = '\033[95m'  # Bright magenta (accent color)
+    CYAN = '\033[96m'  # Bright cyan (info messages, table headers)
+    WHITE = '\033[97m'  # Bright white
+    RESET = '\033[0m'  # Reset all attributes to terminal default
 
     @staticmethod
     def ok(msg):
@@ -150,8 +152,10 @@ def print_table(headers, rows, title=None):
     rows = [list(r) for r in rows]
     for n, row in enumerate(rows):
         if len(row) != len(headers):
-            raise ValueError(f"print_table: row {n} has {len(row)} cells but "
-                             f"there are {len(headers)} headers")
+            raise ValueError(
+                f"print_table: row {n} has {len(row)} cells but "
+                f"there are {len(headers)} headers"
+            )
     if HAS_RICH:
         t = RichTable(title=title, box=rich_box.ROUNDED)
         for h in headers:
@@ -165,8 +169,10 @@ def print_table(headers, rows, title=None):
         if title:
             print(f"\n  {C.bold(title)}")
         # Header is always a candidate, so max() also works when rows is empty.
-        widths = [max([visible_width(h)] + [visible_width(r[i]) for r in rows]) + 2
-                  for i, h in enumerate(headers)]
+        widths = [
+            max([visible_width(h)] + [visible_width(r[i]) for r in rows]) + 2
+            for i, h in enumerate(headers)
+        ]
         hdr = "  ".join(pad(h, widths[i]) for i, h in enumerate(headers))
         print(f"  {C.BOLD}{hdr}{C.RESET}")
         print(f"  {'─' * visible_width(hdr)}")

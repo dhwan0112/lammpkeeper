@@ -33,26 +33,38 @@ def _build_parser():
     sub-parsers below exist solely so that `lkpr -h` lists the commands.
     """
     parser = argparse.ArgumentParser(
-       prog='lkpr',
-       description='LammpKeeper — unified LAMMPS pre/post-processing '
-                   'for iron-redox MLFF studies.',
-       epilog="Run 'lkpr prep -h' or 'lkpr post -h' for subcommand options.",
+        prog='lkpr',
+        description='LammpKeeper — unified LAMMPS pre/post-processing '
+        'for iron-redox MLFF studies.',
+        epilog="Run 'lkpr prep -h' or 'lkpr post -h' for subcommand options.",
     )
     parser.add_argument('--version', action='version', version=f'lkpr {VERSION}')
     sub = parser.add_subparsers(dest='command', metavar='<command>')
-    sub.add_parser('prep', add_help=False,
-                   help='pre-processing: build structures & LAMMPS inputs '
-                        '(delegates to lammps-pre)')
-    sub.add_parser('post', add_help=False,
-                   help='post-processing: analyze & plot trajectories '
-                        '(delegates to lammps-post)')
-    sub.add_parser('shell', add_help=False,
-                   help='interactive session: choose prep or post, switch '
-                        'between them (default when run in a terminal)')
-    sub.add_parser('exec', add_help=False,
-                   help='bounded structured execution (JSON request/result)')
-    sub.add_parser('run', add_help=False,
-                   help='process-owned local execution (JSON job snapshot)')
+    sub.add_parser(
+        'prep',
+        add_help=False,
+        help='pre-processing: build structures & LAMMPS inputs '
+        '(delegates to lammps-pre)',
+    )
+    sub.add_parser(
+        'post',
+        add_help=False,
+        help='post-processing: analyze & plot trajectories (delegates to lammps-post)',
+    )
+    sub.add_parser(
+        'shell',
+        add_help=False,
+        help='interactive session: choose prep or post, switch '
+        'between them (default when run in a terminal)',
+    )
+    sub.add_parser(
+        'exec',
+        add_help=False,
+        help='bounded structured execution (JSON request/result)',
+    )
+    sub.add_parser(
+        'run', add_help=False, help='process-owned local execution (JSON job snapshot)'
+    )
     return parser
 
 
@@ -72,22 +84,27 @@ def main(argv=None):
 
     if command == 'exec':
         from lammpkeeper.execution import main as execution_main
+
         return execution_main(rest)
 
     if command == 'run':
         from lammpkeeper.jobs import main as jobs_main
+
         return jobs_main(rest)
 
     if command == 'shell':
         from lammpkeeper.shell import main as shell_main
+
         return shell_main()
 
     if command == 'prep':
         from lammps_pre.cli import main as prep_main
+
         return prep_main(rest)
 
     if command == 'post':
         from lammps_post.cli import main as post_main
+
         return post_main(rest)
 
     # Top-level --version / -h / --help, or an unknown command: hand back to

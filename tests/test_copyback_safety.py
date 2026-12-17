@@ -6,6 +6,7 @@ Every executed script uses a disposable home, trusted local launchers, and a
 scratch-removal guard. Concurrent mutation, hard links, and mount aliases are
 outside this regression contract.
 """
+
 import contextlib
 import os
 from pathlib import Path
@@ -48,8 +49,15 @@ def _isolated_render(state, root):
 
 
 @contextlib.contextmanager
-def _job(seed=None, extra='', status=0, copy_failure=False, work_mode=0o700,
-         work_link=False, work_suffix=''):
+def _job(
+    seed=None,
+    extra='',
+    status=0,
+    copy_failure=False,
+    work_mode=0o700,
+    work_link=False,
+    work_suffix='',
+):
     """Run the complete rendered script with a strict temp-only command harness."""
     with tempfile.TemporaryDirectory(prefix='lkpr_copyback_') as tmp:
         root = Path(tmp)
@@ -67,27 +75,52 @@ def _job(seed=None, extra='', status=0, copy_failure=False, work_mode=0o700,
         state.set_ff('ace')
         state.lammps_bin = str(bins / 'lmp')
         names = get_filenames(state)
-        staged = (names['input'], names['data'], names['regions'],
-                  state.ff['potential_file'])
+        staged = (
+            names['input'],
+            names['data'],
+            names['regions'],
+            state.ff['potential_file'],
+        )
         inputs = {name: ('staged input: ' + name + '\n').encode() for name in staged}
         for name, content in inputs.items():
             (work / name).write_bytes(content)
-        job = SimpleNamespace(root=root, work=work, submission=submission,
-                              scratch=scratch, archive=archive, inputs=inputs)
+        job = SimpleNamespace(
+            root=root,
+            work=work,
+            submission=submission,
+            scratch=scratch,
+            archive=archive,
+            inputs=inputs,
+        )
         if seed:
             seed(job)
         payload_commands = []
         for name, content in PAYLOADS.items():
             parent = str(Path(name).parent)
-            payload_commands.extend((
-                'mkdir -p -- ' + shlex.quote(parent),
-                'printf %s ' + shlex.quote(content.decode()) + ' > ' + shlex.quote(name)))
+            payload_commands.extend(
+                (
+                    'mkdir -p -- ' + shlex.quote(parent),
+                    'printf %s '
+                    + shlex.quote(content.decode())
+                    + ' > '
+                    + shlex.quote(name),
+                )
+            )
         _executable(bins / 'module', 'exit 0\n')
-        _executable(bins / 'lmp',
-                    'printf "FORBIDDEN SOLVER EXECUTION\\n" >> "$TEST_EVENTS"\nexit 99\n')
-        _executable(bins / 'mpirun', '\n'.join(payload_commands) + '\n' + extra +
-                    '\nprintf "solver-stub\\n" >> "$TEST_EVENTS"\nexit "$TEST_STATUS"\n')
-        _executable(bins / 'cp', '''
+        _executable(
+            bins / 'lmp',
+            'printf "FORBIDDEN SOLVER EXECUTION\\n" >> "$TEST_EVENTS"\nexit 99\n',
+        )
+        _executable(
+            bins / 'mpirun',
+            '\n'.join(payload_commands)
+            + '\n'
+            + extra
+            + '\nprintf "solver-stub\\n" >> "$TEST_EVENTS"\nexit "$TEST_STATUS"\n',
+        )
+        _executable(
+            bins / 'cp',
+            '''
 dest="${!#}"
 if [[ "${dest%/}" != "$LKPR_SCRATCH" ]]; then
     printf 'result-copy\n' >> "$TEST_EVENTS"
@@ -97,28 +130,50 @@ if [[ "${dest%/}" != "$LKPR_SCRATCH" ]]; then
     fi
 fi
 exec /bin/cp "$@"
-''')
-        _executable(bins / 'rm', '''
+''',
+        )
+        _executable(
+            bins / 'rm',
+            '''
 [[ "$#" == 3 && "$1" == -rf && "$2" == -- && "$3" == "$LKPR_SCRATCH" ]] || exit 98
 [[ "$LKPR_SCRATCH" == "$TEST_ROOT/scratch with spaces" && ! -L "$LKPR_SCRATCH" ]] || exit 98
 printf 'scratch-cleanup\n' >> "$TEST_EVENTS"
 exec /bin/rm "$@"
-''')
+''',
+        )
         env = {
-            'HOME': str(home), 'USER': 'copyback-only', 'PATH': str(bins) + ':/bin',
-            'BASH_ENV': '/dev/null', 'PBS_O_WORKDIR': str(submission) + work_suffix,
-            'PBS_JOBID': 'copyback-job', 'LKPR_SCRATCH': str(scratch),
-            'TEST_ROOT': str(root), 'TEST_EVENTS': str(events), 'TEST_STATUS': str(status),
-            'TEST_COPY_FAILURE': str(int(copy_failure)), 'LKPR_NO_HISTORY': '1',
+            'HOME': str(home),
+            'USER': 'copyback-only',
+            'PATH': str(bins) + ':/bin',
+            'BASH_ENV': '/dev/null',
+            'PBS_O_WORKDIR': str(submission) + work_suffix,
+            'PBS_JOBID': 'copyback-job',
+            'LKPR_SCRATCH': str(scratch),
+            'TEST_ROOT': str(root),
+            'TEST_EVENTS': str(events),
+            'TEST_STATUS': str(status),
+            'TEST_COPY_FAILURE': str(int(copy_failure)),
+            'LKPR_NO_HISTORY': '1',
         }
         text = _isolated_render(state, root)
         script = root / 'run.sh'
         script.write_text(text)
-        syntax = subprocess.run(['/bin/bash', '-n', str(script)], env=env,
-                                capture_output=True, text=True, timeout=10)
+        syntax = subprocess.run(
+            ['/bin/bash', '-n', str(script)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
         assert syntax.returncode == 0, syntax.stderr
-        job.result = subprocess.run(['/bin/bash', str(script)], cwd=work, env=env,
-                                    capture_output=True, text=True, timeout=15)
+        job.result = subprocess.run(
+            ['/bin/bash', str(script)],
+            cwd=work,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
         job.log = job.result.stdout + job.result.stderr
         job.events = events.read_text() if events.exists() else ''
         assert 'FORBIDDEN SOLVER EXECUTION' not in job.events, job.log
@@ -148,6 +203,7 @@ def _assert_retained(job, unsafe=None, status=1, no_copy=True):
 
 def _collision(name, kind='absolute', directory=False, extra=''):
     """Seed a link collision and verify link identity and separate target bytes."""
+
     def seed(job):
         """Create only disposable collision paths and record the original link identity."""
         target = job.root / 'unrelated target'
@@ -158,10 +214,15 @@ def _collision(name, kind='absolute', directory=False, extra=''):
             target.write_bytes(b'unrelated file bytes\x00\n')
         unsafe = job.work / name
         unsafe.parent.mkdir(parents=True, exist_ok=True)
-        link = os.path.relpath(target, unsafe.parent) if kind == 'relative' else str(target)
+        link = (
+            os.path.relpath(target, unsafe.parent)
+            if kind == 'relative'
+            else str(target)
+        )
         unsafe.symlink_to(link, target_is_directory=directory)
         job.unsafe, job.target, job.link = unsafe, target, link
         job.identity = unsafe.lstat().st_ino
+
     with _job(seed=seed, extra=extra) as job:
         _assert_retained(job, job.unsafe)
         assert job.unsafe.is_symlink()
@@ -169,7 +230,9 @@ def _collision(name, kind='absolute', directory=False, extra=''):
         assert job.unsafe.lstat().st_ino == job.identity
         if directory:
             assert sorted(p.name for p in job.target.iterdir()) == ['sentinel']
-            assert (job.target / 'sentinel').read_bytes() == b'unrelated directory bytes\x00\n'
+            assert (
+                job.target / 'sentinel'
+            ).read_bytes() == b'unrelated directory bytes\x00\n'
         elif kind == 'dangling':
             assert not job.target.exists(), 'copyback created a dangling link target'
         else:
@@ -186,12 +249,16 @@ def test_rev_prep_1_copyback_must_not_follow_destination_symlink():
     def install(path, text):
         """Seed the staged failing repro and add a strict local cleanup guard."""
         if path.name == 'mpirun':
-            text = ('printf "unrelated original\\n" > "$PBS_O_WORKDIR/../unrelated-target"\n'
-                    'ln -s -- "$PBS_O_WORKDIR/../unrelated-target" '
-                    '"$PBS_O_WORKDIR/trajectory.out"\n' + text)
+            text = (
+                'printf "unrelated original\\n" > "$PBS_O_WORKDIR/../unrelated-target"\n'
+                'ln -s -- "$PBS_O_WORKDIR/../unrelated-target" '
+                '"$PBS_O_WORKDIR/trajectory.out"\n' + text
+            )
         elif path.name == 'rm':
-            text = ('[[ "$#" == 3 && "$1" == -rf && "$2" == -- && '
-                    '"$3" == "$TEST_SCRATCH" && ! -L "$3" ]] || exit 98\n' + text)
+            text = (
+                '[[ "$#" == 3 && "$1" == -rf && "$2" == -- && '
+                '"$3" == "$TEST_SCRATCH" && ! -L "$3" ]] || exit 98\n' + text
+            )
         elif path.name == 'lmp':
             text = 'echo "FORBIDDEN SOLVER EXECUTION" >&2; exit 99\n'
         original(path, text)
@@ -204,11 +271,15 @@ def test_rev_prep_1_copyback_must_not_follow_destination_symlink():
         kwargs['env'] = env
         return original_run(*args, **kwargs)
 
-    with patch.object(safety, '_executable', side_effect=install), \
-            patch.object(safety.subprocess, 'run', side_effect=isolated_run):
+    with (
+        patch.object(safety, '_executable', side_effect=install),
+        patch.object(safety.subprocess, 'run', side_effect=isolated_run),
+    ):
         with safety._run_job() as job:
             target = job.work.parent / 'unrelated-target'
-            assert target.read_text() == 'unrelated original\n', 'copyback overwrote symlink target'
+            assert target.read_text() == 'unrelated original\n', (
+                'copyback overwrote symlink target'
+            )
             assert (job.work / 'trajectory.out').is_symlink()
             assert job.result.returncode != 0 and job.scratch.is_dir(), job.log
             assert 'Success:' not in job.log, job.log
@@ -242,14 +313,20 @@ def test_nested_leaf_symlink_under_real_parent_is_rejected():
 
 def test_nested_directory_symlink_is_rejected():
     """A deeper directory collision cannot redirect recursively generated output."""
-    _collision('nested/deeper', directory=True,
-               extra='mkdir -p nested/deeper\nprintf "deep payload\\n" > nested/deeper/value\n')
+    _collision(
+        'nested/deeper',
+        directory=True,
+        extra='mkdir -p nested/deeper\nprintf "deep payload\\n" > nested/deeper/value\n',
+    )
 
 
 def test_hidden_leaf_and_directory_symlinks_are_rejected():
     """Dotfile and hidden-directory collisions receive the same complete preflight."""
-    for name, directory in (('.restart.hidden', False), ('.hidden-output', True),
-                            ('.hidden-output/frame.out', False)):
+    for name, directory in (
+        ('.restart.hidden', False),
+        ('.hidden-output', True),
+        ('.hidden-output/frame.out', False),
+    ):
         _collision(name, directory=directory)
 
 
@@ -278,6 +355,7 @@ def test_real_destination_root_accepts_trailing_slashes_and_dot():
 
 def test_late_collision_preflights_all_children_before_first_copy():
     """A late nested collision leaves earlier ordinary destination bytes untouched."""
+
     def seed(job):
         """Place an early ordinary output before a late, nested unsafe destination."""
         (job.work / '000-earlier-output').write_bytes(b'old ordinary bytes\x00\n')
@@ -285,38 +363,54 @@ def test_late_collision_preflights_all_children_before_first_copy():
         target = job.root / 'late target'
         target.write_bytes(b'late target original\n')
         (job.work / 'zzz-late' / 'last').symlink_to(target)
-    extra = ('printf "new ordinary bytes\\n" > 000-earlier-output\n'
-             'mkdir zzz-late\nprintf "new late bytes\\n" > zzz-late/last\n')
+
+    extra = (
+        'printf "new ordinary bytes\\n" > 000-earlier-output\n'
+        'mkdir zzz-late\nprintf "new late bytes\\n" > zzz-late/last\n'
+    )
     with _job(seed=seed, extra=extra) as job:
         _assert_retained(job, job.work / 'zzz-late' / 'last')
-        assert (job.work / '000-earlier-output').read_bytes() == b'old ordinary bytes\x00\n'
+        assert (
+            job.work / '000-earlier-output'
+        ).read_bytes() == b'old ordinary bytes\x00\n'
         assert (job.root / 'late target').read_bytes() == b'late target original\n'
-        assert (job.scratch / '000-earlier-output').read_bytes() == b'new ordinary bytes\n'
+        assert (
+            job.scratch / '000-earlier-output'
+        ).read_bytes() == b'new ordinary bytes\n'
         assert (job.scratch / 'zzz-late' / 'last').read_bytes() == b'new late bytes\n'
 
 
 def test_source_symlinks_are_copied_without_traversal():
     """Source links, including a cyclic directory target, remain ordinary artifacts."""
+
     def seed(job):
         """Keep a cyclic source-link target outside scratch with independent bytes."""
         target = job.root / 'source link target'
         target.mkdir()
         (target / 'sentinel').write_bytes(b'external original\n')
         (target / 'cycle').symlink_to(target, target_is_directory=True)
-    extra = ('ln -s -- "$TEST_ROOT/source link target" artifact-link\n'
-             'ln -s -- "$TEST_ROOT/missing source target" dangling-artifact\n')
+
+    extra = (
+        'ln -s -- "$TEST_ROOT/source link target" artifact-link\n'
+        'ln -s -- "$TEST_ROOT/missing source target" dangling-artifact\n'
+    )
     with _job(seed=seed, extra=extra) as job:
         assert job.result.returncode == 0, job.log
         assert (job.work / 'artifact-link').is_symlink()
-        assert os.readlink(job.work / 'artifact-link') == str(job.root / 'source link target')
+        assert os.readlink(job.work / 'artifact-link') == str(
+            job.root / 'source link target'
+        )
         assert (job.work / 'dangling-artifact').is_symlink()
         assert not (job.root / 'missing source target').exists()
-        assert (job.root / 'source link target' / 'sentinel').read_bytes() == b'external original\n'
+        assert (
+            job.root / 'source link target' / 'sentinel'
+        ).read_bytes() == b'external original\n'
         assert not job.scratch.exists()
 
 
 def test_unrelated_destination_links_do_not_block_success():
     """Noncolliding destination links at top level and in merged directories survive."""
+
     def seed(job):
         """Prepare noncolliding links whose names are absent from the source tree."""
         target = job.root / 'unrelated'
@@ -324,17 +418,21 @@ def test_unrelated_destination_links_do_not_block_success():
         (job.work / 'unrelated-link').symlink_to(target)
         (job.work / 'nested').mkdir()
         (job.work / 'nested' / 'unrelated-link').symlink_to('../missing-relative')
+
     with _job(seed=seed) as job:
         assert job.result.returncode == 0, job.log
         _assert_payloads(job.work, job.inputs)
         assert os.readlink(job.work / 'unrelated-link') == str(job.root / 'unrelated')
-        assert os.readlink(job.work / 'nested' / 'unrelated-link') == '../missing-relative'
+        assert (
+            os.readlink(job.work / 'nested' / 'unrelated-link') == '../missing-relative'
+        )
         assert (job.root / 'unrelated').read_bytes() == b'unrelated original\n'
         assert not job.scratch.exists()
 
 
 def test_normal_overwrite_directory_merge_and_root_modes_are_preserved():
     """Normal archive-copy semantics retain unrelated entries and destination-root mode."""
+
     def seed(job):
         """Prepare overwrite targets and unrelated files in a real destination tree."""
         (job.work / 'trajectory.out').write_bytes(b'old trajectory\n')
@@ -342,12 +440,15 @@ def test_normal_overwrite_directory_merge_and_root_modes_are_preserved():
         (job.work / 'nested' / 'frame.out').write_bytes(b'old nested\n')
         (job.work / 'nested' / 'keep-existing').write_bytes(b'keep nested\n')
         (job.work / 'keep-existing').write_bytes(b'keep top\n')
+
     for mode in (0o700, 0o750, 0o2770):
         with _job(seed=seed, work_mode=mode) as job:
             assert job.result.returncode == 0, job.log
             _assert_payloads(job.work, job.inputs)
             assert job.work.stat().st_mode & 0o7777 == mode
-            assert (job.work / 'nested' / 'keep-existing').read_bytes() == b'keep nested\n'
+            assert (
+                job.work / 'nested' / 'keep-existing'
+            ).read_bytes() == b'keep nested\n'
             assert (job.work / 'keep-existing').read_bytes() == b'keep top\n'
             assert not job.scratch.exists()
             assert 'Success:' in job.log
@@ -376,6 +477,7 @@ def test_solver_failure_uses_fresh_archive_and_preserves_status_37():
 def test_existing_archives_are_never_reused_or_followed():
     """Existing real, linked, and dangling archives preserve prior state and solver status."""
     for kind in ('directory', 'symlink', 'dangling'):
+
         def seed(job):
             """Prepare one occupied archive without creating a missing link target."""
             target = job.root / 'archive target'
@@ -387,6 +489,7 @@ def test_existing_archives_are_never_reused_or_followed():
                 (job.archive / 'prior').write_bytes(b'prior archive\n')
             else:
                 job.archive.symlink_to(target, target_is_directory=True)
+
         with _job(seed=seed, status=37) as job:
             _assert_retained(job, job.archive, status=37)
             if kind == 'directory':
@@ -396,7 +499,9 @@ def test_existing_archives_are_never_reused_or_followed():
                 assert job.archive.is_symlink()
                 assert os.readlink(job.archive) == str(job.root / 'archive target')
             if kind != 'dangling':
-                assert (job.root / 'archive target' / 'prior').read_bytes() == b'prior archive target\n'
+                assert (
+                    job.root / 'archive target' / 'prior'
+                ).read_bytes() == b'prior archive target\n'
             else:
                 assert not (job.root / 'archive target').exists()
 
@@ -424,8 +529,14 @@ def test_all_forcefields_render_valid_identical_copyback_control_flow():
             state = PreState()
             state.set_ff(forcefield)
             rendered = _isolated_render(state, root)
-            result = subprocess.run(['/bin/bash', '-n'], input=rendered, env=env,
-                                    capture_output=True, text=True, timeout=10)
+            result = subprocess.run(
+                ['/bin/bash', '-n'],
+                input=rendered,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
             assert result.returncode == 0, (forcefield, result.stderr)
             tails.append(rendered.split('EXIT_CODE=$?\n', 1)[1])
         assert tails[0] == tails[1] == tails[2]

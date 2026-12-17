@@ -14,7 +14,7 @@ from lammpkeeper.common.mapping import type_to_label, element_order
 # Element symbols in atom-type order, as LAMMPS wants them in `pair_coeff` and
 # `dump_modify ... element`. Sourced from the shared mapping so the convention
 # prep writes can never drift from the one post reads back.
-ACE_ELEMENTS = ' '.join(element_order('ace'))       # 'Fe Mn O'
+ACE_ELEMENTS = ' '.join(element_order('ace'))  # 'Fe Mn O'
 
 # ═══════════════════════════════════════════════════════════════
 # Force Field Presets
@@ -32,9 +32,9 @@ FF_PRESETS = {
         'pair_style': 'pace product',
         'potential_file': 'ACE_Fe-O.yace',
         'pair_coeff': f'* * ACE_Fe-O.yace {ACE_ELEMENTS}',
-        'dt': 0.00025,                 # ps (metal units) = 0.25 fs
+        'dt': 0.00025,  # ps (metal units) = 0.25 fs
         'dt_display_fs': 0.25,
-        'T_damp': 0.1,                 # ps = 100 fs
+        'T_damp': 0.1,  # ps = 100 fs
         'T_damp_display_fs': 100.0,
         'rc': 7.0,
         'atom_types': type_to_label('ace'),
@@ -73,9 +73,9 @@ FF_PRESETS = {
         'pair_style': 'reaxff NULL safezone 3.0 mincap 200',
         'potential_file': 'ffield.reax.Fe_O_C_H',
         'pair_coeff': '* * ffield.reax.Fe_O_C_H Fe O',
-        'dt': 0.25,                     # fs (real units)
+        'dt': 0.25,  # fs (real units)
         'dt_display_fs': 0.25,
-        'T_damp': 25.0,                 # fs (= 100 * dt)
+        'T_damp': 25.0,  # fs (= 100 * dt)
         'T_damp_display_fs': 25.0,
         'rc': 5.0,
         'atom_types': type_to_label('reaxff'),
@@ -155,12 +155,13 @@ FF_PRESETS = {
 # (7.0 >= 5.0, so the ReaxFF gas is still beyond its own cutoff) and makes the
 # geometry force-field independent. ACE output is unchanged; ReaxFF now matches
 # it exactly.
-WALL_CUTOFF = max(p['rc'] for p in FF_PRESETS.values())     # 7.0 A (ACE)
+WALL_CUTOFF = max(p['rc'] for p in FF_PRESETS.values())  # 7.0 A (ACE)
 
 
 # ═══════════════════════════════════════════════════════════════
 # PreState
 # ═══════════════════════════════════════════════════════════════
+
 
 class PreState:
     """Mutable Fe/O setup with preset defaults and explicit user overrides.
@@ -173,8 +174,17 @@ class PreState:
     """
 
     _GEOMETRY_FIELDS = (
-        'surface', 'nx', 'ny', 'nz', 'a_fe', 'n_o2', 'o2_bond',
-        'o2_separation', 'vacuum', 'seed', 'n_fixed_layers',
+        'surface',
+        'nx',
+        'ny',
+        'nz',
+        'a_fe',
+        'n_o2',
+        'o2_bond',
+        'o2_separation',
+        'vacuum',
+        'seed',
+        'n_fixed_layers',
         'n_thermostat_layers',
     )
 
@@ -232,7 +242,7 @@ class PreState:
         # Rendered as SEED for thermal equilibration, not for initial ACE spin EQ.
         self.velocity_seed = 12345
         self.boundary = 'p p f'
-        self.eq_ps = None       # None = use FF default
+        self.eq_ps = None  # None = use FF default
         self.ox_ps = None
         self.spin_ps = None
         self.mc_every = 10
@@ -241,11 +251,11 @@ class PreState:
         # ── Output ──
         self.thermo_interval = None  # None = use FF default
         self.dump_interval = None
-        self.dump_dense_ps = 50      # ACE only
+        self.dump_dense_ps = 50  # ACE only
         self.dump_dense_interval = 500
 
         # ── HPC ──
-        self.job_name = None         # None = auto
+        self.job_name = None  # None = auto
         self.queue = 'colo-chmlu'
         self.ncpus = None
         self.memory_gb = None
@@ -327,27 +337,45 @@ class PreState:
 
     def get_eq_ps(self):
         """Resolve equilibration duration in ps, preserving an explicit zero."""
-        return self.eq_ps if self.eq_ps is not None else self._ff_preset.get('eq_ps', 100)
+        return (
+            self.eq_ps if self.eq_ps is not None else self._ff_preset.get('eq_ps', 100)
+        )
 
     def get_ox_ps(self):
         """Resolve oxidation duration in ps; rendering validates its range."""
-        return self.ox_ps if self.ox_ps is not None else self._ff_preset.get('ox_ps', 200)
+        return (
+            self.ox_ps if self.ox_ps is not None else self._ff_preset.get('ox_ps', 200)
+        )
 
     def get_spin_ps(self):
         """Resolve spin-equilibration ps, normally zero for non-spin presets."""
-        return self.spin_ps if self.spin_ps is not None else self._ff_preset.get('spin_ps', 0)
+        return (
+            self.spin_ps
+            if self.spin_ps is not None
+            else self._ff_preset.get('spin_ps', 0)
+        )
 
     def get_thermo_interval(self):
         """Resolve thermodynamic output cadence in steps, not physical time."""
-        return self.thermo_interval if self.thermo_interval is not None else self._ff_preset.get('thermo_interval', 100)
+        return (
+            self.thermo_interval
+            if self.thermo_interval is not None
+            else self._ff_preset.get('thermo_interval', 100)
+        )
 
     def get_dump_interval(self):
         """Resolve ordinary trajectory cadence in steps, outside ACE's dense phase."""
-        return self.dump_interval if self.dump_interval is not None else self._ff_preset.get('dump_interval', 1000)
+        return (
+            self.dump_interval
+            if self.dump_interval is not None
+            else self._ff_preset.get('dump_interval', 1000)
+        )
 
     def get_ncpus(self):
         """Resolve MPI ranks and reject nonpositive/noninteger values, including bool."""
-        value = self.ncpus if self.ncpus is not None else self._ff_preset.get('ncpus', 24)
+        value = (
+            self.ncpus if self.ncpus is not None else self._ff_preset.get('ncpus', 24)
+        )
         if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
             raise ValueError('ncpus must be a positive integer')
         return value
@@ -362,8 +390,10 @@ class PreState:
         ncpus = self.get_ncpus()
         if self.nproc_x is not None or self.nproc_y is not None:
             grid = (self.nproc_x, self.nproc_y)
-            if any(not isinstance(n, Integral) or isinstance(n, bool) or n < 1
-                   for n in grid):
+            if any(
+                not isinstance(n, Integral) or isinstance(n, bool) or n < 1
+                for n in grid
+            ):
                 raise ValueError('nproc_x and nproc_y must both be positive integers')
             if grid[0] * grid[1] != ncpus:
                 raise ValueError('nproc_x * nproc_y must equal ncpus')
@@ -375,11 +405,19 @@ class PreState:
 
     def get_memory_gb(self):
         """Resolve total PBS memory in GB without changing the stored override."""
-        return self.memory_gb if self.memory_gb is not None else self._ff_preset.get('memory_gb', 48)
+        return (
+            self.memory_gb
+            if self.memory_gb is not None
+            else self._ff_preset.get('memory_gb', 48)
+        )
 
     def get_walltime_hr(self):
         """Resolve PBS walltime in hours rather than simulation duration."""
-        return self.walltime_hr if self.walltime_hr is not None else self._ff_preset.get('walltime_hr', 72)
+        return (
+            self.walltime_hr
+            if self.walltime_hr is not None
+            else self._ff_preset.get('walltime_hr', 72)
+        )
 
     def get_job_name(self):
         """Prefer an explicit PBS name, else label the preset/O2/temperature case."""

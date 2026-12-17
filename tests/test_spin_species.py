@@ -1,4 +1,5 @@
 """REV-SESSION-2: spin analysis must agree with the active species selections."""
+
 import contextlib
 import io
 import os
@@ -10,8 +11,10 @@ import tempfile
 
 import _util
 
-_INPUT = ('units metal\nboundary p p f\natom_style atomic\npair_style pace\n'
-          'pair_coeff * * fake.yace Fe Mn O\ntimestep 0.001\n')
+_INPUT = (
+    'units metal\nboundary p p f\natom_style atomic\npair_style pace\n'
+    'pair_coeff * * fake.yace Fe Mn O\ntimestep 0.001\n'
+)
 
 
 def _dump(path):
@@ -19,15 +22,22 @@ def _dump(path):
     text = ''
     for step in (0, 100):
         rows = ['1 1 1 1 10', '2 1 2 1 10', '3 2 3 1 10', '4 3 4 1 12']
-        text += ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n4\n'
-                 'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
-                 'ITEM: ATOMS id type x y z\n' % step) + '\n'.join(rows) + '\n'
+        text += (
+            (
+                'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n4\n'
+                'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
+                'ITEM: ATOMS id type x y z\n' % step
+            )
+            + '\n'.join(rows)
+            + '\n'
+        )
     path.write_text(text)
 
 
 def _shell(tmp, command=None):
     """Load the synthetic dump under explicit canonical ACE input metadata."""
     from lammps_post.shell import LammpsPostShell
+
     root = Path(tmp)
     _dump(root / 't.dump')
     (root / 'a.in').write_text(_INPUT)
@@ -72,7 +82,9 @@ def test_rejection_drops_stale_spin_result_and_plot_does_not_reuse_it():
         with contextlib.redirect_stdout(io.StringIO()):
             shell.onecmd('analyze spin')
         assert 'spin' not in shell.state.cache
-        assert not (Path(tmp) / 'out').exists() or not list((Path(tmp) / 'out').glob('spin*'))
+        assert not (Path(tmp) / 'out').exists() or not list(
+            (Path(tmp) / 'out').glob('spin*')
+        )
 
 
 def test_canonical_session_counts_are_independent_and_unchanged():
@@ -116,8 +128,10 @@ def test_fixture_session_result_matches_kernel_directly():
     import numpy as np
     from lammps_post.analysis import analyze_spin_evolution
     from lammps_post.shell import LammpsPostShell
-    fixture = os.path.join(_util.REPO_ROOT, 'tests', 'fixtures', 'ace_examples',
-                           'regular_MD', 'traj.dump')
+
+    fixture = os.path.join(
+        _util.REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD', 'traj.dump'
+    )
     shell = LammpsPostShell()
     shell.noninteractive = True
     with tempfile.TemporaryDirectory() as tmp:
@@ -128,8 +142,9 @@ def test_fixture_session_result_matches_kernel_directly():
             shell.onecmd('analyze spin')
         assert shell.last_command_ok is True
         got = shell.state.cache['spin']
-        want = analyze_spin_evolution(shell.state.dump_frames, shell.state.dump_col_idx,
-                                      dt_fs=shell.state.dt_fs)
+        want = analyze_spin_evolution(
+            shell.state.dump_frames, shell.state.dump_col_idx, dt_fs=shell.state.dt_fs
+        )
         for key in want:
             assert np.array_equal(got[key], want[key]), key
         assert got['n_up'][0] == 64 and got['n_down'][0] == 128
@@ -171,11 +186,30 @@ def _cli(tmp, extra):
     home = root / 'home'
     home.mkdir(exist_ok=True)
     return subprocess.run(
-        [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(root / 't.dump'),
-         '--output', str(root / 'out')] + extra,
-        cwd=_util.REPO_ROOT, input='', text=True, capture_output=True, timeout=60,
-        env=dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                 PYTHONPATH=_util.REPO_ROOT, MPLBACKEND='Agg'))
+        [
+            sys.executable,
+            '-m',
+            'lammpkeeper',
+            'post',
+            '--dump',
+            str(root / 't.dump'),
+            '--output',
+            str(root / 'out'),
+        ]
+        + extra,
+        cwd=_util.REPO_ROOT,
+        input='',
+        text=True,
+        capture_output=True,
+        timeout=60,
+        env=dict(
+            os.environ,
+            HOME=str(home),
+            LKPR_NO_HISTORY='1',
+            PYTHONPATH=_util.REPO_ROOT,
+            MPLBACKEND='Agg',
+        ),
+    )
 
 
 def test_batch_cli_exit_codes_for_rejected_and_canonical():
@@ -185,9 +219,11 @@ def test_batch_cli_exit_codes_for_rejected_and_canonical():
         root = Path(tmp)
         (root / 'bad.txt').write_text(
             'load input %s\nset types 1=Fe_down 2=Fe_up 3=O\nanalyze spin\nquit\n'
-            % shlex.quote(str(root / 'a.in')))
+            % shlex.quote(str(root / 'a.in'))
+        )
         (root / 'good.txt').write_text(
-            'load input %s\nanalyze spin\nquit\n' % shlex.quote(str(root / 'a.in')))
+            'load input %s\nanalyze spin\nquit\n' % shlex.quote(str(root / 'a.in'))
+        )
         _dump(root / 't.dump')
         (root / 'a.in').write_text(_INPUT)
         bad = _cli(tmp, ['--batch', str(root / 'bad.txt')])

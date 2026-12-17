@@ -31,6 +31,7 @@ def _shell():
     """Construct a prompt-free session without touching persistent history."""
     from lammps_post.shell import LammpsPostShell
     from lammps_post.state import SessionState
+
     shell = LammpsPostShell.__new__(LammpsPostShell)
     shell.state = SessionState()
     shell.noninteractive = True
@@ -62,37 +63,48 @@ def _dump(path, flags='pp pp pp', synthetic=False, labels=('A', 'B'), tilt=4):
     """
     text = ''
     for step in range(3):
-        x = (9.8 + .4 * step) % 10
+        x = (9.8 + 0.4 * step) % 10
         rows = []
-        for atom_id, (label, px) in enumerate(zip(labels, (x, x - 9 if step == 0 else x + 1)), 1):
-            identity = f'{atom_id} {label}' if synthetic else f'{atom_id} {atom_id} {label}'
+        for atom_id, (label, px) in enumerate(
+            zip(labels, (x, x - 9 if step == 0 else x + 1)), 1
+        ):
+            identity = (
+                f'{atom_id} {label}' if synthetic else f'{atom_id} {atom_id} {label}'
+            )
             rows.append(f'{identity} {px:.12g} 1 1')
         if step == 1:
             rows.reverse()
         columns = 'id element x y z' if synthetic else 'id type element x y z'
         markers = 'xy xz yz ' if tilt else ''
         bounds = f'0 {10 + tilt} {tilt}\n0 10 0\n0 10 0' if tilt else '0 10\n0 10\n0 10'
-        text += (f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
-                 f'ITEM: BOX BOUNDS {markers}{flags}\n{bounds}\n'
-                 f'ITEM: ATOMS {columns}\n' + '\n'.join(rows) + '\n')
+        text += (
+            f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
+            f'ITEM: BOX BOUNDS {markers}{flags}\n{bounds}\n'
+            f'ITEM: ATOMS {columns}\n' + '\n'.join(rows) + '\n'
+        )
     path.write_text(text)
 
 
 def _input(path, boundary='p p p', labels=('A', 'B')):
     """Serialize explicit boundary metadata and arbitrary species slots."""
     command = f'boundary {boundary}\n' if boundary else ''
-    path.write_text('units metal\n' + command + 'atom_style atomic\n'
-                    'pair_style pace\npair_coeff * * generic.yace '
-                    + ' '.join(labels) + '\ntimestep 0.001\n')
+    path.write_text(
+        'units metal\n' + command + 'atom_style atomic\n'
+        'pair_style pace\npair_coeff * * generic.yace '
+        + ' '.join(labels)
+        + '\ntimestep 0.001\n'
+    )
 
 
 def _data(path, labels=('A', 'B')):
     """Data lo/hi are physical parameters, not the dump's enclosing bounds."""
-    path.write_text('Generic cell\n\n2 atoms\n2 atom types\n\n'
-                    '0 10 xlo xhi\n0 10 ylo yhi\n0 10 zlo zhi\n'
-                    '4 0 0 xy xz yz\n\nMasses\n\n'
-                    f'1 2 # species={labels[0]}\n2 3 # species={labels[1]}\n'
-                    '\nAtoms # atomic\n\n1 1 1 1 1\n2 2 2 1 1\n')
+    path.write_text(
+        'Generic cell\n\n2 atoms\n2 atom types\n\n'
+        '0 10 xlo xhi\n0 10 ylo yhi\n0 10 zlo zhi\n'
+        '4 0 0 xy xz yz\n\nMasses\n\n'
+        f'1 2 # species={labels[0]}\n2 3 # species={labels[1]}\n'
+        '\nAtoms # atomic\n\n1 1 1 1 1\n2 2 2 1 1\n'
+    )
 
 
 def _cli(root, commands):
@@ -102,15 +114,29 @@ def _cli(root, commands):
     home = root / 'home'
     home.mkdir(exist_ok=True)
     env = dict(os.environ, HOME=str(home), MPLBACKEND='Agg')
-    return subprocess.run([sys.executable, '-m', 'lammps_post', '--batch', str(batch),
-                           '--output', str(root / 'plots')], cwd=_util.REPO_ROOT,
-                          env=env, text=True, capture_output=True, timeout=60)
+    return subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'lammps_post',
+            '--batch',
+            str(batch),
+            '--output',
+            str(root / 'plots'),
+        ],
+        cwd=_util.REPO_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
 
 
 def test_triclinic_session_rdf_msd_analytic_cached_and_streamed():
     """Real dispatch uses physical volume and exact wrapped fixed-cell motion."""
     _util.require_numpy()
     import numpy as np
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump')
@@ -119,10 +145,12 @@ def test_triclinic_session_rdf_msd_analytic_cached_and_streamed():
             _load(shell, 'dump', root / 'run.dump', f'--cache-mb {cache}')
             frames = shell.state.dump_frames
             assert frames.reader.box_model
-            assert frames[0]['cell'].tilt == (4., 0., 0.)
+            assert frames[0]['cell'].tilt == (4.0, 0.0, 0.0)
             np.testing.assert_array_equal(frames.boxes[0], [[0, 10]] * 3)
             _quiet(lambda: shell.do_analyze('msd --species A'))
-            np.testing.assert_allclose(shell.state.cache['msd_A']['msd'], [0, .16, .64], atol=1e-13)
+            np.testing.assert_allclose(
+                shell.state.cache['msd_A']['msd'], [0, 0.16, 0.64], atol=1e-13
+            )
             _quiet(lambda: shell.do_analyze('rdf A-B --frames 3'))
             result = shell.state.cache['rdf_A-B']
             nonzero = np.flatnonzero(result['g'])
@@ -130,7 +158,7 @@ def test_triclinic_session_rdf_msd_analytic_cached_and_streamed():
             k = nonzero[0]
             dr = result['r'][1] - result['r'][0]
             lo, hi = result['r'][k] - dr / 2, result['r'][k] + dr / 2
-            expected = 1000 / (4 * np.pi / 3 * (hi ** 3 - lo ** 3))
+            expected = 1000 / (4 * np.pi / 3 * (hi**3 - lo**3))
             np.testing.assert_allclose(result['g'][k], expected, rtol=1e-13)
             assert shell.state.surface_z is None
 
@@ -143,11 +171,18 @@ def test_triclinic_session_unknown_pbc_resolves_and_unloads_for_all_views():
         _dump(root / 'run.dump', flags='')
         _input(root / 'run.in', 'p p f')
         _input(root / 'next.in', 'f p p')
-        for cache, order in itertools.product((0, 1), (('dump', 'input'), ('input', 'dump'))):
+        for cache, order in itertools.product(
+            (0, 1), (('dump', 'input'), ('input', 'dump'))
+        ):
             shell = _shell()
             paths = {'dump': root / 'run.dump', 'input': root / 'run.in'}
             for kind in order:
-                _load(shell, kind, paths[kind], f'--cache-mb {cache}' if kind == 'dump' else '')
+                _load(
+                    shell,
+                    kind,
+                    paths[kind],
+                    f'--cache-mb {cache}' if kind == 'dump' else '',
+                )
             frames = shell.state.dump_frames
             view = frames[::2]
             assert view[0]['cell'].pbc == (True, True, False)
@@ -195,17 +230,23 @@ def test_triclinic_session_all_source_orders_keep_groups_and_raw_metadata():
         _dump(root / 'run.dump', '')
         _data(root / 'run.data')
         _input(root / 'run.in', 'p p f')
-        (root / 'run.json').write_text(json.dumps({'schema_version': 1,
-                                                 'species_groups': {'X': [1, 2]}}))
-        files = {'input': root / 'run.in', 'data': root / 'run.data',
-                 'dump': root / 'run.dump'}
+        (root / 'run.json').write_text(
+            json.dumps({'schema_version': 1, 'species_groups': {'X': [1, 2]}})
+        )
+        files = {
+            'input': root / 'run.in',
+            'data': root / 'run.data',
+            'dump': root / 'run.dump',
+        }
         for order in itertools.permutations(files):
             shell = _shell()
             _load(shell, 'manifest', root / 'run.json')
             for kind in order:
                 _load(shell, kind, files[kind])
             assert shell.state.species_map.resolve('X') == frozenset({1, 2})
-            assert shell.state.species_sources == {kind: {1: 'A', 2: 'B'} for kind in files}
+            assert shell.state.species_sources == {
+                kind: {1: 'A', 2: 'B'} for kind in files
+            }
             assert shell.state.dump_frames.reader.type_ids == frozenset({1, 2})
             assert shell.state.dump_frames[0]['cell'].pbc == (True, True, False)
             assert shell.state.data_cell.pbc == (True, True, False)
@@ -237,6 +278,7 @@ def test_triclinic_session_synthetic_types_compose_with_pbc_and_slice_eviction()
     """Element-only identity transforms survive PBC changes and uncached slicing."""
     _util.require_numpy()
     import numpy as np
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump', '', synthetic=True)
@@ -252,7 +294,9 @@ def test_triclinic_session_synthetic_types_compose_with_pbc_and_slice_eviction()
                 assert frame['atoms'].shape == (2, 5)
                 np.testing.assert_array_equal(sorted(frame['atoms'][:, -1]), [1, 2])
             _quiet(lambda: shell.do_analyze('msd --species A'))
-            np.testing.assert_allclose(shell.state.cache['msd_A']['msd'], [0, .16, .64])
+            np.testing.assert_allclose(
+                shell.state.cache['msd_A']['msd'], [0, 0.16, 0.64]
+            )
             assert not frames.reader.type_ids
 
 
@@ -260,6 +304,7 @@ def test_triclinic_session_data_cell_physical_mass_pbc_unload_and_rollback():
     """Structured data parsing publishes geometry/species atomically with mass totals."""
     _util.require_numpy()
     import numpy as np
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _data(root / 'run.data')
@@ -280,7 +325,9 @@ def test_triclinic_session_data_cell_physical_mass_pbc_unload_and_rollback():
             before = set(shell.state.__dict__)
             with warnings.catch_warnings(record=True):
                 warnings.simplefilter('always')
-                _error(lambda: _load(shell, 'data', root / 'bad.data'), 'conflicting', '1')
+                _error(
+                    lambda: _load(shell, 'data', root / 'bad.data'), 'conflicting', '1'
+                )
             assert set(shell.state.__dict__) == before
             assert shell.state.data_cell is cell
             assert shell.state.data_path == str(root / 'run.data')
@@ -308,8 +355,15 @@ def test_triclinic_session_surface_and_unsupported_analysis_guards():
         assert shell.state.surface_z == 8 and shell.state.surface_z_manual
         _error(lambda: shell.state.compute_z_focus(), 'orthogonal')
         # Unrestricted OR counts charges only, unlike OAR and slab/z profiles.
-        for name in ('density', 'charge_z', 'oar', 'penetration',
-                     'penetration_trend', 'dissociation', 'structure'):
+        for name in (
+            'density',
+            'charge_z',
+            'oar',
+            'penetration',
+            'penetration_trend',
+            'dissociation',
+            'structure',
+        ):
             shell.state.cache[name] = object()
             _error(lambda n=name: shell.do_analyze(n), 'orthogonal', 'triclinic')
             assert name not in shell.state.cache
@@ -327,7 +381,7 @@ def test_triclinic_session_later_tilt_cannot_infer_surface_from_first_orthogonal
         _dump(root / 'ortho.dump', labels=('Fe', 'O'), tilt=0)
         _dump(root / 'tri.dump', labels=('Fe', 'O'))
         text = (root / 'ortho.dump').read_text()
-        first = text[:text.index('ITEM: TIMESTEP', 1)]
+        first = text[: text.index('ITEM: TIMESTEP', 1)]
         (root / 'mixed.dump').write_text(first + (root / 'tri.dump').read_text())
         shell = _shell()
         _load(shell, 'dump', root / 'mixed.dump')
@@ -341,23 +395,46 @@ def test_triclinic_session_unsupported_plots_reject_before_rendering():
     """Cached slab curves, O2 and snapshot/structure views cannot bypass safety gates."""
     _util.require_numpy()
     from lammps_post.plotting import plot_snapshot, plot_pressure
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump')
         shell = _shell()
         _load(shell, 'dump', root / 'run.dump')
         shell.state.output_dir = str(root / 'plots')
-        for name in ('snapshot', 'structure', 'density', 'dissociation', 'penetration_profile', 'all'):
+        for name in (
+            'snapshot',
+            'structure',
+            'density',
+            'dissociation',
+            'penetration_profile',
+            'all',
+        ):
             shell.state.cache[name] = object()
             _error(lambda n=name: shell.do_plot(n), 'orthogonal', 'triclinic')
         assert not (root / 'plots').exists()
-        _error(lambda: plot_snapshot(shell.state.dump_frames, shell.state.dump_col_idx,
-                                     shell.state.atom_types, str(root)), 'orthogonal', 'triclinic')
+        _error(
+            lambda: plot_snapshot(
+                shell.state.dump_frames,
+                shell.state.dump_col_idx,
+                shell.state.atom_types,
+                str(root),
+            ),
+            'orthogonal',
+            'triclinic',
+        )
         shell.state.log_data = {'step': [0], 'press': [1]}
         shell.state.plot_recipes['pressure'] = {'slab_z_range': (0, 8)}
-        _error(lambda: shell._iplot_pressure([], _batch=True), 'slab pressure', 'triclinic')
-        _error(lambda: plot_pressure({'xy': [4], 'step': [0]}, str(root),
-                                    slab_z_range=(0, 8)), 'slab pressure', 'triclinic')
+        _error(
+            lambda: shell._iplot_pressure([], _batch=True), 'slab pressure', 'triclinic'
+        )
+        _error(
+            lambda: plot_pressure(
+                {'xy': [4], 'step': [0]}, str(root), slab_z_range=(0, 8)
+            ),
+            'slab pressure',
+            'triclinic',
+        )
 
 
 def test_triclinic_session_info_reports_physical_kind_tilt_and_unknown_flags():
@@ -398,18 +475,25 @@ def test_triclinic_session_rdf_msd_shared_pass_generic_groups():
     """Two supported kernels can share the streaming source with manifest-first groups."""
     _util.require_numpy()
     import numpy as np
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump')
-        (root / 'run.json').write_text(json.dumps({'schema_version': 1,
-                                                 'species_groups': {'X': [1, 2]}}))
+        (root / 'run.json').write_text(
+            json.dumps({'schema_version': 1, 'species_groups': {'X': [1, 2]}})
+        )
         shell = _shell()
         _load(shell, 'manifest', root / 'run.json')
         _load(shell, 'dump', root / 'run.dump', '--cache-mb 0')
-        _quiet(lambda: shell._run_jobs_shared([
-            lambda: shell._analyze_rdf(['X-B'], _batch=True),
-            lambda: shell._analyze_msd(['--species', 'X'], _batch=True)]))
-        np.testing.assert_allclose(shell.state.cache['msd_X']['msd'], [0, .16, .64])
+        _quiet(
+            lambda: shell._run_jobs_shared(
+                [
+                    lambda: shell._analyze_rdf(['X-B'], _batch=True),
+                    lambda: shell._analyze_msd(['--species', 'X'], _batch=True),
+                ]
+            )
+        )
+        np.testing.assert_allclose(shell.state.cache['msd_X']['msd'], [0, 0.16, 0.64])
         assert shell.state.cache['rdf_X-B']['label'] == 'X-B'
 
 
@@ -421,8 +505,9 @@ def test_triclinic_session_rejected_io_preserves_loaded_sources_and_cache():
         _dump(root / 'good.dump')
         text = (root / 'good.dump').read_text()
         for filename, bad, needle in (
-                ('scaled.dump', text.replace(' x y z', ' xs ys zs'), 'cartesian'),
-                ('general.dump', text.replace('xy xz yz', 'abc origin'), 'general')):
+            ('scaled.dump', text.replace(' x y z', ' xs ys zs'), 'cartesian'),
+            ('general.dump', text.replace('xy xz yz', 'abc origin'), 'general'),
+        ):
             (root / filename).write_text(bad)
             shell = _shell()
             _load(shell, 'dump', root / 'good.dump')
@@ -459,7 +544,10 @@ def test_triclinic_session_supported_curves_render_with_real_matplotlib():
     """Render only RDF/MSD curves; this is not a tilted-cell structure renderer."""
     _util.require_numpy()
     from lammps_post import plotting
-    _util.require(plotting.HAS_MPL, 'matplotlib not installed (triclinic RDF/MSD curves)')
+
+    _util.require(
+        plotting.HAS_MPL, 'matplotlib not installed (triclinic RDF/MSD curves)'
+    )
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump')
@@ -481,6 +569,7 @@ def test_triclinic_session_legacy_state_guards_validate_actual_frames():
     import numpy as np
     from lammpkeeper.io import Box
     from test_o2_periodicity import _shell as legacy_shell
+
     shell = legacy_shell(None, ['p', 'f', 'p'], 8)
     assert shell._periodicity() == ((True, False, True), 'input')
     assert shell._require_surface_z()
@@ -505,14 +594,17 @@ def test_triclinic_session_legacy_state_guards_validate_actual_frames():
     shell = legacy_shell(None, None, None)
     shell.state.dump_frames = []
     shell.state.data_box = np.zeros((3, 3))
-    _error(lambda: shell._guard_geometry('Slab pressure normalization', include_data=True),
-           'orthogonal')
+    _error(
+        lambda: shell._guard_geometry('Slab pressure normalization', include_data=True),
+        'orthogonal',
+    )
 
 
 def test_triclinic_session_interactive_pure_curves_never_request_spatial_focus():
     """Mock renderers: pure charge/spin/OR/thermo dispatch must never inspect z."""
     _util.require_numpy()
     from lammps_post import shell as module
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump')
@@ -521,14 +613,23 @@ def test_triclinic_session_interactive_pure_curves_never_request_spatial_focus()
             _load(shell, 'dump', root / 'run.dump')
             shell.noninteractive = False
             shell.state.output_dir = str(root / 'plots')
-            shell.state.cache.update({key: {'pure': True} for key in ('charge', 'spin', 'or')})
-            shell.state.log_data = {'step': [0], 'press': [1],
-                                    'unit_system': 'metal', 'dt_fs': 1}
-            shell.state.compute_z_focus = focus = Mock(side_effect=AssertionError('spatial focus called'))
+            shell.state.cache.update(
+                {key: {'pure': True} for key in ('charge', 'spin', 'or')}
+            )
+            shell.state.log_data = {
+                'step': [0],
+                'press': [1],
+                'unit_system': 'metal',
+                'dt_fs': 1,
+            }
+            shell.state.compute_z_focus = focus = Mock(
+                side_effect=AssertionError('spatial focus called')
+            )
             if saved:
                 shell.state.plot_recipes = {
                     key: {'z_focus': (0, 8), 'normalize': False, 'lw': 2}
-                    for key in ('charge_evolution', 'spin_evolution')}
+                    for key in ('charge_evolution', 'spin_evolution')
+                }
             prompts = []
 
             def answer(prompt, default=None):
@@ -536,14 +637,16 @@ def test_triclinic_session_interactive_pure_curves_never_request_spatial_focus()
                 prompts.append(prompt)
                 return default
 
-            with patch.object(module, 'plt', SimpleNamespace(rcParams={}), create=True), \
-                    patch.object(module, 'plot_charge_evolution') as charge, \
-                    patch.object(module, 'plot_spin') as spin, \
-                    patch.object(module, 'plot_or') as oxidation, \
-                    patch.object(module, 'plot_thermo') as thermo, \
-                    patch.object(module, 'plot_thermostat_summary') as thermostat, \
-                    patch.object(shell, '_ask', side_effect=answer), \
-                    patch.object(sys, 'stdin', SimpleNamespace(isatty=lambda: True)):
+            with (
+                patch.object(module, 'plt', SimpleNamespace(rcParams={}), create=True),
+                patch.object(module, 'plot_charge_evolution') as charge,
+                patch.object(module, 'plot_spin') as spin,
+                patch.object(module, 'plot_or') as oxidation,
+                patch.object(module, 'plot_thermo') as thermo,
+                patch.object(module, 'plot_thermostat_summary') as thermostat,
+                patch.object(shell, '_ask', side_effect=answer),
+                patch.object(sys, 'stdin', SimpleNamespace(isatty=lambda: True)),
+            ):
                 _quiet(lambda: shell.do_plot('charge'))
                 _quiet(lambda: shell.do_plot('spin'))
                 _quiet(lambda: shell.do_plot('or'))
@@ -551,8 +654,14 @@ def test_triclinic_session_interactive_pure_curves_never_request_spatial_focus()
                 _quiet(lambda: shell.do_plot('thermostat'))
             focus.assert_not_called()
             assert not any('z-axis' in prompt for prompt in prompts)
-            assert (charge.call_count == spin.call_count == oxidation.call_count
-                    == thermo.call_count == thermostat.call_count == 1)
+            assert (
+                charge.call_count
+                == spin.call_count
+                == oxidation.call_count
+                == thermo.call_count
+                == thermostat.call_count
+                == 1
+            )
             for key in ('charge_evolution', 'spin_evolution'):
                 assert shell.state.plot_recipes[key]['z_focus'] is None
 
@@ -563,23 +672,44 @@ def test_triclinic_session_unrestricted_or_is_pure_charge_dispatch():
     import numpy as np
     from lammps_post import shell as module
     from lammps_post.analysis import compute_or
+
     with tempfile.TemporaryDirectory(prefix='lk-tri-session-') as tmp:
         root = Path(tmp)
         _dump(root / 'run.dump', flags='', labels=('Fe', 'O'))
-        lines = (root / 'run.dump').read_text().replace(' x y z', ' x y z q').splitlines()
-        lines = [line + (' 0.5' if line.split()[0] == '1' else ' 0.1')
-                 if len(line.split()) == 6 and line.split()[0].isdigit() else line for line in lines]
+        lines = (
+            (root / 'run.dump').read_text().replace(' x y z', ' x y z q').splitlines()
+        )
+        lines = [
+            line + (' 0.5' if line.split()[0] == '1' else ' 0.1')
+            if len(line.split()) == 6 and line.split()[0].isdigit()
+            else line
+            for line in lines
+        ]
         (root / 'run.dump').write_text('\n'.join(lines) + '\n')
         shell = _shell()
         _load(shell, 'dump', root / 'run.dump')
         _quiet(lambda: shell.do_analyze('or'))
-        expected = compute_or(shell.state.dump_frames, shell.state.dump_col_idx,
-                              dt_fs=shell.state.dt_fs, q_thr=shell.state.q_threshold, fe_type={1})
+        expected = compute_or(
+            shell.state.dump_frames,
+            shell.state.dump_col_idx,
+            dt_fs=shell.state.dt_fs,
+            q_thr=shell.state.q_threshold,
+            fe_type={1},
+        )
         np.testing.assert_array_equal(shell.state.cache['or']['or'], [1, 1, 1])
         np.testing.assert_array_equal(shell.state.cache['or']['time'], expected['time'])
-        _error(lambda: compute_or(shell.state.dump_frames, shell.state.dump_col_idx,
-                                  fe_type={1}, z_range=(0, 8)), 'orthogonal')
-        shell.state.compute_z_focus = focus = Mock(side_effect=AssertionError('spatial focus called'))
+        _error(
+            lambda: compute_or(
+                shell.state.dump_frames,
+                shell.state.dump_col_idx,
+                fe_type={1},
+                z_range=(0, 8),
+            ),
+            'orthogonal',
+        )
+        shell.state.compute_z_focus = focus = Mock(
+            side_effect=AssertionError('spatial focus called')
+        )
         with patch.object(module, 'plot_or') as renderer:
             _quiet(lambda: shell.do_plot('or'))
         assert renderer.call_count == 1

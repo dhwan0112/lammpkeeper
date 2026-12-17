@@ -28,8 +28,11 @@ def _reject(call, *fragments):
 def test_generic_sparse_repeated_labels_and_groups():
     """Repeated names union sparse numeric IDs; explicit groups may overlap."""
     species = SpeciesMap.from_atom_types({2: 'A', 7: 'A', 9: 'B'}, groups={'X': [2, 9]})
-    assert species.type_sets() == {'A': frozenset({2, 7}), 'B': frozenset({9}),
-                                   'X': frozenset({2, 9})}
+    assert species.type_sets() == {
+        'A': frozenset({2, 7}),
+        'B': frozenset({9}),
+        'X': frozenset({2, 9}),
+    }
     assert species.resolve('A') == frozenset({2, 7})
     assert species.resolve('X') == frozenset({2, 9})
     _reject(lambda: species.resolve('missing'), 'missing', 'A', 'B', 'X')
@@ -78,7 +81,9 @@ def test_generic_empty_session_and_exact_vocabulary():
     """Unloaded maps are valid, but names and underscore prefixes are not guessed."""
     empty = SpeciesMap({})
     assert empty.type_sets() == {}
-    _reject(lambda: empty.resolve('A'), 'Unknown species', 'supply explicit type labels')
+    _reject(
+        lambda: empty.resolve('A'), 'Unknown species', 'supply explicit type labels'
+    )
     species = SpeciesMap.from_atom_types({2: 'A_spin', 7: 'B'})
     assert species.resolve('A_spin') == frozenset({2})
     _reject(lambda: species.resolve('A'), 'A_spin', 'B')
@@ -90,8 +95,10 @@ def test_generic_type_ids_require_positive_integral_values():
     for bad in (True, False, 0, -1, 2.0, 2.5, '2', None, float('nan'), float('inf')):
         _reject(lambda: SpeciesMap({'A': [bad]}), 'positive integer')
         _reject(lambda: SpeciesMap.from_atom_types({bad: 'A'}), 'positive integer')
-        _reject(lambda: SpeciesMap.from_atom_types({2: 'A'}, groups={'X': [bad]}),
-                'positive integer')
+        _reject(
+            lambda: SpeciesMap.from_atom_types({2: 'A'}, groups={'X': [bad]}),
+            'positive integer',
+        )
 
 
 def test_generic_group_and_label_validation():
@@ -99,13 +106,18 @@ def test_generic_group_and_label_validation():
     for bad in ('', '  ', 2, None):
         _reject(lambda: SpeciesMap({bad: [2]}), 'species name')
         _reject(lambda: SpeciesMap.from_atom_types({2: bad}), 'species name')
-        _reject(lambda: SpeciesMap.from_atom_types({2: 'A'}, groups={bad: [2]}),
-                'species name')
+        _reject(
+            lambda: SpeciesMap.from_atom_types({2: 'A'}, groups={bad: [2]}),
+            'species name',
+        )
     for members in ([], (), set(), None, 2):
         _reject(lambda: SpeciesMap({'A': members}), 'Group')
     _reject(lambda: SpeciesMap.from_atom_types({2: 'A'}, groups={'X': [99]}), 'X', '99')
-    _reject(lambda: SpeciesMap.from_atom_types({2: 'A', 7: 'A'}, groups={'A': [2]}),
-            'Conflicting', 'A')
+    _reject(
+        lambda: SpeciesMap.from_atom_types({2: 'A', 7: 'A'}, groups={'A': [2]}),
+        'Conflicting',
+        'A',
+    )
     assert SpeciesMap.from_atom_types({2: 'A'}, groups={'A': [2]}).resolve('A') == {2}
     for bad in (None, [], 'A'):
         _reject(lambda: SpeciesMap(bad), 'mapping')
@@ -119,31 +131,50 @@ def test_generic_iterators_are_snapshotted_once():
     assert species.resolve('A') == frozenset({2, 7})
     assert species.resolve('A') == frozenset({2, 7})
     groups = {'X': iter([2, 9])}
-    assert SpeciesMap.from_atom_types({2: 'A', 9: 'B'}, groups=groups).resolve('X') == {2, 9}
+    assert SpeciesMap.from_atom_types({2: 'A', 9: 'B'}, groups=groups).resolve('X') == {
+        2,
+        9,
+    }
 
 
 def test_generic_numpy_integral_types_do_not_add_a_numpy_dependency():
     """Optional NumPy scalar inputs obey the same integral validation as Python ints."""
     _util.require_numpy()
     import numpy as np
-    species = SpeciesMap.from_atom_types({np.int64(2): 'A', np.int32(7): 'B'},
-                                          groups={'X': [np.int64(2), np.int32(7)]})
+
+    species = SpeciesMap.from_atom_types(
+        {np.int64(2): 'A', np.int32(7): 'B'}, groups={'X': [np.int64(2), np.int32(7)]}
+    )
     assert species.resolve('X') == frozenset({2, 7})
     _reject(lambda: SpeciesMap({'A': [np.bool_(True)]}), 'positive integer')
 
 
 def test_generic_model_imports_with_stdlib_only():
     """The new public package does not import any optional scientific backend."""
-    run = subprocess.run([sys.executable, '-S', '-c',
-                          'from lammpkeeper.core import SpeciesMap; '
-                          'assert SpeciesMap.from_atom_types({2:"A",7:"B"}).resolve("B")=={7}'],
-                         cwd=_util.REPO_ROOT, capture_output=True, text=True, timeout=20)
+    run = subprocess.run(
+        [
+            sys.executable,
+            '-S',
+            '-c',
+            'from lammpkeeper.core import SpeciesMap; '
+            'assert SpeciesMap.from_atom_types({2:"A",7:"B"}).resolve("B")=={7}',
+        ],
+        cwd=_util.REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
     assert run.returncode == 0, run.stdout + run.stderr
 
 
 def test_legacy_selection_adapter_delegates_to_generic_resolution():
     """PHYS-4 compatibility helpers actually resolve through the new model."""
-    from lammpkeeper.common.mapping import make_species_map, resolve_species, species_type_sets
+    from lammpkeeper.common.mapping import (
+        make_species_map,
+        resolve_species,
+        species_type_sets,
+    )
+
     calls = []
     original = SpeciesMap.resolve
 
@@ -162,8 +193,12 @@ def test_legacy_selection_adapter_delegates_to_generic_resolution():
 def test_generic_core_has_no_domain_species_or_forcefield_literals():
     """Domain presets must not leak back into the generic system model."""
     import lammpkeeper.core.species as module
+
     tree = ast.parse(Path(module.__file__).read_text())
     forbidden = {'Fe', 'O', 'Mn', 'ace', 'reaxff', 'hdnnp', 'Fe_up', 'Fe_down'}
-    literals = {node.value for node in ast.walk(tree)
-                if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    literals = {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
     assert not forbidden & literals

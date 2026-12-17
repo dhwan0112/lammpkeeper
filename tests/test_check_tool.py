@@ -25,7 +25,9 @@ def test_python_comments_and_docstrings_are_found_but_shebang_and_strings_are_no
 
 def test_python_syntax_error_is_reported():
     found = check.python_comment_lines("def f(:\n    pass\n")
-    assert found and all("syntax" in reason or "tokenize" in reason for reason in found.values())
+    assert found and all(
+        "syntax" in reason or "tokenize" in reason for reason in found.values()
+    )
 
 
 def test_rust_comments_strings_chars_and_lifetimes():
@@ -102,6 +104,47 @@ def test_added_lines_parse_unified_zero_diff():
     assert check.added_lines(diff) == {"x.py": {4, 5, 11}}
 
 
+def test_reformatted_existing_comments_are_not_new():
+    old = "x=1 # keep\ndef f():\n    '''doc'''\n    return foo(a, b)  # split\n"
+    new = (
+        "x = 1  # keep\n"
+        "def f():\n"
+        "    '''doc'''\n"
+        "    return foo(\n"
+        "        a, b\n"
+        "    )  # split\n"
+    )
+    assert check.new_comment_lines("python", old, new, {1, 4, 5, 6}) == {}
+
+
+def test_changed_code_beside_an_existing_comment_is_still_flagged():
+    old = "x = 1  # keep\n"
+    assert check.new_comment_lines("python", old, "x = 2  # keep\n", {1}) == {
+        1: "comment"
+    }
+    assert check.new_comment_lines(
+        "python", old, "x = 1  # keep\ny = 2  # keep\n", {2}
+    ) == {2: "comment"}
+    assert check.new_comment_lines("python", "", "y = 2  # new\n", {1}) == {
+        1: "comment"
+    }
+
+
+def test_moved_comment_text_must_match_exactly():
+    old = "x = 1  # keep\n"
+    assert check.new_comment_lines("python", old, "x = 1  # kept\n", {1}) == {
+        1: "comment"
+    }
+    assert check.new_comment_lines("python", old, "x = 1\n# keep\n", {2}) == {}
+    rust_old = "let a = 1; // note\n"
+    assert (
+        check.new_comment_lines("rust", rust_old, "let a  =  1;  // note\n", {1}) == {}
+    )
+    assert check.new_comment_lines("rust", rust_old, "let a = 1; // other\n", {1}) == {
+        1: "comment"
+    }
+
+
 def test_co_author_lines_are_rejected_outside_git_comment_lines():
     assert not check.check_message("fix: x\n\nCo-Authored-By: Someone <a@b>\n")
     assert not check.check_message("fix: x\n\nco-authored-by:Someone <a@b>\n")
@@ -119,7 +162,9 @@ def test_pushed_revisions_cover_new_and_updated_refs():
 def test_pushed_tips_skip_deleted_refs():
     zero = "0" * 40
     a, b = "a" * 40, "b" * 40
-    stdin = f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
+    stdin = (
+        f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
+    )
     assert check.pushed_tips(stdin) == [a]
 
 
@@ -130,12 +175,43 @@ def test_pre_push_accepts_the_remote_and_url_git_passes():
     try:
         import io
         import sys
+
         saved = sys.stdin
         sys.stdin = io.StringIO("")
         try:
-            assert check.main(["pre-push", "origin", "git@example.invalid:x/y.git"]) == 0
+            assert (
+                check.main(["pre-push", "origin", "git@example.invalid:x/y.git"]) == 0
+            )
         finally:
             sys.stdin = saved
     finally:
         check.pre_push = original
     assert calls == [""]
+
+
+def test_hook_tests_do_not_inherit_the_hook_git_environment():
+    from unittest.mock import patch
+
+    hook_env = {
+        "GIT_DIR": "/repo/.git/worktrees/x",
+        "GIT_INDEX_FILE": "/repo/.git/index",
+        "GIT_WORK_TREE": "/repo",
+        "LKPR_SLOW": "1",
+        "PATH": "/bin",
+        "HOME": "/home/user",
+    }
+    with patch.dict(check.os.environ, hook_env, clear=True):
+        env = check.hook_test_environment(HOME="/tmp/isolated")
+    assert not any(key.startswith("GIT_") for key in env)
+    assert "LKPR_SLOW" not in env
+    assert env["PATH"] == "/bin" and env["HOME"] == "/tmp/isolated"
+
+
+def test_python_sources_are_ruff_formatted():
+    import _util
+
+    ruff = check.tool("ruff")
+    if ruff is None:
+        _util.skip("ruff is not installed; it comes with the dev extra")
+    result = check.run([ruff, "format", "--check", "--no-cache", "--quiet", "."])
+    assert result.returncode == 0, result.stdout + result.stderr

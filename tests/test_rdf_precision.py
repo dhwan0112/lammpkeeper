@@ -5,7 +5,7 @@ evaluate displacements, minimum image and the cutoff comparison in float64 on
 the *represented* input values, so the SciPy candidate path and the row-wise
 fallback agree and match an exact-rational oracle at the cutoff edge.
 """
-import os
+
 from fractions import Fraction
 from unittest.mock import patch
 
@@ -28,9 +28,11 @@ def _frame(rows, dtype, lo=-50.0, length=100.0):
 def _fast_and_fallback(fr, **kw):
     """Return (SciPy-candidate g, forced row-wise-fallback g); fast is None without SciPy."""
     from lammps_post import analysis as a
+
     fast = None
     try:
         import scipy  # noqa: F401
+
         fast = a.compute_rdf([fr], COL, type_a=TA, type_b=TB, **kw)['g']
     except ImportError:
         pass
@@ -46,7 +48,7 @@ def _edge_case():
     # Fractions of the represented float32 values: exact, independent of production.
     exact = Fraction(100) - (q - p)
     cutoff = 0.8999958038330078
-    assert exact > Fraction(cutoff)   # true distance is outside the cutoff
+    assert exact > Fraction(cutoff)  # true distance is outside the cutoff
     kw = dict(r_max=cutoff, n_bins=1, pbc=(True, False, False))
     return fr, kw
 
@@ -60,8 +62,10 @@ def test_float32_cutoff_edge_fallback_matches_exact_oracle():
 
 def test_float32_cutoff_edge_scipy_equals_fallback():
     """SciPy candidate path and forced fallback agree on the float32 edge pair."""
-    require(__import__('importlib').util.find_spec('scipy') is not None,
-            'scipy not installed (fast-path assertion)')
+    require(
+        __import__('importlib').util.find_spec('scipy') is not None,
+        'scipy not installed (fast-path assertion)',
+    )
     fr, kw = _edge_case()
     fast, slow = _fast_and_fallback(fr, **kw)
     assert fast[0] == 0.0 and np.array_equal(fast, slow), (fast, slow)
@@ -79,7 +83,7 @@ def test_float32_equals_float64_cast_of_same_values():
 def test_float32_inside_cutoff_counts_pair():
     """A float32 pair whose exact MIC distance is inside r_max is counted by both paths."""
     fr, kw = _edge_case()
-    kw = dict(kw, r_max=0.9000001)   # just above the exact 0.89999771...
+    kw = dict(kw, r_max=0.9000001)  # just above the exact 0.89999771...
     fast, slow = _fast_and_fallback(fr, **kw)
     assert slow[0] > 0.0
     if fast is not None:
@@ -88,8 +92,10 @@ def test_float32_inside_cutoff_counts_pair():
 
 def test_float32_random_frames_scipy_equals_fallback_and_float64():
     """Random float32 frames: both paths bitwise equal to each other and to float64 cast."""
-    require(__import__('importlib').util.find_spec('scipy') is not None,
-            'scipy not installed (fast-path assertion)')
+    require(
+        __import__('importlib').util.find_spec('scipy') is not None,
+        'scipy not installed (fast-path assertion)',
+    )
     rng = np.random.RandomState(7)
     n = 60
     pos = rng.uniform(-50, 50, size=(n, 3))

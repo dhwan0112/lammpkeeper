@@ -28,16 +28,18 @@ def frames():
                 product((4.0, 8.0), (4.0, 8.0), (4.0, 8.0)), start=1
             )
         ]
-        atoms.extend([
-            (101, 2, (19.8 + 0.4 * k) % 20.0, 2.0, 24.0),
-            (102, 2, (0.8 + 0.4 * k) % 20.0, 2.0, 24.0),
-            (103, 2, 12.0, (19.8 + 0.3 * k) % 20.0, 24.0),
-            (104, 2, 12.0, (0.8 + 0.3 * k) % 20.0, 24.0),
-            (105, 2, 16.0, 16.0, 0.2),
-            (106, 2, 16.0, 16.0, 39.8),
-            (107, 2, 2.0, 12.0, 12.0 - 2.0 * k),
-            (108, 2, 10.0, 16.0, 0.4 if k % 2 == 0 else 39.4),
-        ])
+        atoms.extend(
+            [
+                (101, 2, (19.8 + 0.4 * k) % 20.0, 2.0, 24.0),
+                (102, 2, (0.8 + 0.4 * k) % 20.0, 2.0, 24.0),
+                (103, 2, 12.0, (19.8 + 0.3 * k) % 20.0, 24.0),
+                (104, 2, 12.0, (0.8 + 0.3 * k) % 20.0, 24.0),
+                (105, 2, 16.0, 16.0, 0.2),
+                (106, 2, 16.0, 16.0, 39.8),
+                (107, 2, 2.0, 12.0, 12.0 - 2.0 * k),
+                (108, 2, 10.0, 16.0, 0.4 if k % 2 == 0 else 39.4),
+            ]
+        )
         # Reordering makes accidental row-index tracking visible in consumers.
         if k % 2:
             atoms.reverse()
@@ -62,9 +64,11 @@ def write_dump(path):
             stream.write('ITEM: ATOMS id type element x y z\n')
             for atom_id, atom_type, x, y, z in frame['atoms']:
                 element = {1: 'Fe', 2: 'O'}[atom_type]
-                stream.write('{} {} {} {:.17g} {:.17g} {:.17g}\n'.format(
-                    atom_id, atom_type, element, x, y, z
-                ))
+                stream.write(
+                    '{} {} {} {:.17g} {:.17g} {:.17g}\n'.format(
+                        atom_id, atom_type, element, x, y, z
+                    )
+                )
     return path
 
 

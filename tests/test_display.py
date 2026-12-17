@@ -1,4 +1,5 @@
 """Stage 2 display de-duplication: single source of truth + rendering."""
+
 import _util  # noqa: F401  (path bootstrap)
 
 import lammps_pre.display as pre_d
@@ -38,8 +39,9 @@ def _visible_lines(text):
 def test_banner_right_border_aligned():
     """Mixed wide glyphs, styling and long lines must share one border column."""
     C = common_d.C
-    out = common_d.banner([f"{C.BOLD}LAMMPS-PRE:{C.RESET} v0.1.0",
-                           "한글 설명이 들어간 줄", "x" * 70])
+    out = common_d.banner(
+        [f"{C.BOLD}LAMMPS-PRE:{C.RESET} v0.1.0", "한글 설명이 들어간 줄", "x" * 70]
+    )
     widths = {common_d.visible_width(l) for l in _visible_lines(out)}
     assert len(widths) == 1, widths
 
@@ -48,9 +50,15 @@ def test_kv_panel_and_table_right_border_aligned():
     """Rich and fallback output preserve literal brackets and aligned panels."""
     import contextlib
     import io
+
     C = common_d.C
-    pairs = [('Log', C.dim('not loaded')), ('Normalize', C.warn('OFF')),
-             ('Types', '[1, 2] Fe(1), O(2)'), ('메모', '한글 값'), ('Plain', 'value')]
+    pairs = [
+        ('Log', C.dim('not loaded')),
+        ('Normalize', C.warn('OFF')),
+        ('Types', '[1, 2] Fe(1), O(2)'),
+        ('메모', '한글 값'),
+        ('Plain', 'value'),
+    ]
     rows = [['1', C.ok('Fe')], ['2', '산소 [O]']]
     for has_rich in {common_d.HAS_RICH, False}:
         # Exercise fallback even on Rich-enabled hosts; restore the global on failure.
@@ -70,7 +78,9 @@ def test_kv_panel_and_table_right_border_aligned():
             panel = [l for l in boxed if common_d.visible_width(l) > 30]
             table = [l for l in boxed if common_d.visible_width(l) <= 30]
             for part in (panel, table):
-                assert part and len({common_d.visible_width(l) for l in part}) == 1, part
+                assert part and len({common_d.visible_width(l) for l in part}) == 1, (
+                    part
+                )
 
 
 def test_render_ansi():
@@ -84,6 +94,7 @@ def _render_table(has_rich, headers, rows):
     """Render print_table on the chosen path, restoring the HAS_RICH global."""
     import contextlib
     import io
+
     saved = common_d.HAS_RICH
     common_d.HAS_RICH = has_rich
     try:

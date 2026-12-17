@@ -1,4 +1,5 @@
 """REV-SESSION-1: physical shell overrides must be finite and valid before publication."""
+
 import contextlib
 import io
 import os
@@ -16,15 +17,18 @@ def _dump(path):
     text = ''
     for step in (0, 100):
         rows = ['1 1 1 1 10', '2 1 2 1 10', f'3 2 {3 + (step > 0)} 1 10', '4 3 4 1 12']
-        text += (f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n4\n'
-                 'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
-                 'ITEM: ATOMS id type x y z\n' + '\n'.join(rows) + '\n')
+        text += (
+            f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n4\n'
+            'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
+            'ITEM: ATOMS id type x y z\n' + '\n'.join(rows) + '\n'
+        )
     path.write_text(text)
 
 
 def _loaded_shell(tmp):
     """Return a noninteractive shell with the synthetic dump loaded."""
     from lammps_post.shell import LammpsPostShell
+
     path = Path(tmp) / 'traj.dump'
     _dump(path)
     shell = LammpsPostShell()
@@ -45,9 +49,16 @@ def _run(shell, command):
 def test_invalid_surface_and_dt_are_rejected_without_state_change():
     """Bad values fail the command and leave value, manual flag and caches intact."""
     _util.require_numpy()
-    cases = [('surface_z nan', 'surface_z'), ('surface_z inf', 'surface_z'),
-             ('surface_z -inf', 'surface_z'), ('dt nan', 'dt'), ('dt inf', 'dt'),
-             ('dt -1', 'dt'), ('dt 0', 'dt'), ('dt -0.0', 'dt')]
+    cases = [
+        ('surface_z nan', 'surface_z'),
+        ('surface_z inf', 'surface_z'),
+        ('surface_z -inf', 'surface_z'),
+        ('dt nan', 'dt'),
+        ('dt inf', 'dt'),
+        ('dt -1', 'dt'),
+        ('dt 0', 'dt'),
+        ('dt -0.0', 'dt'),
+    ]
     for setting, key in cases:
         with tempfile.TemporaryDirectory() as tmp:
             shell = _loaded_shell(tmp)
@@ -62,7 +73,9 @@ def test_invalid_surface_and_dt_are_rejected_without_state_change():
             _run(shell, 'set ' + setting)
             assert shell.last_command_ok is False, setting
             assert shell.command_failures == failures + 1, setting
-            assert (state.surface_z, state.surface_z_manual, state.dt_fs) == before, setting
+            assert (state.surface_z, state.surface_z_manual, state.dt_fs) == before, (
+                setting
+            )
             assert state.cache.get('sentinel') is cached, setting
             assert before[0] == 7.5 and before[2] == 2.0
 
@@ -71,6 +84,7 @@ def test_invalid_override_does_not_produce_analysis_results():
     """After a rejected override, analyses use the earlier valid surface and timestep."""
     _util.require_numpy()
     import numpy as np
+
     with tempfile.TemporaryDirectory() as tmp:
         shell = _loaded_shell(tmp)
         _run(shell, 'set surface_z 11.0')
@@ -136,10 +150,28 @@ def test_batch_cli_exits_nonzero_for_invalid_override():
             home = root / 'home'
             home.mkdir()
             result = subprocess.run(
-                [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(path),
-                 '--batch', str(commands), '--output', str(root / 'out')],
+                [
+                    sys.executable,
+                    '-m',
+                    'lammpkeeper',
+                    'post',
+                    '--dump',
+                    str(path),
+                    '--batch',
+                    str(commands),
+                    '--output',
+                    str(root / 'out'),
+                ],
                 cwd=_util.REPO_ROOT,
-                env=dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                         PYTHONPATH=_util.REPO_ROOT),
-                input='', text=True, capture_output=True, timeout=60)
+                env=dict(
+                    os.environ,
+                    HOME=str(home),
+                    LKPR_NO_HISTORY='1',
+                    PYTHONPATH=_util.REPO_ROOT,
+                ),
+                input='',
+                text=True,
+                capture_output=True,
+                timeout=60,
+            )
             assert result.returncode != 0, (line, result.stdout + result.stderr)
