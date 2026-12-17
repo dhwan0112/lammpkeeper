@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Scratch and failure archives are claimed exclusively (REV-PREP-8)
+
+- Generated job scripts claim their scratch directory and `failed_<JOBID>` archive with a `.lkpr-claim` marker created under bash noclobber after `mkdir`, so a `mkdir` that is not exclusive (uutils coreutils, measured) cannot give one directory to two jobs. A lost scratch claim stops the job before staging; a lost archive claim keeps scratch. The archive keeps its marker; the scratch marker is not copied back.
+
 ### The job log no longer writes through a run.log symlink (REV-PREP-5)
 
 - If `run.log` in the submit directory is a symlink or not a regular file, generated job scripts no longer append the job log to it (which wrote into the link's target); they log to `run_<JOBID>.log` and say so, and stop before staging if that file already exists. A regular `run.log` is appended to as before.

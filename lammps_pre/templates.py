@@ -543,6 +543,9 @@ scratch_error() {{
     echo "Scratch kept for manual recovery (if created): $tdir"
     exit 1
 }}
+claim_directory() {{
+    [ -d "$1" ] && [ ! -L "$1" ] && ( set -C; echo "$JOBID" > "$1/.lkpr-claim" ) 2>/dev/null
+}}
 case "$tdir" in
     /*) ;;
     *) scratch_error "scratch path must be absolute" ;;
@@ -550,6 +553,7 @@ esac
 mkdir -p "$(dirname -- "$tdir")" || scratch_error "cannot create scratch parent: $tdir"
 # Never mix this run with stale results or follow an existing scratch symlink.
 mkdir -- "$tdir" || scratch_error "cannot create fresh scratch directory: $tdir"
+claim_directory "$tdir" || scratch_error "scratch directory is already claimed by another job: $tdir"
 cp "$CurrDir/$lammps_input_script" "$tdir/" || scratch_error "cannot stage input"
 for file in $required_files; do
     cp "$CurrDir/$file" "$tdir/" || scratch_error "cannot stage required file: $file"
@@ -587,7 +591,7 @@ else
     DEST="$CurrDir/failed_${{JOBID}}"
     DEST_READY=0
     # Exclusive creation rejects existing directories and even dangling symlinks.
-    if mkdir -- "$DEST"; then DEST_READY=1; fi
+    if mkdir -- "$DEST" && claim_directory "$DEST"; then DEST_READY=1; fi
 fi
 # Preflight protects copyback on a stable, trusted filesystem, not against
 # concurrent mutation, hardlinks or mount aliases. Never remove user symlinks.
@@ -635,6 +639,7 @@ if [ $DEST_READY -eq 1 ]; then
     shopt -s dotglob nullglob
     outputs=()
     for output in "$tdir"/*; do
+        if [ "${{output##*/}}" = .lkpr-claim ]; then continue; fi
         if [ $EXIT_CODE -eq 0 ] && staged_input_unchanged "${{output##*/}}"; then
             echo "  Unchanged staged input, not copied back: ${{output##*/}}"
             continue
