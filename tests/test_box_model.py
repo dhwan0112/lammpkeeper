@@ -25,6 +25,7 @@ def _error(call, *details):
 
 def test_box_model_orthogonal_metadata_and_unresolved_pbc():
     """A physical box does not silently assume periodicity when none is supplied."""
+    _util.require_numpy()
     cell = Box((-2, 3, 5), (8, 15, 25))
     assert cell.lo == (-2., 3., 5.) and cell.hi == (8., 15., 25.)
     assert cell.tilt == (0., 0., 0.) and cell.is_orthogonal and cell.pbc is None

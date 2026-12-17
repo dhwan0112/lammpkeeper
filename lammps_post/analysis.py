@@ -31,7 +31,7 @@ import numpy as np
 from lammpkeeper.common.mapping import label_to_type
 from lammpkeeper.io import Box
 from lammpkeeper.core.geometry import minimum_image, to_fractional, unique_image_radius
-from lammps_post import (Q_OXIDIZED_E, SURFACE_OFFSET_A, NEAR_SURFACE_A,
+from lammps_post import (Q_OXIDIZED_E, NEAR_SURFACE_A,
                          O2_BOND_CUTOFF_A)
 
 
@@ -756,6 +756,15 @@ def describe_frame_window(window):
             f"(steps {window['first_step']}\u2013{window['last_step']})")
 
 
+def describe_time_basis(basis):
+    text = f"dt_fs={float(basis['dt_fs']):g} fs ({basis['source']}"
+    if basis['source'] == 'guessed':
+        text += ', not confirmed by an input or log'
+    if basis.get('note'):
+        text += f": {basis['note']}"
+    return text + ')'
+
+
 def compute_oar(frames, col_idx, z_surf, dt_fs=0.25, o_type=2):
     """
     Compute the Oxygen Absorption Rate (OAR) over time.
@@ -1458,50 +1467,43 @@ def analyze_spin_evolution(frames, col_idx, dt_fs=1.0):
             'up_fraction': up_frac, 'down_fraction': down_frac, 'o_fraction': o_frac}
 
 
-def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, False)):
-    """Compute MSD of a fixed initial cohort, following atom IDs over time.
+MSD_FRAMES = ('lab', 'comoving')
 
-    Select types only in frame zero. Subsequent type changes or row reordering
-    do not change the cohort or denominator. Newly added IDs are reported and
-    ignored; missing tracked IDs raise rather than creating an unknown sampling
-    gap across which periodic crossings could be lost.
 
-    Minimum-image displacements are accumulated on the axes marked periodic.
-    Orthogonal trajectories retain the historical current-frame-length
-    arithmetic, including variable lengths and np.round ties. Typed triclinic
-    trajectories require constant origin, matrix and resolved PBC. Each true
-    step must lie strictly inside the periodic lattice Voronoi cell; fractional
-    components below one-half are not sufficient. Wrapped samples cannot detect
-    arbitrary aliasing. Neither image flags nor unwrapped-coordinate columns are
-    interpreted, and affine cell motion is not subtracted. Bare retained tilt
-    without a Box remains unsupported.
-    The result averages squared Cartesian displacements over that one initial
-    cohort/reference time; it is not a multiple-time-origin estimator. All
-    components, including nonperiodic ones, enter the squared norm, and neither
-    center-of-mass drift nor a diffusion-coefficient fit is removed/provided.
+def _msd_atom_masses(types, masses):
+    if not isinstance(masses, dict) or not masses:
+        raise ValueError('MSD remove_com needs per-type masses (load a data file with Masses '
+                         'or pass masses={type: mass}); equal weights are never assumed')
+    present = sorted({int(t) for t in types})
+    missing = [t for t in present if t not in masses]
+    if missing:
+        raise ValueError(f"MSD remove_com: no mass for atom type(s) {', '.join(map(str, missing))}; "
+                         'refusing to fall back to equal weights')
+    values = np.array([masses[int(t)] for t in types], dtype=float)
+    if not np.all(np.isfinite(values)) or np.any(values <= 0):
+        raise ValueError('MSD remove_com: masses must be finite and positive')
+    return values
 
-    Args:
-        frames: list-like trajectory with at least two frames.
-        col_idx: numeric column indices, including id, type, x, y and z.
-        species_type: integer type ID, iterable of type IDs, or None for all
-            atoms initially present. This is an initial-cohort MSD, not a
-            time-dependent population or spin-channel MSD.
-        dt_fs: timestep in femtoseconds; output time is in picoseconds.
-        pbc: three booleans for lattice-vector unwrapping (Cartesian axes for
-            orthogonal cells). The historical slab default
-            is retained for compatibility. A bulk cell needs (True, True, True);
-            the shell supplies flags from dump/input metadata.
 
-    Returns:
-        {'time': ndarray, 'msd': ndarray}, MSD in squared coordinate units
-        (Angstrom² for metal/real units), or None for fewer than two frames or
-        an empty initial selection. No frames are silently skipped.
+def describe_msd_convention(convention):
+    text = f"{convention['frame']} frame"
+    if convention.get('remove_com'):
+        text += ', COM drift removed'
+    lengths = convention.get('reference_lengths')
+    if lengths:
+        text += ', reference box ' + ' x '.join('-' if v is None else f'{v:g}' for v in lengths) + ' A'
+    return text
 
-    Raises:
-        ValueError: IDs are absent, invalid, duplicated or missing from the
-            cohort; PBC, box bounds or selected positions are malformed.
-    """
+
+def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, False),
+                frame='lab', remove_com=False, masses=None):
     dt_fs = _dt_param(dt_fs, 'MSD')
+    if not isinstance(frame, str) or frame not in MSD_FRAMES:
+        raise ValueError(f"MSD frame must be one of {', '.join(MSD_FRAMES)}; got {frame!r}")
+    if not isinstance(remove_com, (bool, np.bool_)):
+        raise ValueError(f'MSD remove_com must be a bool; got {remove_com!r}')
+    frame_mode = frame
+    comoving = frame_mode == 'comoving'
     if len(frames) < 2:
         return None
 
@@ -1575,26 +1577,29 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
             raise ValueError(f'MSD timestep {step}: duplicate atom IDs')
         return atoms[order], ids
 
-    def box_lengths(frame):
-        """Return fixed triclinic lengths or validate each legacy orthogonal cell.
-
-        Triclinic lengths are not used for componentwise MIC: that branch calls
-        the exact lattice solver after the whole series passes fixed-cell checks.
-        """
+    def box_bounds(frame):
         if reference_cell is not None:
-            return reference_cell.lengths
-        _box, lengths = _orthogonal_box(frame, 'MSD')
-        return lengths
+            return reference_cell.bounds[:, 0], reference_cell.lengths
+        box, lengths = _orthogonal_box(frame, 'MSD')
+        return box[:, 0], lengths
 
-    box_lengths(first)
+    ref_lo, ref_len = box_bounds(first)
     ordered0, initial_ids = sorted_atoms(first)
     # Apply the selection to the same ID order as ordered0; never select again.
     selected_ids = np.sort(atoms0[mask, id_col])
-    indices = np.searchsorted(initial_ids, selected_ids)
+    tracked_ids = initial_ids if remove_com else selected_ids
+    sel_rows = np.searchsorted(tracked_ids, selected_ids)
+    atom_masses = None
+    if remove_com:
+        if 'type' not in col_idx:
+            raise ValueError('MSD remove_com requires an atom type column to assign masses')
+        atom_masses = _msd_atom_masses(ordered0[:, col_idx['type']], masses)
+    indices = np.searchsorted(initial_ids, tracked_ids)
     ref_pos = ordered0[indices][:, position_cols].astype(float, copy=True)
     if not np.all(np.isfinite(ref_pos)):
         raise ValueError(f"MSD timestep {first['timestep']}: selected positions must be finite")
     prev_pos = ref_pos.copy()
+    prev_lo, prev_len = ref_lo, ref_len
     unwrapped = ref_pos.copy()
     reported_new_ids = set()
 
@@ -1603,11 +1608,11 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
     wrap_dims = [dim for dim, periodic in enumerate(pbc) if periodic]
 
     for fr in itertools.islice(frames, 1, None):
-        lengths = box_lengths(fr)
+        lo, lengths = box_bounds(fr)
         ordered, ids = sorted_atoms(fr)
-        present = np.isin(selected_ids, ids, assume_unique=True)
+        present = np.isin(tracked_ids, ids, assume_unique=True)
         if not np.all(present):
-            missing = selected_ids[~present]
+            missing = tracked_ids[~present]
             preview = ', '.join(str(int(v)) for v in missing[:8])
             raise ValueError(f"MSD timestep {fr['timestep']}: missing {len(missing)} tracked atom ID(s) "
                              f'[{preview}]; cannot unwrap across missing samples')
@@ -1617,30 +1622,42 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
             warnings.warn(f"MSD timestep {fr['timestep']}: {len(new_ids)} new atom ID(s) ignored; "
                           'tracking the fixed initial cohort', RuntimeWarning, stacklevel=2)
             reported_new_ids.update(new_ids)
-        indices = np.searchsorted(ids, selected_ids)
+        indices = np.searchsorted(ids, tracked_ids)
         cur_pos = ordered[indices][:, position_cols].astype(float, copy=False)
         if not np.all(np.isfinite(cur_pos)):
             raise ValueError(f"MSD timestep {fr['timestep']}: selected positions must be finite")
 
-        # Accumulate consecutive displacements rather than applying MIC once
-        # against the initial position, so multiple resolved crossings survive.
-        # This uses the current frame's lengths; it is not a subtraction of
-        # affine cell motion or a general variable-cell diffusion correction.
         delta = cur_pos - prev_pos
         if reference_cell is not None:
             delta = minimum_image(delta, reference_cell)
         else:
             for dim in wrap_dims:
-                delta[:, dim] -= lengths[dim] * np.round(delta[:, dim] / lengths[dim])
+                at_ref = (lo[dim] == ref_lo[dim] and lengths[dim] == ref_len[dim]
+                          and prev_lo[dim] == ref_lo[dim] and prev_len[dim] == ref_len[dim])
+                if comoving and not at_ref:
+                    ds = ((cur_pos[:, dim] - lo[dim]) / lengths[dim]
+                          - (prev_pos[:, dim] - prev_lo[dim]) / prev_len[dim])
+                    delta[:, dim] = (ds - np.round(ds)) * ref_len[dim]
+                else:
+                    delta[:, dim] -= lengths[dim] * np.round(delta[:, dim] / lengths[dim])
         unwrapped += delta
         prev_pos = cur_pos.copy()
+        prev_lo, prev_len = lo, lengths
 
         disp = unwrapped - ref_pos
+        if remove_com:
+            disp = disp - (atom_masses @ disp) / np.sum(atom_masses)
+        disp = disp[sel_rows]
         msd = np.mean(np.sum(disp ** 2, axis=1))
         time_arr.append((fr['timestep'] - t0) * dt_fs / 1000)
         msd_arr.append(msd)
 
-    return {'time': np.array(time_arr), 'msd': np.array(msd_arr)}
+    reference_lengths = None
+    if comoving:
+        reference_lengths = tuple(float(ref_len[d]) if pbc[d] else None for d in range(3))
+    convention = {'frame': frame_mode, 'remove_com': bool(remove_com),
+                  'reference_lengths': reference_lengths}
+    return {'time': np.array(time_arr), 'msd': np.array(msd_arr), 'msd_convention': convention}
 
 
 def analyze_stage_performance(log_data):

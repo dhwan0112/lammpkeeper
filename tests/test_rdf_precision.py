@@ -5,7 +5,6 @@ evaluate displacements, minimum image and the cutoff comparison in float64 on
 the *represented* input values, so the SciPy candidate path and the row-wise
 fallback agree and match an exact-rational oracle at the cutoff edge.
 """
-import os
 from fractions import Fraction
 from unittest.mock import patch
 
