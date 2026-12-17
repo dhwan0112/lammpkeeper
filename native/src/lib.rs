@@ -64,12 +64,15 @@ fn parse(
             .split(|b| b.is_ascii_whitespace())
             .filter(|t| !t.is_empty());
         let mut seen = 0usize;
-        for col in 0..=max_col {
+        for (col, &slot) in slot_of.iter().enumerate() {
             let Some(tok) = tokens.next() else {
                 if col == 0 {
                     break;
                 }
-                return Err(format!("row {rows} has {col} columns, need {}", max_col + 1));
+                return Err(format!(
+                    "row {rows} has {col} columns, need {}",
+                    max_col + 1
+                ));
             };
             seen = col + 1;
             // Only retained labels/numbers need UTF-8 validation. Labels become
@@ -79,7 +82,6 @@ fn parse(
                 elements.push(s.to_owned());
                 continue;
             }
-            let slot = slot_of[col];
             if slot == usize::MAX {
                 continue;
             }
@@ -87,7 +89,9 @@ fn parse(
             // Parse via f64, then narrow for single precision. Native-endian bytes
             // match NumPy's requested float dtype; no integer identity guarantees
             // arise here from using a homogeneous floating-point representation.
-            let v: f64 = s.parse().map_err(|_| format!("could not convert {s:?} to float"))?;
+            let v: f64 = s
+                .parse()
+                .map_err(|_| format!("could not convert {s:?} to float"))?;
             let at = (rows * ncols + slot) * itemsize;
             if single {
                 values[at..at + 4].copy_from_slice(&(v as f32).to_ne_bytes());
@@ -101,7 +105,11 @@ fn parse(
         }
         rows += 1;
     }
-    Ok(Parsed { values, elements, rows })
+    Ok(Parsed {
+        values,
+        elements,
+        rows,
+    })
 }
 
 /// parse_block(buf, natoms, usecols, element_col, single)
