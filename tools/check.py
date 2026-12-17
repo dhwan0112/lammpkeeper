@@ -454,7 +454,11 @@ def check_ruff():
     result = run([ruff, "check", "--no-cache", "--quiet", "."])
     if result.returncode != 0:
         print(result.stdout + result.stderr)
-    return result.returncode == 0
+    formatted = run([ruff, "format", "--check", "--no-cache", "--quiet", "."])
+    if formatted.returncode != 0:
+        print(formatted.stdout + formatted.stderr)
+        print("ruff format: run `.venv/bin/ruff format .` and stage the result")
+    return result.returncode == 0 and formatted.returncode == 0
 
 
 def tracked_shell_files():

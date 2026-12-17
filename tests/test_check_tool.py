@@ -205,3 +205,13 @@ def test_hook_tests_do_not_inherit_the_hook_git_environment():
     assert not any(key.startswith("GIT_") for key in env)
     assert "LKPR_SLOW" not in env
     assert env["PATH"] == "/bin" and env["HOME"] == "/tmp/isolated"
+
+
+def test_python_sources_are_ruff_formatted():
+    import _util
+
+    ruff = check.tool("ruff")
+    if ruff is None:
+        _util.skip("ruff is not installed; it comes with the dev extra")
+    result = check.run([ruff, "format", "--check", "--no-cache", "--quiet", "."])
+    assert result.returncode == 0, result.stdout + result.stderr
