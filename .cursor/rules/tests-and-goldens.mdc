@@ -25,7 +25,7 @@ alwaysApply: false
   the script that generated them.
 - `tests/fixtures/**` is read-only for agents. Adding a new fixture is a human-gated
   change.
-- Golden re-baselines: dedicated commit, reason + independent check, comment next to
-  the golden (AGENTS.md §7).
+- Golden re-baselines: dedicated commit, reason + independent check in the commit
+  message and PR description, no comment next to the golden (AGENTS.md §7).
 - `tests/pending_review_findings.py` holds known-failing repros and is not collected.
   When fixing an item, move its test into a collected module.

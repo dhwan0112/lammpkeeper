@@ -44,7 +44,7 @@ ARCH-1 설계 승인 [완료]
 | Rust CLI 및 대화형 TUI | UI-1 → UI-2; 계산 커널은 Python 재사용 | CLI `lkpr-rs`(doctor, thermo-summary)와 TUI(`lkpr-rs tui`) 구현·머지, Linux x86_64만 실측 |
 | Claude/Codex/OpenCode 연동 | AGENT-1 공통 Skill + 얇은 호스트 안내; AGENT-2 MCP | OpenCode 발견·명시적 로딩 확인; 나머지 실호스트 미검증 |
 | CLI·API·에이전트 결과 일치 | 동일 operation/schema/오류 계약과 직접 Python 기준값 대조 | 현재 thermo.summary 경로 검증 |
-| 주석·코멘팅 항상 유지 | 새/중요 변경 함수·클래스·테스트에 영문 설명, 비자명한 분기에 이유 기록 | AGENTS.md 상시 규칙; 신규 Python 정의 점검 기록 |
+| 코드 주석 금지(2026-12-17 변경) | 새로 쓰거나 바꾸는 줄에 주석·docstring을 넣지 않음(shebang만 예외). 이유는 커밋 메시지·PR 설명·`docs/decisions.tsv`에 기록. 기존 주석은 일괄 삭제하지 않음 | AGENTS.md §5; pre-commit hook이 staged diff를 검사 |
 | 로깅·개발로그 항상 유지 | 상태 이벤트·오류·정리 상태 보존, stdout은 프로토콜 전용, 단계별 로그 갱신 | EXEC-2/Skill 및 개발로그 반영 |
 | 커밋은 사용자 이름 | 커밋 전 `Kim Donghwan <e1075536@u.nus.edu>` 설정 확인 | 현재 구현 커밋 확인; GitHub 머지는 같은 이메일의 Donghwan Kim |
 | 건너뛴 테스트 확인 후 진행 | 각 skip의 이유·대체 실행 증거 기록; 미검증을 통과로 계산하지 않음 | NumPy 모드 skip 9개(native 전용 6개 + REV-IO-4 native 비교 3개), 같은 커밋의 native 실행에서 모두 PASS로 기록 |
@@ -59,7 +59,8 @@ ARCH-1 설계 승인 [완료]
 3. 한 항목을 한 브랜치·PR로 구현한다. 기존 사용자 변경·fixtures·goldens를 보존한다.
 4. 버그 수정은 실패 재현 → 수정 → 통과를 남긴다. 새로운 기능은 외부 계약과 실패
    경계를 검증한다. 기존 테스트 기대값을 편의상 바꾸지 않는다.
-5. 영문 설명 주석과 상태·실패 로그를 유지한다. 로그를 과학 결과 stdout에 섞지 않는다.
+5. 코드에 주석·docstring을 새로 넣지 않고 이유는 커밋 메시지와 결정 기록에 남긴다(AGENTS.md §5).
+   상태·실패 로그는 유지하되 과학 결과 stdout에 섞지 않는다.
 6. 직접 Python 결과와 새 인터페이스 결과를 대조하고, 필수 로컬 검증을 실행한다.
    PR 전 저장소 full verifier를 실행하며 skip·없는 선택 의존성·미검증 플랫폼을 명시한다.
 7. 독립 리뷰의 차단 이슈를 해결하고 개발로그·백로그·이 로드맵의 상태를 갱신한다.

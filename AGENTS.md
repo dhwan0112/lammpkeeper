@@ -54,6 +54,16 @@ Rules while getting there:
 
 - Python ≥ 3.9. Full dev install: `pip install -e .[all,dev]`. Name any missing
   optional modules and do not claim full coverage.
+- **Where to compute (maintainer, 2026-12-02, updated 2026-12-17):** no heavy
+  computation on the local machine (kramers). Locally, run only light checks:
+  single test modules, the fast runner and the Rust tests. Full verification
+  (`LKPR_SLOW=1`, native and NumPy modes, `/verify-lkpr full`), LAMMPS runs and
+  benchmarks run on the lab machines `dirac` or `planck` (`ssh dirac` /
+  `ssh planck` from kramers, user `kim`, ProxyJump `pauli`). They are shared:
+  use at most half of the cores for the whole `kim` account, no `sudo`, and
+  work only in folders under the home directory. NSCC (`ssh nscc`, PBS
+  `-P 11004127`) needs a password, so it is used only when the maintainer is
+  present to log in.
 - Tests (always run with an isolated HOME; history files grow without bound, BACKLOG OPS-1):
   ```bash
   HOME="$(mktemp -d)" python tests/run.py               # fast
@@ -69,13 +79,23 @@ Rules while getting there:
 
 ## 5. Code conventions
 
-- **Logging and comments (maintainer, 2026-10-30):** preserve the existing
-  English maintenance-comment coverage. Every new or materially changed class,
-  function and test needs an intent/contract docstring; explain non-obvious
-  scientific assumptions, state transitions and failure/cleanup branches inline.
-  Keep development logs and backlog status current with measured verification,
-  named skips, review decisions and evidence. Execution/lifecycle work must retain
-  bounded diagnostic and state-event logs; machine stdout stays protocol-only.
+- **No comments in code (maintainer, 2026-12-17; replaces the 2026-10-30
+  logging-and-comments rule and the 2026-12-02 exception list):** do not write
+  comments or docstrings, doc comments included, in code, tests, tools, scripts
+  or configuration files. The only exception is a shebang line. Lint
+  suppressions (`# noqa`, `# type: ignore`, `#[allow(...)]`,
+  `# shellcheck disable=...`) count as comments and are not allowed either.
+  Record reasons and history in commit messages, PR descriptions and
+  `docs/decisions.tsv`; Markdown documents such as devlogs, ADRs and handoffs
+  are welcome.
+
+  The rule applies to every line you add or change. Existing comments and
+  docstrings are not deleted in bulk; when a change touches a line inside an
+  existing comment or docstring, remove that comment or docstring rather than
+  editing it. The pre-commit hook enforces this on the staged diff (see
+  `CLAUDE.md`).
+- **Runtime logging:** execution/lifecycle work keeps bounded diagnostic and
+  state-event logs; machine stdout stays protocol-only.
 - Indentation: **4 spaces everywhere** (PEP 8). This is what the code uses. The
   3-space note in `MIGRATION.md` is stale (DOC-2).
 - Generic species selections use `lammpkeeper.core.SpeciesMap` (ADR-0002).
@@ -114,8 +134,8 @@ Rules while getting there:
   fingerprints are not blanket proof that every scientific path is correct.
 - Re-baseline only in a **dedicated commit**:
   `test(golden): rebaseline <key> — <reason> (<BACKLOG-ID>)`. Include old/new
-  summary values, the physical reason and an independent check. Leave a comment
-  next to the golden.
+  summary values, the physical reason and an independent check in that commit
+  message and in the PR description. Do not add a comment next to the golden.
 - Fe-O ACE (`tests/fixtures/ace_examples/`) is reference system #1. Generality is
   proven by a **second, non-Fe reference system** (GEN-8) plus synthetic tests that
   use made-up labels (`"A"`, `"B"`, `"X"`), so hardcoded element names fail loudly.
