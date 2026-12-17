@@ -1247,8 +1247,17 @@ def plot_msd(data, species_name, output_dir, dpi=150, figsize=None):
 
     fig, ax = plt.subplots(figsize=figsize or (8, 5))
     ax.plot(data['time'], data['msd'], color=CLR['avg'], lw=1.5)
-    ax.set(xlabel=_time_label(data), ylabel=r'MSD (Å$^2$)',
-           title=f'Mean Square Displacement — {data.get("display_label", species_name)}')
+    title = f'Mean Square Displacement — {data.get("display_label", species_name)}'
+    convention = data.get('msd_convention')
+    if convention:
+        marks = []
+        if convention.get('frame') != 'lab':
+            marks.append(f"{convention['frame']} frame")
+        if convention.get('remove_com'):
+            marks.append('COM removed')
+        if marks:
+            title += f" ({', '.join(marks)})"
+    ax.set(xlabel=_time_label(data), ylabel=r'MSD (Å$^2$)', title=title)
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, f'msd_{species_name}.png'), dpi)
 

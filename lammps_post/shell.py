@@ -52,7 +52,7 @@ from lammpkeeper.common.mapping import (
 
 from lammps_post.analysis import (
     analyze_charge_evolution, analyze_charge_z, compute_rdf, compute_oar,
-    describe_frame_window, describe_time_basis,
+    describe_frame_window, describe_time_basis, describe_msd_convention, MSD_FRAMES,
     compute_or, analyze_penetration, analyze_penetration_trend,
     compute_density_profile,
     detect_o2_dissociation, analyze_spin_evolution, analyze_msd,
@@ -2338,6 +2338,34 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         progress_msg(f"Final Fe_up fraction: {result['up_fraction'][-1]:.3f}")
         print(C.ok("  Done. Use 'plot spin' to visualize."))
 
+    @staticmethod
+    def _parse_msd_options(opts):
+        frame_mode, remove_com, species_seen, error = 'lab', False, 0, None
+        i = 0
+        while i < len(opts):
+            o = opts[i]
+            has_value = i + 1 < len(opts) and not opts[i + 1].startswith('--')
+            if o == '--species' and has_value:
+                species_seen += 1
+                i += 2
+            elif o == '--frame' and has_value and opts[i + 1] in MSD_FRAMES:
+                if '--frame' in opts[:i]:
+                    error = error or 'MSD --frame may be given once'
+                frame_mode = opts[i + 1]
+                i += 2
+            elif o == '--remove-com':
+                if remove_com:
+                    error = error or 'MSD --remove-com may be given once'
+                remove_com = True
+                i += 1
+            else:
+                error = error or ('MSD options are --species NAME, --frame lab|comoving '
+                                  'and --remove-com')
+                i += 1
+        if species_seen > 1:
+            error = error or 'MSD --species may be given once'
+        return frame_mode, remove_com, error
+
     def _analyze_msd(self, opts, _batch=False):
         """
         Compute mean square displacement.
@@ -2359,10 +2387,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                      and not opts[i + 1].startswith('--')]
         unique_species = list(dict.fromkeys(requested))
         species_name = unique_species[0] if len(unique_species) == 1 else None
-        option_error = None
-        if opts and (len(opts) != 2 or opts[0] != '--species'
-                     or opts[1].startswith('--')):
-            option_error = 'MSD selection requires --species NAME'
+        frame_mode, remove_com, option_error = self._parse_msd_options(opts)
 
         species = s.species_map
         species_list = sorted(species.type_sets())
@@ -2397,7 +2422,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         axes = ''.join(a for a, p in zip('xyz', pbc) if p) or 'none'
         progress_msg(f"Computing MSD for {display_name} (unwrap {axes} from {pbc_src})...")
         result = analyze_msd(s.dump_frames, s.dump_col_idx,
-                             species_type=species_type, dt_fs=s.dt_fs, pbc=pbc)
+                             species_type=species_type, dt_fs=s.dt_fs, pbc=pbc,
+                             frame=frame_mode, remove_com=remove_com,
+                             masses=s.data_masses if remove_com else None)
         if result is not None:
             result['label'] = species_name
             result['display_label'] = display_name
@@ -3958,6 +3985,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                              '(undercounted)')
         if data.get('time_basis'):
             lines.append(f"time_basis: {describe_time_basis(data['time_basis'])}")
+        if data.get('msd_convention'):
+            lines.append(f"msd_convention: {describe_msd_convention(data['msd_convention'])}")
         return lines
 
     def _export_latex(self, what, fname):
@@ -4032,6 +4061,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         lines.append(f"  {k}: {describe_frame_window(v)}")
                     elif k == 'time_basis' and isinstance(v, dict):
                         lines.append(f"  {k}: {describe_time_basis(v)}")
+                    elif k == 'msd_convention' and isinstance(v, dict):
+                        lines.append(f"  {k}: {describe_msd_convention(v)}")
             elif isinstance(data, dict):
                 for k, v in data.items():
                     lines.append(f"  {k}: {v}")
@@ -4327,7 +4358,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
   analyze density [--species X]             Density profile rho(z)
   analyze dissociation                      O2 dissociation tracking
   analyze spin                              Spin evolution (ACE)
-  analyze msd [--species X]                 Mean Square Displacement
+  analyze msd [--species X] [--frame lab|comoving] [--remove-com]
+                                            Mean Square Displacement
   analyze performance                       Stage wall time
   analyze structure                         Final structure z-profile
   analyze all                               Run all applicable

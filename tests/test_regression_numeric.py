@@ -89,5 +89,7 @@ def test_numeric_regression_rdf_msd_slow():
     # Fingerprint the numeric result only; frame_window is provenance metadata
     # (which frames were averaged) and must not perturb the arithmetic golden.
     assert section_hash({k: rdf[k] for k in ('r', 'g', 'label', 'n_frames')}) == GOLDEN_SLOW['rdf_FeUp_O']
-    assert section_hash(A.analyze_msd(f, ci, species_type=3, dt_fs=s.dt_fs, pbc=pbc)) == GOLDEN_SLOW['msd_O']
-    assert section_hash(A.analyze_msd(f, ci, species_type=1, dt_fs=s.dt_fs, pbc=pbc)) == GOLDEN_SLOW['msd_FeUp']
+    msd_o = A.analyze_msd(f, ci, species_type=3, dt_fs=s.dt_fs, pbc=pbc)
+    msd_fe = A.analyze_msd(f, ci, species_type=1, dt_fs=s.dt_fs, pbc=pbc)
+    assert section_hash({k: msd_o[k] for k in ('time', 'msd')}) == GOLDEN_SLOW['msd_O']
+    assert section_hash({k: msd_fe[k] for k in ('time', 'msd')}) == GOLDEN_SLOW['msd_FeUp']
