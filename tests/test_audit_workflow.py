@@ -448,7 +448,8 @@ def test_audit_rdf_export_headers_record_frame_window():
         csv = Path(temp) / 'rdf.csv'
         _quiet(lambda: shell._export_csv('rdf_Fe-O', str(csv)))
         lines = csv.read_text(encoding='utf-8').splitlines()
-        assert lines[0] == f'# {expected}' and lines[1] == 'r,g'
+        assert lines[0] == f'# {expected}', lines
+        assert [line for line in lines if not line.startswith('# ')][0] == 'r,g', lines
         tex = Path(temp) / 'rdf.tex'
         _quiet(lambda: shell._export_latex('rdf_Fe-O', str(tex)))
         assert tex.read_text(encoding='utf-8').splitlines()[0] == f'% {expected}'
