@@ -65,7 +65,10 @@ def test_perpendicular_component_does_not_move_the_intervals():
     far = bounds.image_intervals(rows, (True, True), small + 1e8 * normal, 0.5)
     assert near == far
     assert np.allclose(
-        bounds.in_span(rows, (True, True), [small + 1e8 * normal]), small
+        bounds.in_span(rows, (True, True), [small + 1e8 * normal]),
+        small,
+        rtol=0,
+        atol=1e-6,
     )
 
 
