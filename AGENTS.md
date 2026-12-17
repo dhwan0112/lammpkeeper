@@ -54,11 +54,16 @@ Rules while getting there:
 
 - Python ≥ 3.9. Full dev install: `pip install -e .[all,dev]`. Name any missing
   optional modules and do not claim full coverage.
-- **Where to compute (maintainer, 2026-12-02):** no heavy computation on the
-  local machine. Locally, run only light checks, for example one test module or
-  a small synthetic case. Full verification (both runner commands below,
-  `/verify-lkpr full`, LAMMPS runs and benchmarks) runs on NSCC: connect with
-  `ssh nscc` and submit through PBS with `-P 11004127`.
+- **Where to compute (maintainer, 2026-12-02, updated 2026-12-17):** no heavy
+  computation on the local machine (kramers). Locally, run only light checks:
+  single test modules, the fast runner and the Rust tests. Full verification
+  (`LKPR_SLOW=1`, native and NumPy modes, `/verify-lkpr full`), LAMMPS runs and
+  benchmarks run on the lab machines `dirac` or `planck` (`ssh dirac` /
+  `ssh planck` from kramers, user `kim`, ProxyJump `pauli`). They are shared:
+  use at most half of the cores for the whole `kim` account, no `sudo`, and
+  work only in folders under the home directory. NSCC (`ssh nscc`, PBS
+  `-P 11004127`) needs a password, so it is used only when the maintainer is
+  present to log in.
 - Tests (always run with an isolated HOME; history files grow without bound, BACKLOG OPS-1):
   ```bash
   HOME="$(mktemp -d)" python tests/run.py               # fast
