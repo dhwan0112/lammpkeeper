@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### The job log no longer writes through a run.log symlink (REV-PREP-5)
+
+- If `run.log` in the submit directory is a symlink or not a regular file, generated job scripts no longer append the job log to it (which wrote into the link's target); they log to `run_<JOBID>.log` and say so, and stop before staging if that file already exists. A regular `run.log` is appended to as before.
+
 ### Exports record how they were made (REV-UI-7)
 
 - CSV and LaTeX exports now end their comment header with the LammpKeeper version, the cache key that was exported, the loaded input, data, dump, log and manifest paths, the species map and its origin, the surface plane with auto/manual, and the charge threshold. Every CSV and LaTeX export therefore starts with `# ` or `% ` lines; readers that do not skip comment lines need to. `export summary` marks the timestep as explicit, guessed or manual and lists the same information under `Provenance:`.
