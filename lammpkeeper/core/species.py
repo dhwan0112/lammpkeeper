@@ -55,8 +55,10 @@ class SpeciesMap:
         """Copy explicit label-to-type iterables; permit an empty unloaded map."""
         if not isinstance(label_types, Mapping):
             raise ValueError('Species selections must be a label-to-types mapping')
-        resolved = {_valid_name(name): _members(name, values)
-                    for name, values in label_types.items()}
+        resolved = {
+            _valid_name(name): _members(name, values)
+            for name, values in label_types.items()
+        }
         object.__setattr__(self, '_label_types', MappingProxyType(resolved))
 
     @classmethod
@@ -84,7 +86,9 @@ class SpeciesMap:
             members = _members(name, selection)
             missing = members - normalized.keys()
             if missing:
-                raise ValueError(f'Group {name!r} refers to unknown atom type IDs {sorted(missing)}')
+                raise ValueError(
+                    f'Group {name!r} refers to unknown atom type IDs {sorted(missing)}'
+                )
             if name in resolved and resolved[name] != members:
                 raise ValueError(f'Conflicting definition for species {name!r}')
             # Equal membership is an idempotent declaration, not a label override.
@@ -94,7 +98,10 @@ class SpeciesMap:
     def resolve(self, name):
         """Return a selection; unknown names never mean all atoms or a default."""
         if not isinstance(name, str) or name not in self._label_types:
-            choices = ', '.join(sorted(self._label_types)) or '(none; supply explicit type labels)'
+            choices = (
+                ', '.join(sorted(self._label_types))
+                or '(none; supply explicit type labels)'
+            )
             raise ValueError(f'Unknown species {name!r}. Valid species: {choices}')
         return self._label_types[name]
 

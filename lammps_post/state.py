@@ -24,6 +24,7 @@ from lammps_post import Q_OXIDIZED_E, SURFACE_OFFSET_A
 
 TYPE_MASS_MISMATCH_AMU = 0.5
 
+
 class SessionState:
     """
     Own raw inputs, mutable metadata, display settings and derived results.
@@ -44,29 +45,31 @@ class SessionState:
         """Start an unloaded session with legacy Fe-O and plotting defaults."""
         # ── Loaded raw data ──
         # These are populated by do_load() and cleared by do_unload().
-        self.dump_path = None       # Path to the loaded dump/lammpstrj file
-        self.dump_frames = None     # LazyFrames sequence of parsed frame dictionaries
-        self.dump_columns = None    # list[str]: numeric column names
-        self.dump_col_idx = None    # dict[str, int]: column name -> array index
+        self.dump_path = None  # Path to the loaded dump/lammpstrj file
+        self.dump_frames = None  # LazyFrames sequence of parsed frame dictionaries
+        self.dump_columns = None  # list[str]: numeric column names
+        self.dump_col_idx = None  # dict[str, int]: column name -> array index
 
-        self.log_path = None        # Path to the loaded LAMMPS log file
-        self.log_data = None        # dict: parsed thermodynamic data
+        self.log_path = None  # Path to the loaded LAMMPS log file
+        self.log_data = None  # dict: parsed thermodynamic data
 
-        self.data_path = None       # Path to the loaded LAMMPS data file
-        self.data_atoms = None      # np.array (N, 5): [id, type, x, y, z]
-        self.data_box = None        # np.array (3, 2): [[xlo, xhi], ...]
-        self.data_cell = None       # Immutable physical cell; PBC may be unresolved
-        self.data_masses = None     # dict[int, float]: type -> mass
+        self.data_path = None  # Path to the loaded LAMMPS data file
+        self.data_atoms = None  # np.array (N, 5): [id, type, x, y, z]
+        self.data_box = None  # np.array (3, 2): [[xlo, xhi], ...]
+        self.data_cell = None  # Immutable physical cell; PBC may be unresolved
+        self.data_masses = None  # dict[int, float]: type -> mass
         self._mass_mismatch_seen = frozenset()
 
-        self.input_path = None      # Path to the loaded LAMMPS input (.in) file
-        self.input_config = None    # dict from parse_input(): units, boundary, type_map, etc.
+        self.input_path = None  # Path to the loaded LAMMPS input (.in) file
+        self.input_config = (
+            None  # dict from parse_input(): units, boundary, type_map, etc.
+        )
         self.manifest_path = None
         self.run_manifest = None
         # Raw identities remain source-owned, before preset display adaptation.
         self.species_sources = {}
         self._dump_ff_info = None
-        self._dump_units = None     # DumpReader.units: 'ITEM: UNITS' style or None
+        self._dump_units = None  # DumpReader.units: 'ITEM: UNITS' style or None
         self._user_species = {}
         self._species_override = None
         self._species_list_identity = None
@@ -84,25 +87,27 @@ class SessionState:
         # Detection supplies initial values, not authoritative run metadata;
         # loading input or setting values may replace them afterwards.
         self.ff_info = {
-            'forcefield': 'unknown',    # 'reaxff', 'ace', 'hdnnp', 'generic' or 'unknown'
-            'unit_system': 'metal',     # 'real'/'metal'; None when the input declares other
-                                        # fields but not units and no dump heuristic
-                                        # supplies one (ADR-0005)
-            'dt_fs': 1.0,              # Timestep in fs; None when unresolved (see dt_fs property)
-            'has_charge': False,        # True if 'q' column exists
-            'has_velocity': False,      # True if 'vx','vy','vz' columns exist
-            'has_element': False,       # True if 'element' column exists
-            'atom_types': {},           # Type ID -> name mapping
+            'forcefield': 'unknown',  # 'reaxff', 'ace', 'hdnnp', 'generic' or 'unknown'
+            'unit_system': 'metal',  # 'real'/'metal'; None when the input declares other
+            # fields but not units and no dump heuristic
+            # supplies one (ADR-0005)
+            'dt_fs': 1.0,  # Timestep in fs; None when unresolved (see dt_fs property)
+            'has_charge': False,  # True if 'q' column exists
+            'has_velocity': False,  # True if 'vx','vy','vz' columns exist
+            'has_element': False,  # True if 'element' column exists
+            'atom_types': {},  # Type ID -> name mapping
         }
 
         # ── User-settable analysis parameters ──
-        self.surface_z = None       # Fe surface z-coordinate (A), auto-detected or manual
+        self.surface_z = None  # Fe surface z-coordinate (A), auto-detected or manual
         self.surface_z_manual = False
         # Metadata changes may recompute an automatic plane but preserve a
         # manual one; unloading the dump deliberately resets both fields.
         self.q_threshold = Q_OXIDIZED_E  # Charge threshold for "oxidized" Fe (e)
-        self.normalize = False      # If True, plots show ratios/fractions instead of raw counts
-        self.z_focus = None         # (zlo, zhi) tuple or None for full z-range in plots
+        self.normalize = (
+            False  # If True, plots show ratios/fractions instead of raw counts
+        )
+        self.z_focus = None  # (zlo, zhi) tuple or None for full z-range in plots
 
         # ── Cached analysis results ──
         # Keys are analysis names (e.g., 'charge', 'rdf_Fe-O', 'density_Fe').
@@ -113,22 +118,30 @@ class SessionState:
         self.cache = {}
 
         # ── Derived quantities ──
-        self.total_mass_amu = None  # amu; data-file atom counts/masses or a manual override
+        self.total_mass_amu = (
+            None  # amu; data-file atom counts/masses or a manual override
+        )
         self.pressure_unit = 'bar'  # Pressure display unit: 'bar' or 'gpa'
 
         # ── Output and plot settings ──
-        self.output_dir = './lammps-post_output'   # Directory for saved plots and exports
-        self.dpi = 150              # Plot resolution (dots per inch)
-        self.linewidth = 1.5        # Default line width for plot curves
-        self.marker_size = 3        # Default scatter plot marker size
-        self.font_size = 11         # Base font size for plot text
-        self.grid = True            # Whether to show grid lines on plots
-        self.grid_alpha = 0.3       # Grid line transparency (0=invisible, 1=opaque)
-        self.fig_width = 12         # Default figure width in inches
-        self.fig_height = 6         # Default figure height in inches
-        self.figsize_override = None  # (w, h) tuple or None; overrides per-function defaults
-        self.theme = 'default'      # Plot theme: 'default', 'publication', 'presentation'
-        self.save_format = 'png'    # Output format: 'png', 'pdf', 'svg', 'both' (PNG/PDF/SVG)
+        self.output_dir = (
+            './lammps-post_output'  # Directory for saved plots and exports
+        )
+        self.dpi = 150  # Plot resolution (dots per inch)
+        self.linewidth = 1.5  # Default line width for plot curves
+        self.marker_size = 3  # Default scatter plot marker size
+        self.font_size = 11  # Base font size for plot text
+        self.grid = True  # Whether to show grid lines on plots
+        self.grid_alpha = 0.3  # Grid line transparency (0=invisible, 1=opaque)
+        self.fig_width = 12  # Default figure width in inches
+        self.fig_height = 6  # Default figure height in inches
+        self.figsize_override = (
+            None  # (w, h) tuple or None; overrides per-function defaults
+        )
+        self.theme = 'default'  # Plot theme: 'default', 'publication', 'presentation'
+        self.save_format = (
+            'png'  # Output format: 'png', 'pdf', 'svg', 'both' (PNG/PDF/SVG)
+        )
 
         # ── Plot recipes: saved settings per plot type for redo/edit ──
         # Keys are plot type names (e.g., 'rdf', 'density').
@@ -156,9 +169,15 @@ class SessionState:
         value = self.ff_info['dt_fs']
         if value is None:
             md = self.run_metadata
-            reason = md.dt_fs.note if md is not None and md.dt_fs.note else 'no timestep evidence'
-            raise ValueError("timestep unresolved: load an input with units and timestep, "
-                             f"or 'set dt <fs>' ({reason})")
+            reason = (
+                md.dt_fs.note
+                if md is not None and md.dt_fs.note
+                else 'no timestep evidence'
+            )
+            raise ValueError(
+                "timestep unresolved: load an input with units and timestep, "
+                f"or 'set dt <fs>' ({reason})"
+            )
         return value
 
     @property
@@ -168,12 +187,18 @@ class SessionState:
 
     def log_dt_field(self):
         from lammpkeeper.io.metadata import EXPLICIT, MetadataField
+
         log = self.log_data
         if not log or log.get('dt_fs') is None or log.get('timestep') is None:
             return None
-        return MetadataField(log['dt_fs'], None, EXPLICIT, self.log_path,
-                             f"log {self.log_path}: units {log['unit_system']}, "
-                             f"timestep {log['timestep']:g}")
+        return MetadataField(
+            log['dt_fs'],
+            None,
+            EXPLICIT,
+            self.log_path,
+            f"log {self.log_path}: units {log['unit_system']}, "
+            f"timestep {log['timestep']:g}",
+        )
 
     def log_dt_rejection(self):
         log = self.log_data
@@ -187,18 +212,29 @@ class SessionState:
         value = self.dt_fs
         md = self.run_metadata
         if 'dt' in self.manual_overrides:
-            return {'dt_fs': value, 'source': 'manual',
-                    'note': f"set dt; evidence: {self.manual_overrides['dt']['evidence']}"}
+            return {
+                'dt_fs': value,
+                'source': 'manual',
+                'note': f"set dt; evidence: {self.manual_overrides['dt']['evidence']}",
+            }
         if md is None:
-            return {'dt_fs': value, 'source': 'guessed',
-                    'note': 'legacy session default; no trajectory metadata loaded'}
+            return {
+                'dt_fs': value,
+                'source': 'guessed',
+                'note': 'legacy session default; no trajectory metadata loaded',
+            }
         field = md.dt_fs
         parts = [part for part in (field.source, field.note) if part]
         return {'dt_fs': value, 'source': field.status, 'note': '; '.join(parts)}
 
     def effective_metadata(self, with_overrides=True):
-        from lammpkeeper.io.metadata import (EXPLICIT, GUESSED, MetadataField,
-                                             RunMetadata, derive_dt_fs)
+        from lammpkeeper.io.metadata import (
+            EXPLICIT,
+            GUESSED,
+            MetadataField,
+            RunMetadata,
+            derive_dt_fs,
+        )
         from lammps_post.parsers import classify_pair_style
 
         config = self.input_config
@@ -210,25 +246,40 @@ class SessionState:
                 # rebuild from the commands they do carry.
                 pair = config.get('pair_style') or None
                 explicit = RunMetadata.from_explicit(
-                    self.input_path or 'input_config', pair_style=pair,
-                    ff_family=classify_pair_style(pair), atom_style=config.get('atom_style'),
-                    units=config.get('units'), timestep=self._legacy_timestep(config))
+                    self.input_path or 'input_config',
+                    pair_style=pair,
+                    ff_family=classify_pair_style(pair),
+                    atom_style=config.get('atom_style'),
+                    units=config.get('units'),
+                    timestep=self._legacy_timestep(config),
+                )
         guess = self._dump_ff_info
         legacy = RunMetadata.from_guess(guess, 'dump heuristic') if guess else None
-        none = RunMetadata.from_explicit('none')   # all-unresolved template
+        none = RunMetadata.from_explicit('none')  # all-unresolved template
         base = explicit if explicit is not None else none
-        declared = any(getattr(base, n).status == EXPLICIT
-                       for n in ('pair_style', 'units', 'timestep'))
+        declared = any(
+            getattr(base, n).status == EXPLICIT
+            for n in ('pair_style', 'units', 'timestep')
+        )
 
         def session_default(value):
             """Guessed field for the legacy no-trajectory session default."""
-            return MetadataField(value, value, GUESSED, 'legacy session default',
-                                 'no trajectory metadata loaded')
+            return MetadataField(
+                value,
+                value,
+                GUESSED,
+                'legacy session default',
+                'no trajectory metadata loaded',
+            )
 
         ff_family = base.ff_family
         if ff_family.status != EXPLICIT:
-            ff_family = (legacy.ff_family if legacy is not None and legacy.ff_family.value
-                         not in (None, 'unknown') else base.ff_family)
+            ff_family = (
+                legacy.ff_family
+                if legacy is not None
+                and legacy.ff_family.value not in (None, 'unknown')
+                else base.ff_family
+            )
         units = base.units
         dump_units = self._dump_units
         if dump_units is not None:
@@ -236,65 +287,107 @@ class SessionState:
                 raise ValueError(
                     f"Conflicting explicit units: dump {self.dump_path} declares "
                     f"{dump_units!r} (ITEM: UNITS), input {units.source} declares "
-                    f"{units.value!r}; load matching run metadata")
+                    f"{units.value!r}; load matching run metadata"
+                )
             if units.status != EXPLICIT:
-                units = MetadataField(dump_units, dump_units, EXPLICIT, self.dump_path,
-                                      'ITEM: UNITS (dump_modify units yes)')
+                units = MetadataField(
+                    dump_units,
+                    dump_units,
+                    EXPLICIT,
+                    self.dump_path,
+                    'ITEM: UNITS (dump_modify units yes)',
+                )
         elif units.status != EXPLICIT:
-            units = legacy.units if legacy is not None else (
-                base.units if declared else session_default('metal'))
+            units = (
+                legacy.units
+                if legacy is not None
+                else (base.units if declared else session_default('metal'))
+            )
         dt_fs = base.dt_fs
-        if (dt_fs.status != EXPLICIT and dump_units is not None
-                and base.timestep.status == EXPLICIT):
+        if (
+            dt_fs.status != EXPLICIT
+            and dump_units is not None
+            and base.timestep.status == EXPLICIT
+        ):
             step = base.timestep.value
             value, reason = derive_dt_fs(dump_units, step)
-            dt_fs = (MetadataField(None, None, 'unresolved', None, reason) if value is None
-                     else MetadataField(value, None, EXPLICIT,
-                                        f"{base.timestep.source} + {self.dump_path}",
-                                        f"input timestep {step!r} x dump ITEM: UNITS "
-                                        f"{dump_units!r}"))
+            dt_fs = (
+                MetadataField(None, None, 'unresolved', None, reason)
+                if value is None
+                else MetadataField(
+                    value,
+                    None,
+                    EXPLICIT,
+                    f"{base.timestep.source} + {self.dump_path}",
+                    f"input timestep {step!r} x dump ITEM: UNITS {dump_units!r}",
+                )
+            )
         elif dt_fs.status != EXPLICIT:
-            if (not declared and dump_units is not None and legacy is not None
-                    and legacy.units.value != dump_units):
+            if (
+                not declared
+                and dump_units is not None
+                and legacy is not None
+                and legacy.units.value != dump_units
+            ):
                 # The heuristic dt belongs to a unit guess the dump contradicts.
                 dt_fs = MetadataField(
-                    None, None, 'unresolved', None,
+                    None,
+                    None,
+                    'unresolved',
+                    None,
                     f"the dump declares {dump_units!r} units (ITEM: UNITS) but the "
-                    f"heuristic guessed {legacy.units.value!r}; its timestep is not used")
+                    f"heuristic guessed {legacy.units.value!r}; its timestep is not used",
+                )
             elif not declared:
                 dt_fs = legacy.dt_fs if legacy is not None else session_default(1.0)
             else:
                 dt_fs = MetadataField(
-                    None, None, 'unresolved', None,
+                    None,
+                    None,
+                    'unresolved',
+                    None,
                     f"{base.dt_fs.note}; the legacy guessed timestep is not used "
-                    "when the input declares pair_style, units or timestep")
+                    "when the input declares pair_style, units or timestep",
+                )
         log_dt = self.log_dt_field()
         if log_dt is not None:
             log_units = self.log_data['unit_system']
             if units.status == EXPLICIT and units.value != log_units:
-                origin = ('dump' if dump_units is not None and units.source == self.dump_path
-                          else 'input')
+                origin = (
+                    'dump'
+                    if dump_units is not None and units.source == self.dump_path
+                    else 'input'
+                )
                 raise ValueError(
                     f"Conflicting explicit units: log {self.log_path} declares "
                     f"{log_units!r}, {origin} {units.source} declares {units.value!r}; "
-                    "load matching run metadata")
+                    "load matching run metadata"
+                )
             if dt_fs.status == EXPLICIT:
                 if not np.isclose(dt_fs.value, log_dt.value):
                     raise ValueError(
                         f"Conflicting explicit timesteps: log {self.log_path} declares "
                         f"{log_dt.value!r} fs, input {dt_fs.source} declares "
-                        f"{dt_fs.value!r} fs; load matching run metadata")
+                        f"{dt_fs.value!r} fs; load matching run metadata"
+                    )
             else:
                 dt_fs = log_dt
-        metadata = RunMetadata(pair_style=base.pair_style, ff_family=ff_family,
-                               atom_style=base.atom_style, units=units,
-                               timestep=base.timestep, dt_fs=dt_fs)
-        values = {'forcefield': ff_family.value or 'unknown',
-                  # None when the input declares other fields but not units and
-                  # no dump heuristic supplies a guess: consumers must report
-                  # it, never assume metal (ADR-0005).
-                  'unit_system': units.value,
-                  'dt_fs': dt_fs.value}
+        metadata = RunMetadata(
+            pair_style=base.pair_style,
+            ff_family=ff_family,
+            atom_style=base.atom_style,
+            units=units,
+            timestep=base.timestep,
+            dt_fs=dt_fs,
+        )
+        values = {
+            'forcefield': ff_family.value or 'unknown',
+            # None when the input declares other fields but not units and
+            # no dump heuristic supplies a guess: consumers must report
+            # it, never assume metal (ADR-0005).
+            'unit_system': units.value,
+            'dt_fs': dt_fs.value,
+        }
         if with_overrides:
             for key, record in self.manual_overrides.items():
                 values['dt_fs' if key == 'dt' else key] = record['value']
@@ -304,19 +397,29 @@ class SessionState:
     def _legacy_timestep(config):
         """Native timestep of a metadata-less config dict, honoring its legacy dt_fs key."""
         step = config.get('timestep')
-        if step is None and config.get('dt_fs') and config.get('units') in ('metal', 'real'):
+        if (
+            step is None
+            and config.get('dt_fs')
+            and config.get('units') in ('metal', 'real')
+        ):
             step = config['dt_fs'] / (1000.0 if config['units'] == 'metal' else 1.0)
         return step
 
     def describe_metadata(self):
         """Return status lines for each metadata field plus active manual overrides."""
         md = self.run_metadata
-        lines = md.describe().splitlines() if md is not None else ['metadata: none resolved']
+        lines = (
+            md.describe().splitlines()
+            if md is not None
+            else ['metadata: none resolved']
+        )
         for key in sorted(self.manual_overrides):
             record = self.manual_overrides[key]
             unit = ' fs' if key == 'dt' else ''
-            lines.append(f"manual override {key}: {record['value']!r}{unit} [manual]"
-                         f" (evidence: {record['evidence']})")
+            lines.append(
+                f"manual override {key}: {record['value']!r}{unit} [manual]"
+                f" (evidence: {record['evidence']})"
+            )
         return lines
 
     @property
@@ -344,9 +447,11 @@ class SessionState:
             comparable = self._preset_identities(raw)
             for type_id, label in raw.items():
                 if type_id in identities and identities[type_id] != comparable[type_id]:
-                    message = (f'Conflicting species for type {type_id}: '
-                               f'{owners[type_id]}={combined[type_id]!r}, '
-                               f'{source}={label!r}')
+                    message = (
+                        f'Conflicting species for type {type_id}: '
+                        f'{owners[type_id]}={combined[type_id]!r}, '
+                        f'{source}={label!r}'
+                    )
                     warnings.warn(message, RuntimeWarning, stacklevel=3)
                     raise ValueError(message)
                 combined.setdefault(type_id, label)
@@ -359,17 +464,24 @@ class SessionState:
     def _preset_identities(self, raw):
         """Compare established matching proxy slots without rewriting raw evidence."""
         from lammpkeeper.common.mapping import FORCE_FIELDS
+
         for preset in FORCE_FIELDS.values():
-            proxies = {value for element, label in preset.values() if element != label
-                       for value in (element, label)}
-            if (proxies.intersection(raw.values())
-                    and all(t in preset and value in preset[t] for t, value in raw.items())):
+            proxies = {
+                value
+                for element, label in preset.values()
+                if element != label
+                for value in (element, label)
+            }
+            if proxies.intersection(raw.values()) and all(
+                t in preset and value in preset[t] for t, value in raw.items()
+            ):
                 return {t: preset[t][0] for t in raw}
         return dict(raw)
 
     def _analysis_species(self, raw):
         """Adapt only established matching preset slots, preserving raw evidence."""
         from lammpkeeper.common.mapping import element_to_type, type_to_label
+
         # The effective label already carries explicit input evidence and any
         # manual override, so a generic/overridden family never reuses a stale
         # preset from the parsed input.
@@ -382,13 +494,17 @@ class SessionState:
         explicit_input = self.species_sources.get('input', {})
         complete_input = bool(explicit_input) and explicit_input == canonical
         dump = self.species_sources.get('dump', {})
-        proxy_elements = {element for t, element in canonical.items()
-                          if labels[t] != element}
-        matching_dump = (bool(proxy_elements & set(dump.values()))
-                         and all(canonical.get(t) == value for t, value in dump.items()))
+        proxy_elements = {
+            element for t, element in canonical.items() if labels[t] != element
+        }
+        matching_dump = bool(proxy_elements & set(dump.values())) and all(
+            canonical.get(t) == value for t, value in dump.items()
+        )
         if complete_input or matching_dump:
-            return {t: labels[t] if canonical.get(t) == value else value
-                    for t, value in raw.items()}
+            return {
+                t: labels[t] if canonical.get(t) == value else value
+                for t, value in raw.items()
+            }
         return dict(raw)
 
     def _known_species_ids(self, atom_types):
@@ -415,43 +531,72 @@ class SessionState:
         """Reject proven group conflicts; retain undetermined references as pending."""
         from lammpkeeper.core import SpeciesMap
         from lammpkeeper.common.mapping import make_species_map
+
         groups = self.species_groups
         known = self._known_species_ids(atom_types)
         if declared:
             known = known.union(atom_types)
-        pending = {name: sorted(set(ids) - known)
-                   for name, ids in groups.items() if set(ids) - known}
+        pending = {
+            name: sorted(set(ids) - known)
+            for name, ids in groups.items()
+            if set(ids) - known
+        }
         baseline = make_species_map(atom_types, ff=self.ff).type_sets()
-        if (declared or self._species_override is not None
-                or (getattr(self.dump_frames, 'reader', None) is None
-                    and self._dump_ff_info is None)):
+        if (
+            declared
+            or self._species_override is not None
+            or (
+                getattr(self.dump_frames, 'reader', None) is None
+                and self._dump_ff_info is None
+            )
+        ):
             authoritative = baseline
         else:
             raw = self._combined_species()
-            authoritative = make_species_map(self._analysis_species(raw), ff=self.ff).type_sets()
+            authoritative = make_species_map(
+                self._analysis_species(raw), ff=self.ff
+            ).type_sets()
         for name, ids in groups.items():
             members = frozenset(ids)
             exact = authoritative.get(name)
             # Unknown additions alone do not prove a redefinition. A known
             # excluded member or a differently labelled known extra does.
-            other_labels = set().union(*(selection for label, selection in authoritative.items()
-                                         if label != name)) if authoritative else set()
-            if (exact is not None and
-                    ((name not in pending and members != exact)
-                     or exact - members or ((members - exact) & other_labels))):
-                raise ValueError(f'Conflicting definition for species {name!r} '
-                                 f'in manifest {self.manifest_path!r}')
+            other_labels = (
+                set().union(
+                    *(
+                        selection
+                        for label, selection in authoritative.items()
+                        if label != name
+                    )
+                )
+                if authoritative
+                else set()
+            )
+            if exact is not None and (
+                (name not in pending and members != exact)
+                or exact - members
+                or ((members - exact) & other_labels)
+            ):
+                raise ValueError(
+                    f'Conflicting definition for species {name!r} '
+                    f'in manifest {self.manifest_path!r}'
+                )
         if pending and not allow_pending:
-            raise ValueError(f'Pending species groups in manifest {self.manifest_path!r}: '
-                             f'unknown atom type IDs {pending}')
+            raise ValueError(
+                f'Pending species groups in manifest {self.manifest_path!r}: '
+                f'unknown atom type IDs {pending}'
+            )
         # The constructor accepts explicit selections whose numeric IDs have
         # already been validated above. No fake chemical labels are needed for
         # raw numeric dump IDs whose species identity remains unspecified.
-        baseline.update({name: ids for name, ids in groups.items() if name not in pending})
+        baseline.update(
+            {name: ids for name, ids in groups.items() if name not in pending}
+        )
         return SpeciesMap(baseline)
 
     def type_mass_mismatches(self):
         from lammpkeeper.common.mapping import species_mass_hint
+
         masses = self.data_masses
         if not masses:
             return []
@@ -468,14 +613,20 @@ class SessionState:
             if max(values) - min(values) <= TYPE_MASS_MISMATCH_AMU:
                 continue
             listed = ', '.join(f'type {t} = {masses[t]} amu' for t in known)
-            message = (f'Atom types of species {name!r} have different data-file masses '
-                       f'({listed}; gap above {TYPE_MASS_MISMATCH_AMU} amu). Types of one '
-                       f'element are expected to share a mass. '
-                       f'{species_mass_hint(name, members, self.ff)} '
-                       f'Dynamics run with this file use the listed masses; positional '
-                       f'analyses are unaffected.')
-            found.append(((name, tuple((t, masses[t]) for t in known)),
-                          ' '.join(message.split())))
+            message = (
+                f'Atom types of species {name!r} have different data-file masses '
+                f'({listed}; gap above {TYPE_MASS_MISMATCH_AMU} amu). Types of one '
+                f'element are expected to share a mass. '
+                f'{species_mass_hint(name, members, self.ff)} '
+                f'Dynamics run with this file use the listed masses; positional '
+                f'analyses are unaffected.'
+            )
+            found.append(
+                (
+                    (name, tuple((t, masses[t]) for t in known)),
+                    ' '.join(message.split()),
+                )
+            )
         return found
 
     def refresh_species(self):
@@ -483,10 +634,18 @@ class SessionState:
         raw = self._combined_species()
         # A generic force field gets no preset labels: the heuristic's Fe/O
         # atom_types are a domain guess, so only explicit labels may name types.
-        heuristic = {} if self.ff == 'generic' else dict(
-            (self._dump_ff_info or {}).get('atom_types', {}))
-        labels = (dict(self._species_override) if self._species_override is not None
-                  else self._analysis_species(raw) if raw else heuristic)
+        heuristic = (
+            {}
+            if self.ff == 'generic'
+            else dict((self._dump_ff_info or {}).get('atom_types', {}))
+        )
+        labels = (
+            dict(self._species_override)
+            if self._species_override is not None
+            else self._analysis_species(raw)
+            if raw
+            else heuristic
+        )
         self._validate_species(labels, allow_pending=True)
         self.ff_info['atom_types'] = labels
 
@@ -500,6 +659,7 @@ class SessionState:
     def species_display_name(self, name):
         """Keep preset display names while supporting unions of unlabelled raw IDs."""
         from lammpkeeper.common.mapping import make_species_map, species_display_name
+
         members = self.species_map.resolve(name)
         baseline = make_species_map(self.atom_types, ff=self.ff).type_sets()
         if baseline.get(name) == members:
@@ -520,8 +680,10 @@ class SessionState:
         reader = getattr(self.dump_frames, 'reader', None)
         evidence = getattr(reader, 'type_labels', None)
         type_ids = getattr(reader, 'type_ids', frozenset())
-        if evidence is not None and (evidence != self.species_sources.get('dump', {})
-                                     or type_ids != self._dump_type_ids):
+        if evidence is not None and (
+            evidence != self.species_sources.get('dump', {})
+            or type_ids != self._dump_type_ids
+        ):
             old_sources = self.species_sources
             old_ids = self._dump_type_ids
             self.species_sources = dict(old_sources, dump=dict(evidence))
@@ -534,9 +696,12 @@ class SessionState:
                 self._invalidate_species_geometry()
                 raise
             self._invalidate_species_geometry()
-        elif (reader is None and isinstance(self.dump_frames, (list, tuple))
-              and self._species_list_identity != (id(self.dump_frames), len(self.dump_frames),
-                                                  id(self.dump_col_idx))):
+        elif (
+            reader is None
+            and isinstance(self.dump_frames, (list, tuple))
+            and self._species_list_identity
+            != (id(self.dump_frames), len(self.dump_frames), id(self.dump_col_idx))
+        ):
             # List-based legacy callers have no reader ledger. Inspect explicit
             # numeric evidence only; element-only synthetic types stay inferred.
             evidence = {}
@@ -549,7 +714,9 @@ class SessionState:
                         continue
                     for tid, label in zip(frame['atoms'][:, ti], frame['elements']):
                         if not np.isfinite(tid) or tid != int(tid) or tid <= 0:
-                            raise ValueError(f'Invalid explicit dump atom type ID {tid!r}')
+                            raise ValueError(
+                                f'Invalid explicit dump atom type ID {tid!r}'
+                            )
                         tid, label = int(tid), str(label)
                         if tid in evidence and evidence[tid] != label:
                             message = f'Conflicting dump species for type {tid}: '
@@ -569,8 +736,11 @@ class SessionState:
                     raise
                 self._invalidate_species_geometry()
             self._dump_type_ids = frozenset(raw_ids)
-            self._species_list_identity = (id(self.dump_frames), len(self.dump_frames),
-                                           id(self.dump_col_idx))
+            self._species_list_identity = (
+                id(self.dump_frames),
+                len(self.dump_frames),
+                id(self.dump_col_idx),
+            )
         return self._validate_species(self.atom_types)
 
     @property
@@ -606,9 +776,11 @@ class SessionState:
         except (ValueError, OSError) as exc:
             # OSError covers a deleted/unreadable source; same remedy as a rewrite.
             self.clear_cache()
-            raise ValueError(f"cached results were discarded because the loaded dump "
-                             f"changed or disappeared ({exc}); reload the file with "
-                             f"'load dump <file>' and rerun the analysis") from exc
+            raise ValueError(
+                f"cached results were discarded because the loaded dump "
+                f"changed or disappeared ({exc}); reload the file with "
+                f"'load dump <file>' and rerun the analysis"
+            ) from exc
 
     @property
     def input_pbc(self):
@@ -618,9 +790,13 @@ class SessionState:
             return None
         if not isinstance(boundary, (list, tuple)) or len(boundary) != 3:
             raise ValueError('Input boundary must contain exactly three axis flags')
-        if any(not isinstance(flag, str) or len(flag) not in (1, 2)
-               or set(flag) - set('pfsm') or ('p' in flag and flag not in ('p', 'pp'))
-               for flag in boundary):
+        if any(
+            not isinstance(flag, str)
+            or len(flag) not in (1, 2)
+            or set(flag) - set('pfsm')
+            or ('p' in flag and flag not in ('p', 'pp'))
+            for flag in boundary
+        ):
             raise ValueError('Input boundary contains invalid axis flags')
         return tuple(flag in ('p', 'pp') for flag in boundary)
 
@@ -633,6 +809,7 @@ class SessionState:
         by shell._periodicity. Input-derived cells never own the source flags.
         """
         from lammps_post.parsers import pbc_from_boundary
+
         reader = getattr(getattr(self, 'dump_frames', None), 'reader', None)
         flags = pbc_from_boundary(getattr(reader, 'boundary', None))
         if flags is not None:
@@ -641,8 +818,10 @@ class SessionState:
         if flags is not None:
             return flags
         if SessionState.has_triclinic_dump(self):
-            raise ValueError('Triclinic PBC is unresolved: supply dump boundary flags '
-                             'or load an input with an explicit boundary command')
+            raise ValueError(
+                'Triclinic PBC is unresolved: supply dump boundary flags '
+                'or load an input with an explicit boundary command'
+            )
         return (True, True, getattr(self, 'surface_z', None) is None)
 
     def has_triclinic_dump(self):
@@ -656,19 +835,27 @@ class SessionState:
             return any(not cells[k].is_orthogonal for k in frames._positions)
         if index is not None and not getattr(frames.reader, 'box_model', False):
             return False  # The legacy reader itself rejects retained tilted cells.
-        return any((fr.get('cell') is not None and not fr['cell'].is_orthogonal)
-                   or fr.get('triclinic', False)
-                   or any(np.any(np.asarray(fr.get(key, 0)) != 0)
-                          for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz'))
-                   for fr in frames)
+        return any(
+            (fr.get('cell') is not None and not fr['cell'].is_orthogonal)
+            or fr.get('triclinic', False)
+            or any(
+                np.any(np.asarray(fr.get(key, 0)) != 0)
+                for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz')
+            )
+            for fr in frames
+        )
 
     def require_orthogonal(self, operation, include_data=False):
         """Reject unsupported slab/geometry interpretation, including manual planes."""
-        if (self.has_triclinic_dump() or
-                (include_data and self.data_cell is not None
-                 and not self.data_cell.is_orthogonal)):
-            raise ValueError(f'{operation} is orthogonal-only; triclinic geometry '
-                             'is supported only for RDF and constant-cell MSD')
+        if self.has_triclinic_dump() or (
+            include_data
+            and self.data_cell is not None
+            and not self.data_cell.is_orthogonal
+        ):
+            raise ValueError(
+                f'{operation} is orthogonal-only; triclinic geometry '
+                'is supported only for RDF and constant-cell MSD'
+            )
 
     def apply_plot_style(self):
         """
@@ -687,18 +874,20 @@ class SessionState:
         if _plotting.HAS_MPL:
             _plotting._setup_plot_style(self.theme)
             # Overlay user-specific overrides on top of theme
-            _plotting.plt.rcParams.update({
-                'font.size': self.font_size,
-                'axes.labelsize': self.font_size + 1,
-                'axes.titlesize': self.font_size + 2,
-                'legend.fontsize': max(7, self.font_size - 2),
-                'lines.linewidth': self.linewidth,
-                'lines.markersize': self.marker_size,
-                'axes.grid': self.grid,
-                'grid.alpha': self.grid_alpha,
-                'savefig.dpi': self.dpi,
-                'axes.prop_cycle': _plotting.plt.cycler('color', WONG_PALETTE),
-            })
+            _plotting.plt.rcParams.update(
+                {
+                    'font.size': self.font_size,
+                    'axes.labelsize': self.font_size + 1,
+                    'axes.titlesize': self.font_size + 2,
+                    'legend.fontsize': max(7, self.font_size - 2),
+                    'lines.linewidth': self.linewidth,
+                    'lines.markersize': self.marker_size,
+                    'axes.grid': self.grid,
+                    'grid.alpha': self.grid_alpha,
+                    'savefig.dpi': self.dpi,
+                    'axes.prop_cycle': _plotting.plt.cycler('color', WONG_PALETTE),
+                }
+            )
 
     def _guess_surface_z(self):
         """
@@ -765,8 +954,11 @@ class SessionState:
         selections = self.species_map.type_sets()
         if 'Fe' in selections:
             return selections['Fe']
-        fe_type_nums = frozenset(t for t, n in self.atom_types.items()
-                                if isinstance(t, int) and 'Fe' in str(n))
+        fe_type_nums = frozenset(
+            t
+            for t, n in self.atom_types.items()
+            if isinstance(t, int) and 'Fe' in str(n)
+        )
         if not fe_type_nums:
             raise ValueError('No surface species in the explicit atom type mapping')
         return fe_type_nums
@@ -786,8 +978,12 @@ class SessionState:
             raise ValueError('No oxygen species in the explicit atom type mapping')
         # Default: highest type number from dump data
         if self.dump_frames and self.dump_col_idx and 'type' in self.dump_col_idx:
-            types = self.dump_frames[0]['atoms'][:, self.dump_col_idx['type']].astype(int)
-            print('  Warning: no species metadata; guessing oxygen from the highest atom type')
+            types = self.dump_frames[0]['atoms'][:, self.dump_col_idx['type']].astype(
+                int
+            )
+            print(
+                '  Warning: no species metadata; guessing oxygen from the highest atom type'
+            )
             return int(types.max())
         print('  Warning: no species metadata; using the legacy oxygen type default')
         return 2
@@ -862,8 +1058,11 @@ class SessionState:
 
         # Focus range: from deepest O penetration - margin to highest O + margin
         # Also include Fe surface region
-        sz = (self.surface_z if self.surface_z is not None
-              else float(np.percentile(fe_z, 95)))
+        sz = (
+            self.surface_z
+            if self.surface_z is not None
+            else float(np.percentile(fe_z, 95))
+        )
         o_min = float(np.min(o_z))
         o_max = float(np.max(o_z))
 

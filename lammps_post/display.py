@@ -12,6 +12,7 @@ lammpkeeper/common/display.py.
 These are the original shared objects, not wrappers: optional rich detection,
 color policy and fallback table formatting remain owned by the common module.
 """
+
 from lammpkeeper.common.display import (  # noqa: F401
     C,
     HAS_RICH,

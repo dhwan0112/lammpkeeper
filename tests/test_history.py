@@ -5,6 +5,7 @@ Repro: a 5,000-line history file used to be written back in full, so
 without bound. After the fix, saving keeps at most 2,000 lines (the most
 recent), and LKPR_NO_HISTORY=1 reads and writes nothing.
 """
+
 import os
 import tempfile
 
@@ -73,14 +74,17 @@ def test_standalone_shell_history_does_not_accumulate_on_reload():
 
     class Shell(HostedShellMixin):
         """Expose the history mixin without unrelated interactive shell behavior."""
+
         pass
 
     with _patched_home() as home:
         path = os.path.join(home, '.test_history')
         _fill(path, n=3)
-        saved = [readline.get_history_item(i + 1)
-                 # Readline is process-global; restore prior entries after the test.
-                 for i in range(readline.get_current_history_length())]
+        saved = [
+            readline.get_history_item(i + 1)
+            # Readline is process-global; restore prior entries after the test.
+            for i in range(readline.get_current_history_length())
+        ]
         try:
             for _ in range(3):
                 sh = Shell()
@@ -101,6 +105,7 @@ def test_pre_shell_history_is_trimmed_to_limit():
         path = os.path.join(home, '.lammps-pre_history')
         _fill(path)
         from lammps_pre.shell import LammpsPreShell
+
         sh = LammpsPreShell()
         sh._save_history_if_standalone()
         lines = _lines(path)
@@ -115,6 +120,7 @@ def test_lkpr_shell_history_is_trimmed_to_limit():
         path = os.path.join(home, '.lkpr_history')
         _fill(path)
         import lammpkeeper.shell as lk
+
         saved = lk._HISTFILE
         lk._HISTFILE = path
         try:
@@ -132,9 +138,11 @@ def test_no_history_env_leaves_home_untouched():
     _require_readline()
     with _patched_home(no_history=True) as home:
         from lammps_pre.shell import LammpsPreShell
+
         sh = LammpsPreShell()
         sh._save_history_if_standalone()
         import lammpkeeper.shell as lk
+
         saved = lk._HISTFILE
         lk._HISTFILE = os.path.join(home, '.lkpr_history')
         try:
@@ -142,13 +150,17 @@ def test_no_history_env_leaves_home_untouched():
             lksh._save_history(lk._HISTFILE)
         finally:
             lk._HISTFILE = saved
-        assert os.listdir(home) == [], f'history written despite LKPR_NO_HISTORY: {os.listdir(home)}'
+        assert os.listdir(home) == [], (
+            f'history written despite LKPR_NO_HISTORY: {os.listdir(home)}'
+        )
 
 
 def _buffer():
     """Return the process-global readline buffer as a list, oldest first."""
-    return [readline.get_history_item(i + 1)
-            for i in range(readline.get_current_history_length())]
+    return [
+        readline.get_history_item(i + 1)
+        for i in range(readline.get_current_history_length())
+    ]
 
 
 class _menu_session:
@@ -162,6 +174,7 @@ class _menu_session:
     def __enter__(self):
         """Create the isolated home, post history file and unsaved menu buffer."""
         import lammpkeeper.shell as lk
+
         self.home_ctx = _patched_home()
         home = self.home_ctx.__enter__()
         self.lk = lk
@@ -225,7 +238,6 @@ def test_inline_hosted_command_restores_menu_history_when_child_raises():
 
 
 class _ShellStub:
-
     @staticmethod
     def make():
         from lammpkeeper.common.hosted import HostedShellMixin
@@ -237,7 +249,6 @@ class _ShellStub:
 
 
 class _keep_readline:
-
     def __enter__(self):
         self.saved = _buffer()
         self.shells = []
@@ -249,6 +260,7 @@ class _keep_readline:
 
     def __exit__(self, *exc):
         import atexit
+
         for sh in self.shells:
             cb = getattr(sh, '_atexit_callback', None)
             if cb is not None:
@@ -269,12 +281,16 @@ def test_standalone_startup_buffer_bounded_to_limit_keeping_newest():
         sh._setup_history(path)
         buf = _buffer()
         assert len(buf) <= LIMIT, len(buf)
-        assert buf[-1] == f'cmd {N - 1}' and buf[0] == f'cmd {N - LIMIT}', (buf[0], buf[-1])
+        assert buf[-1] == f'cmd {N - 1}' and buf[0] == f'cmd {N - LIMIT}', (
+            buf[0],
+            buf[-1],
+        )
 
 
 def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
     _require_readline()
     import lammpkeeper.shell as lk
+
     with _patched_home() as home, _keep_readline():
         path = os.path.join(home, '.lkpr_history')
         _fill(path)
@@ -291,6 +307,7 @@ def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
 def test_bounded_load_round_trips_backslash_and_unicode_entries():
     _require_readline()
     from lammpkeeper.common.hosted import load_history_bounded
+
     with _patched_home() as home, _keep_readline():
         path = os.path.join(home, '.ml_history')
         readline.clear_history()
@@ -302,7 +319,10 @@ def test_bounded_load_round_trips_backslash_and_unicode_entries():
         readline.clear_history()
         load_history_bounded(path)
         buf = _buffer()
-        assert len(buf) == LIMIT and buf[-1] == 'back\\slash 한글 "q"', (len(buf), buf[-1])
+        assert len(buf) == LIMIT and buf[-1] == 'back\\slash 한글 "q"', (
+            len(buf),
+            buf[-1],
+        )
 
 
 def test_two_standalone_instances_write_only_their_own_history():
@@ -330,6 +350,7 @@ def test_failing_atexit_callback_does_not_block_other_instances():
     import contextlib
     import io
     import atexit
+
     Shell = _ShellStub.make()
     with _patched_home() as home, _keep_readline() as keep:
         fa, fb = os.path.join(home, '.a_history'), os.path.join(home, '.b_history')
@@ -351,7 +372,9 @@ def test_failing_atexit_callback_does_not_block_other_instances():
         assert _lines(fb) == ['b_new'], _lines(fb)
         calls = []
         real_register = atexit.register
-        atexit.register = lambda fn, *a, **k: calls.append(fn) or real_register(fn, *a, **k)
+        atexit.register = lambda fn, *a, **k: (
+            calls.append(fn) or real_register(fn, *a, **k)
+        )
         try:
             b._setup_history(fb)
         finally:

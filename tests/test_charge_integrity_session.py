@@ -1,4 +1,5 @@
 """REV-ANALYSIS-1: reject bad charges without publishing stale shell results."""
+
 import contextlib
 import io
 import os
@@ -18,14 +19,20 @@ def _dump(path, charge):
         'ITEM: TIMESTEP\n10\nITEM: NUMBER OF ATOMS\n2\n'
         'ITEM: BOX BOUNDS pp pp ff\n0 10\n0 10\n0 10\n'
         'ITEM: ATOMS id type element x y z q\n'
-        f'1 1 Fe 1 1 1 {charge}\n2 2 O 2 2 2 -0.9\n')
+        f'1 1 Fe 1 1 1 {charge}\n2 2 O 2 2 2 -0.9\n'
+    )
 
 
 def test_failed_charge_retry_invalidates_only_affected_cache():
     """A failed retry cannot leave the previous charge result available to plot."""
     _util.require_numpy()
     from lammps_post.shell import LammpsPostShell
-    for key, command in (('charge', 'charge'), ('charge_z', 'charge_z 0'), ('or', 'or')):
+
+    for key, command in (
+        ('charge', 'charge'),
+        ('charge_z', 'charge_z 0'),
+        ('or', 'or'),
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'charged.dump'
             _dump(path, 'nan')
@@ -50,6 +57,7 @@ def test_cancelled_charge_profile_keeps_previous_cache():
     """Cancelling frame selection is not a failed recomputation of old results."""
     _util.require_numpy()
     from lammps_post.shell import LammpsPostShell
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'charged.dump'
         _dump(path, '0.9')
@@ -74,16 +82,40 @@ def test_charge_cli_rejects_nonfinite_and_accepts_finite():
         home = root / 'home'
         home.mkdir()
         path = root / 'charged.dump'
-        for charge, success in (('0.9', True), ('nan', False), ('inf', False), ('-inf', False)):
+        for charge, success in (
+            ('0.9', True),
+            ('nan', False),
+            ('inf', False),
+            ('-inf', False),
+        ):
             _dump(path, charge)
             for analysis in ('charge', 'charge_z', 'or'):
-                env = dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                           PYTHONPATH=_util.REPO_ROOT)
+                env = dict(
+                    os.environ,
+                    HOME=str(home),
+                    LKPR_NO_HISTORY='1',
+                    PYTHONPATH=_util.REPO_ROOT,
+                )
                 result = subprocess.run(
-                    [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(path),
-                     '--analyze', analysis, '--output', str(root / 'out')],
-                    cwd=_util.REPO_ROOT, env=env, input='', text=True,
-                    capture_output=True, timeout=30)
+                    [
+                        sys.executable,
+                        '-m',
+                        'lammpkeeper',
+                        'post',
+                        '--dump',
+                        str(path),
+                        '--analyze',
+                        analysis,
+                        '--output',
+                        str(root / 'out'),
+                    ],
+                    cwd=_util.REPO_ROOT,
+                    env=env,
+                    input='',
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
                 output = result.stdout + result.stderr
                 assert (result.returncode == 0) == success, (analysis, charge, output)
                 if not success:
@@ -102,11 +134,29 @@ def test_batch_success_after_bad_charge_does_not_hide_failure():
         commands = root / 'commands.txt'
         commands.write_text('analyze or\ninfo\n')
         result = subprocess.run(
-            [sys.executable, '-m', 'lammpkeeper', 'post', '--dump', str(path),
-             '--batch', str(commands), '--output', str(root / 'out')],
+            [
+                sys.executable,
+                '-m',
+                'lammpkeeper',
+                'post',
+                '--dump',
+                str(path),
+                '--batch',
+                str(commands),
+                '--output',
+                str(root / 'out'),
+            ],
             cwd=_util.REPO_ROOT,
-            env=dict(os.environ, HOME=str(home), LKPR_NO_HISTORY='1',
-                     PYTHONPATH=_util.REPO_ROOT),
-            input='', text=True, capture_output=True, timeout=30)
+            env=dict(
+                os.environ,
+                HOME=str(home),
+                LKPR_NO_HISTORY='1',
+                PYTHONPATH=_util.REPO_ROOT,
+            ),
+            input='',
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
         assert result.returncode != 0, result.stdout + result.stderr
         assert 'nonfinite' in (result.stdout + result.stderr).lower()

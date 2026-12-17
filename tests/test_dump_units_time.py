@@ -35,9 +35,11 @@ def _frame(step, time=None, units=None, crlf=False):
         text += f'ITEM: UNITS\n{units}\n'
     if time is not None:
         text += f'ITEM: TIME\n{time}\n'
-    text += (f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
-             'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
-             'ITEM: ATOMS id type x y z\n' + ROWS)
+    text += (
+        f'ITEM: TIMESTEP\n{step}\nITEM: NUMBER OF ATOMS\n2\n'
+        'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
+        'ITEM: ATOMS id type x y z\n' + ROWS
+    )
     return text.replace('\n', '\r\n') if crlf else text
 
 
@@ -52,14 +54,17 @@ def _write(text):
 def _paths(path, **kwargs):
     """Return [(timestep, time or None, frame keys)] per access path."""
     from lammps_post.parsers import DumpReader, LazyFrames
+
     out = {}
     reader = DumpReader(path, **kwargs)
     out['stream'] = [(f['timestep'], f.get('time'), sorted(f)) for f in reader]
     reader = DumpReader(path, **kwargs)
     index = reader.index()
-    out['indexed'] = [(f['timestep'], f.get('time'), sorted(f))
-                      for f in (reader.read_frame(index, k) for k in range(len(index)))]
-    for cache in (0, 10 ** 6):
+    out['indexed'] = [
+        (f['timestep'], f.get('time'), sorted(f))
+        for f in (reader.read_frame(index, k) for k in range(len(index)))
+    ]
+    for cache in (0, 10**6):
         lazy = LazyFrames(DumpReader(path, **kwargs), cache_bytes=cache)
         out[f'lazy-{cache}'] = [(f['timestep'], f.get('time'), sorted(f)) for f in lazy]
     return out
@@ -68,8 +73,11 @@ def _paths(path, **kwargs):
 def _all_paths_raise(path, needle):
     """Require ValueError containing `needle` from the stream and index paths."""
     from lammps_post.parsers import DumpReader
-    for name, call in (('stream', lambda: list(DumpReader(path))),
-                       ('index', lambda: DumpReader(path).index())):
+
+    for name, call in (
+        ('stream', lambda: list(DumpReader(path))),
+        ('index', lambda: DumpReader(path).index()),
+    ):
         try:
             call()
         except ValueError as exc:
@@ -83,6 +91,7 @@ def test_units_and_time_items_load_identically_on_every_path():
     require_numpy()
     import numpy as np
     from lammps_post.parsers import DumpReader, LazyFrames, parse_dump
+
     path = _write(_frame(0, 0, 'metal') + _frame(10, 0.01) + _frame(20, 0.02))
     try:
         assert DumpReader(path).units == 'metal'
@@ -109,9 +118,12 @@ def test_frames_without_time_keep_the_old_key_set():
     require_numpy()
     import numpy as np
     from lammps_post.parsers import DumpReader
+
     old = ['atoms', 'box', 'elements', 'natoms', 'timestep']
-    for text, units in ((_frame(0) + _frame(10), None),
-                        (_frame(0, units='real') + _frame(10), 'real')):
+    for text, units in (
+        (_frame(0) + _frame(10), None),
+        (_frame(0, units='real') + _frame(10), 'real'),
+    ):
         path = _write(text)
         try:
             assert DumpReader(path).units == units
@@ -126,12 +138,20 @@ def test_appended_dump_repeats_its_units_item():
     """A repeated, matching ITEM: UNITS from an appended dump is accepted."""
     # Dump::openfile resets unit_count, so each reopen writes ITEM: UNITS again.
     require_numpy()
-    path = _write(_frame(0, 0.0, 'real') + _frame(10, 5.0)
-                  + _frame(20, 10.0, 'real') + _frame(30, 15.0))
+    path = _write(
+        _frame(0, 0.0, 'real')
+        + _frame(10, 5.0)
+        + _frame(20, 10.0, 'real')
+        + _frame(30, 15.0)
+    )
     try:
         for name, frames in _paths(path).items():
-            assert [(s, t) for s, t, _ in frames] == [(0, 0.0), (10, 5.0), (20, 10.0),
-                                                      (30, 15.0)], name
+            assert [(s, t) for s, t, _ in frames] == [
+                (0, 0.0),
+                (10, 5.0),
+                (20, 10.0),
+                (30, 15.0),
+            ], name
     finally:
         os.unlink(path)
 
@@ -140,6 +160,7 @@ def test_crlf_dump_with_units_and_time():
     """CRLF line endings do not affect UNITS/TIME parsing."""
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     path = _write(_frame(0, 0.5, 'metal', crlf=True) + _frame(10, 1.5, crlf=True))
     try:
         assert DumpReader(path).units == 'metal'
@@ -165,17 +186,24 @@ def test_inconsistent_items_raise_on_every_path():
     """Changed units, late units and bad time values raise the same error on all paths."""
     require_numpy()
     cases = [
-        (_frame(0, 0.0, 'metal') + _frame(10, 0.01, 'real'), 'ITEM: UNITS changes before frame 1'),
+        (
+            _frame(0, 0.0, 'metal') + _frame(10, 0.01, 'real'),
+            'ITEM: UNITS changes before frame 1',
+        ),
         (_frame(0) + _frame(10, units='metal'), 'not before the first frame'),
         (_frame(0, 'nan'), "invalid ITEM: TIME value 'nan'"),
         (_frame(0, 'abc'), "invalid ITEM: TIME value 'abc'"),
-        (_frame(0, 0.0) + 'ITEM: TIME\n1\n' + _frame(10, 2.0), 'duplicate ITEM: TIME item'),
+        (
+            _frame(0, 0.0) + 'ITEM: TIME\n1\n' + _frame(10, 2.0),
+            'duplicate ITEM: TIME item',
+        ),
         (_frame(0, units='metal real'), 'invalid ITEM: UNITS value'),
     ]
     for text, needle in cases:
         path = _write(text)
         try:
             from lammps_post.parsers import DumpReader
+
             try:
                 DumpReader(path)
             except ValueError as exc:
@@ -192,8 +220,11 @@ def test_inconsistent_items_raise_on_every_path():
 def test_blank_lines_between_items_agree_on_every_path():
     """Blank lines between preamble items parse the same on all paths."""
     require_numpy()
-    second = _frame(10, 1.5, 'metal').replace('ITEM: TIME', '\nITEM: TIME').replace(
-        '1.5\nITEM: TIMESTEP', '1.5\n\nITEM: TIMESTEP')
+    second = (
+        _frame(10, 1.5, 'metal')
+        .replace('ITEM: TIME', '\nITEM: TIME')
+        .replace('1.5\nITEM: TIMESTEP', '1.5\n\nITEM: TIMESTEP')
+    )
     path = _write(_frame(0, 0.5, 'metal') + second)
     try:
         for name, frames in _paths(path).items():
@@ -212,8 +243,10 @@ def test_repeated_and_trailing_items_raise_on_every_path():
     """Duplicate items and items dangling at end of file raise on all paths."""
     require_numpy()
     cases = [
-        (_frame(0, 0.0, 'metal') + 'ITEM: UNITS\nmetal\n' + _frame(10, 1.0, 'metal'),
-         'duplicate ITEM: UNITS item before frame 1'),
+        (
+            _frame(0, 0.0, 'metal') + 'ITEM: UNITS\nmetal\n' + _frame(10, 1.0, 'metal'),
+            'duplicate ITEM: UNITS item before frame 1',
+        ),
         (_frame(0, 0.0, 'metal') + 'ITEM: UNITS\nmetal\n', 'end of file'),
         (_frame(0, 0.0) + 'ITEM: TIME\n1.0\n\n', 'end of file'),
     ]
@@ -229,6 +262,7 @@ def test_units_item_without_timestep_is_still_invalid():
     """ITEM: UNITS alone does not make a header without ITEM: TIMESTEP valid."""
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     path = _write('ITEM: UNITS\nmetal\nITEM: ATOMS id type x y z\n' + ROWS)
     try:
         try:
@@ -243,9 +277,11 @@ def test_units_item_without_timestep_is_still_invalid():
 
 # --- session integration ---------------------------------------------------
 
+
 def _shell():
     """Return a noninteractive shell."""
     from lammps_post.shell import LammpsPostShell
+
     shell = LammpsPostShell()
     shell.noninteractive = True
     return shell
@@ -310,7 +346,9 @@ def test_dump_units_conflicting_with_input_units_roll_back():
         try:
             _load(shell, 'dump', dump)
         except ValueError as exc:
-            assert 'Conflicting explicit units' in str(exc) and 'ITEM: UNITS' in str(exc), exc
+            assert 'Conflicting explicit units' in str(exc) and 'ITEM: UNITS' in str(
+                exc
+            ), exc
         else:
             raise AssertionError('expected ValueError')
         assert shell.state.dump_path is None and shell.state._dump_units is None
@@ -344,7 +382,9 @@ def test_guessed_dt_is_dropped_when_dump_units_contradict_the_guess():
             if guess == units:
                 assert md.dt_fs.status == 'guessed', (units, md.dt_fs)
             else:
-                assert md.dt_fs.value is None and md.dt_fs.status == 'unresolved', md.dt_fs
+                assert md.dt_fs.value is None and md.dt_fs.status == 'unresolved', (
+                    md.dt_fs
+                )
                 assert 'heuristic guessed' in md.dt_fs.note, md.dt_fs.note
                 assert state.ff_info['dt_fs'] is None
 

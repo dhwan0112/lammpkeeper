@@ -1,4 +1,5 @@
 """Stage 1 dispatcher: top-level lkpr routing + verbatim delegation to sub-CLIs."""
+
 import io
 import contextlib
 
@@ -61,6 +62,7 @@ def test_unified_session_switches_and_keeps_state():
     import os
     import tempfile
     import lammpkeeper.shell as lk
+
     tmp = tempfile.mkdtemp(prefix='lkpr_hist_')
     saved = lk._HISTFILE
     lk._HISTFILE = os.path.join(tmp, 'lkpr')
@@ -74,14 +76,14 @@ def test_unified_session_switches_and_keeps_state():
             pre.cmdqueue = ['set temperature 500', 'post', 'back']
             # Queues drive real navigation deterministically without interactive input.
             post.cmdqueue = ['set dpi 300', 'prep']
-            assert sh._run('prep') is False          # back -> menu
+            assert sh._run('prep') is False  # back -> menu
             assert pre.state.temperature == 500 and post.state.dpi == 300
-            assert sh._shell('post') is post          # same instance, state kept
-            sh.onecmd('post set dpi 200')            # one-shot command from the menu
+            assert sh._shell('post') is post  # same instance, state kept
+            sh.onecmd('post set dpi 200')  # one-shot command from the menu
             assert post.state.dpi == 200
             post.cmdqueue = ['prep']
             pre.cmdqueue = ['quit']
-            assert sh.onecmd('post') is True          # quit inside a shell ends lkpr
+            assert sh.onecmd('post') is True  # quit inside a shell ends lkpr
         text = out.getvalue()
         assert 'LAMMPS-PRE' in text and 'LAMMPS-POST' in text
     finally:
@@ -91,6 +93,7 @@ def test_unified_session_switches_and_keeps_state():
 def test_switch_commands_need_unified_session():
     """A standalone shell explains unavailable host navigation without exiting."""
     from lammps_pre.shell import LammpsPreShell
+
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         assert not LammpsPreShell().onecmd('post')

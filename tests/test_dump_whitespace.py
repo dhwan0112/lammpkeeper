@@ -47,6 +47,7 @@ def _dump(rows):
 def _reader(path, columns, force_numpy):
     """Build a reader; force_numpy detaches the native parser from it."""
     from lammps_post import parsers
+
     reader = parsers.DumpReader(path, columns=columns)
     if force_numpy:
         reader._native = None
@@ -94,13 +95,17 @@ def _with_file(text, fn):
 def _require_native():
     """Skip the calling test when the native parser is not built."""
     from lammps_post import parsers
+
     require(parsers._native is not None, NATIVE_MISSING)
 
 
 def _forbid_loadtxt():
     """Patch so a native test cannot pass by falling back to the NumPy reader."""
     import numpy as np
-    return mock.patch.object(np, 'loadtxt', side_effect=AssertionError('forbidden native fallback'))
+
+    return mock.patch.object(
+        np, 'loadtxt', side_effect=AssertionError('forbidden native fallback')
+    )
 
 
 def _check_foreign_rejected(force_numpy):
@@ -111,6 +116,7 @@ def _check_foreign_rejected(force_numpy):
         assert len(bad.split()) == 6, (label, bad)
         text = _dump([ROWS[0], bad])
         for columns in (None, ('x', 'y', 'z')):
+
             def run(path):
                 """Expect the located ValueError from every access path."""
                 for name, thunk in _access_paths(path, columns, force_numpy):
@@ -122,7 +128,10 @@ def _check_foreign_rejected(force_numpy):
                         assert 'row 2' in msg, msg
                         assert f'U+{ord(sep):04X}' in msg, msg
                         continue
-                    raise AssertionError(f'{name}: {label} separator accepted, columns={columns}')
+                    raise AssertionError(
+                        f'{name}: {label} separator accepted, columns={columns}'
+                    )
+
             _with_file(text, run)
 
 
@@ -131,10 +140,12 @@ def _tab_results(force_numpy):
     text = _dump([row.replace(' ', '\t') for row in ROWS])
     results = {}
     for columns in (None, ('x', 'y', 'z')):
+
         def run(path):
             """Collect the atoms array from every access path."""
             for name, thunk in _access_paths(path, columns, force_numpy):
                 results[(columns, name)] = thunk()['atoms'].copy()
+
         _with_file(text, run)
     return results
 
@@ -142,6 +153,7 @@ def _tab_results(force_numpy):
 def _expected(columns):
     """The atoms array ROWS should parse to, projected to `columns` if given."""
     import numpy as np
+
     expected = np.array([r.split() for r in ROWS], dtype=float)
     return expected if columns is None else expected[:, 2:5]
 
@@ -168,20 +180,39 @@ def test_foreign_separator_rejected_under_c_locale():
     subclass) from the layout preflight on every access path.
     """
     require_numpy()
-    code = ('import locale, sys\n'
-            f'sys.path.insert(0, {os.path.join(REPO_ROOT, "tests")!r})\n'
-            'print(locale.getpreferredencoding(False))\n'
-            'import test_dump_whitespace as t\n'
-            't._check_foreign_rejected(True)\n'
-            'print("rejected on every path")\n')
-    env = {**os.environ, 'LC_ALL': 'C', 'LANG': 'C', 'LC_CTYPE': 'C',
-           'PYTHONUTF8': '0', 'PYTHONCOERCECLOCALE': '0'}
-    proc = subprocess.run([sys.executable, '-c', code], cwd=REPO_ROOT, env=env,
-                          capture_output=True, encoding='utf-8', errors='replace')
+    code = (
+        'import locale, sys\n'
+        f'sys.path.insert(0, {os.path.join(REPO_ROOT, "tests")!r})\n'
+        'print(locale.getpreferredencoding(False))\n'
+        'import test_dump_whitespace as t\n'
+        't._check_foreign_rejected(True)\n'
+        'print("rejected on every path")\n'
+    )
+    env = {
+        **os.environ,
+        'LC_ALL': 'C',
+        'LANG': 'C',
+        'LC_CTYPE': 'C',
+        'PYTHONUTF8': '0',
+        'PYTHONCOERCECLOCALE': '0',
+    }
+    proc = subprocess.run(
+        [sys.executable, '-c', code],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        encoding='utf-8',
+        errors='replace',
+    )
     encoding = proc.stdout.split('\n', 1)[0]
-    require('utf' not in encoding.lower(), f'host keeps a UTF-8 locale under LC_ALL=C ({encoding})')
-    assert proc.returncode == 0 and 'rejected on every path' in proc.stdout, \
-        (encoding, proc.stderr[-800:])
+    require(
+        'utf' not in encoding.lower(),
+        f'host keeps a UTF-8 locale under LC_ALL=C ({encoding})',
+    )
+    assert proc.returncode == 0 and 'rejected on every path' in proc.stdout, (
+        encoding,
+        proc.stderr[-800:],
+    )
 
 
 def test_tab_separated_rows_numpy():
@@ -189,7 +220,11 @@ def test_tab_separated_rows_numpy():
     require_numpy()
     for (columns, name), atoms in _tab_results(True).items():
         expected = _expected(columns)
-        assert atoms.shape == expected.shape and (atoms == expected).all(), (columns, name, atoms)
+        assert atoms.shape == expected.shape and (atoms == expected).all(), (
+            columns,
+            name,
+            atoms,
+        )
 
 
 def test_tab_separated_rows_native_match_numpy():
@@ -201,17 +236,23 @@ def test_tab_separated_rows_native_match_numpy():
     reference = _tab_results(True)
     assert native.keys() == reference.keys()
     for key, atoms in native.items():
-        assert atoms.shape == reference[key].shape and (atoms == reference[key]).all(), key
+        assert (
+            atoms.shape == reference[key].shape and (atoms == reference[key]).all()
+        ), key
 
 
 def test_row_number_follows_splitlines():
     """`_foreign_separator` numbers rows as the width check does: LF, CRLF and CR alike."""
     require_numpy()
     from lammps_post.parsers import _foreign_separator
+
     nbsp = ' '
     for ending in ('\n', '\r\n', '\r'):
         text = ending.join(['1 1 0.1', '2 1' + nbsp + '0.4', '3 1 0.7']) + ending
-        assert _foreign_separator(text) == (2, nbsp), (repr(ending), _foreign_separator(text))
+        assert _foreign_separator(text) == (2, nbsp), (
+            repr(ending),
+            _foreign_separator(text),
+        )
     assert _foreign_separator('1 1 0.1\n2 1 0.4\n' + nbsp) == (3, nbsp)
     assert _foreign_separator('1\x0b1') == (1, '\x0b')
     assert _foreign_separator('1 1\t0.1\r\n2 1 0.4\n') is None

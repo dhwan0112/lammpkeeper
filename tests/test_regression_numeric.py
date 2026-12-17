@@ -6,6 +6,7 @@ and in MIGRATION.md; the current values are not all from the original capture.
 Fast checks run by default; RDF/MSD are slower and opt-in via LKPR_SLOW=1.
 Skips cleanly when numpy or the fixture is unavailable.
 """
+
 import os
 
 import _util  # noqa: F401  (path bootstrap)
@@ -18,10 +19,10 @@ from _util import FIXTURE, have_numpy, noninteractive, section_hash, skip
 # Representation only — the physics fingerprints below are byte-identical
 # across that change, and _guess_o_type still returns 3.
 GOLDEN_FAST = {
-   # Hashes certify reproducibility only; analytic tests supply independent checks.
-   'post_ff_info': 'a89e3dee6928721b',
-   'post_guess_o_type': '4e07408562bedb8b',
-   'spin': 'bf7fa759103f2883',
+    # Hashes certify reproducibility only; analytic tests supply independent checks.
+    'post_ff_info': 'a89e3dee6928721b',
+    'post_guess_o_type': '4e07408562bedb8b',
+    'spin': 'bf7fa759103f2883',
 }
 GOLDEN_SLOW = {
     # AUDIT-20261027, explicitly approved by maintainer during this session:
@@ -53,6 +54,7 @@ def _available():
 def _load_state():
     """Load the committed ACE example through the same shell path used by users."""
     from lammps_post.shell import LammpsPostShell
+
     sh = LammpsPostShell()
     with noninteractive():
         sh.do_load(f'dump {FIXTURE}')
@@ -64,6 +66,7 @@ def test_numeric_regression_fast():
     if not _available():
         skip('numpy not installed or fixture not found')
     from lammps_post import analysis as A
+
     s = _load_state()
     assert section_hash(dict(s.ff_info)) == GOLDEN_FAST['post_ff_info']
     assert section_hash(s._guess_o_type()) == GOLDEN_FAST['post_guess_o_type']
@@ -78,9 +81,11 @@ def test_numeric_regression_rdf_msd_slow():
     if not _available():
         skip('numpy not installed or fixture not found')
     from lammps_post import analysis as A
+
     s = _load_state()
     f, ci = s.dump_frames, s.dump_col_idx
     from lammps_post.parsers import pbc_from_boundary
+
     pbc = pbc_from_boundary(f.reader.boundary)
     assert pbc == (True, True, True), 'the ACE reference trajectory is bulk, not a slab'
     # section_hash rounds array values to eight decimals before hashing. These
@@ -88,8 +93,13 @@ def test_numeric_regression_rdf_msd_slow():
     rdf = A.compute_rdf(f, ci, type_a=1, type_b=3, z_pbc=True)
     # Fingerprint the numeric result only; frame_window is provenance metadata
     # (which frames were averaged) and must not perturb the arithmetic golden.
-    assert section_hash({k: rdf[k] for k in ('r', 'g', 'label', 'n_frames')}) == GOLDEN_SLOW['rdf_FeUp_O']
+    assert (
+        section_hash({k: rdf[k] for k in ('r', 'g', 'label', 'n_frames')})
+        == GOLDEN_SLOW['rdf_FeUp_O']
+    )
     msd_o = A.analyze_msd(f, ci, species_type=3, dt_fs=s.dt_fs, pbc=pbc)
     msd_fe = A.analyze_msd(f, ci, species_type=1, dt_fs=s.dt_fs, pbc=pbc)
     assert section_hash({k: msd_o[k] for k in ('time', 'msd')}) == GOLDEN_SLOW['msd_O']
-    assert section_hash({k: msd_fe[k] for k in ('time', 'msd')}) == GOLDEN_SLOW['msd_FeUp']
+    assert (
+        section_hash({k: msd_fe[k] for k in ('time', 'msd')}) == GOLDEN_SLOW['msd_FeUp']
+    )

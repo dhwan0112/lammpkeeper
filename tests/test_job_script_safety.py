@@ -4,6 +4,7 @@ No scheduler, MPI, LAMMPS, NumPy, ASE or pytest is required. Only the rendered
 test copy's scratch root and module initialization are substituted; production
 site defaults remain untouched. Filesystem effects stay inside temporary directories.
 """
+
 import contextlib
 from pathlib import Path
 import subprocess
@@ -58,14 +59,20 @@ def _run_job(failure='', lammps_status=0):
         state = PreState()
         state.lammps_bin = str(bin_dir / 'lmp')
         names = get_filenames(state)
-        for name in (names['input'], names['data'], names['regions'],
-                     state.ff['potential_file']):
+        for name in (
+            names['input'],
+            names['data'],
+            names['regions'],
+            state.ff['potential_file'],
+        ):
             (work / name).write_text('staged input: ' + name + '\n')
 
         _executable(bin_dir / 'lmp', 'exit 0\n')
         # MPI is a payload-producing stub; no scheduler, real MPI or LAMMPS is invoked.
         _executable(bin_dir / 'module', 'exit 0\n')
-        _executable(bin_dir / 'mpirun', '''
+        _executable(
+            bin_dir / 'mpirun',
+            '''
 printf 'mpirun\\n' >> "$TEST_EVENTS"
 printf '%s\\n' "$PWD" > "$TEST_MARKER"
 printf 'trajectory payload\\n' > trajectory.out
@@ -74,8 +81,11 @@ mkdir -p nested .hidden-output
 printf 'nested payload\\n' > nested/frame.out
 printf 'hidden directory payload\\n' > .hidden-output/frame.out
 exit "$TEST_LAMMPS_STATUS"
-''')
-        _executable(bin_dir / 'cp', '''
+''',
+        )
+        _executable(
+            bin_dir / 'cp',
+            '''
 dest="${!#}"
 dest="${dest%/}"
 printf 'cp -> %s\\n' "$dest" >> "$TEST_EVENTS"
@@ -94,8 +104,11 @@ elif [[ "$TEST_FAILURE" == copyback_cp || "$TEST_FAILURE" == archive_cp ]]; then
     exit 72
 fi
 exec /bin/cp "$@"
-''')
-        _executable(bin_dir / 'mkdir', '''
+''',
+        )
+        _executable(
+            bin_dir / 'mkdir',
+            '''
 dest="${!#}"
 dest="${dest%/}"
 printf 'mkdir -> %s\\n' "$dest" >> "$TEST_EVENTS"
@@ -106,15 +119,19 @@ if [[ "$TEST_FAILURE" == stage_mkdir && "$dest" == "$TEST_SCRATCH" ]] ||
     exit 73
 fi
 exec /bin/mkdir "$@"
-''')
-        _executable(bin_dir / 'rm', '''
+''',
+        )
+        _executable(
+            bin_dir / 'rm',
+            '''
 printf 'rm\\n' >> "$TEST_EVENTS"
 if [[ "$TEST_FAILURE" == cleanup_rm ]]; then
     echo "injected cleanup rm failure" >&2
     exit 75
 fi
 exec /bin/rm "$@"
-''')
+''',
+        )
         # cd is a shell builtin, so inject its failure through Bash's startup file.
         bash_env = root / 'bash_env'
         bash_env.write_text('''
@@ -132,38 +149,62 @@ cd() {
 }
 ''')
         env = {
-            'HOME': str(home), 'USER': 'test-user',
+            'HOME': str(home),
+            'USER': 'test-user',
             'PATH': str(bin_dir) + ':/usr/bin:/bin',
-            'PBS_O_WORKDIR': str(work), 'PBS_JOBID': 'hpc1-job',
+            'PBS_O_WORKDIR': str(work),
+            'PBS_JOBID': 'hpc1-job',
             'LKPR_SCRATCH': str(scratch),
-            'BASH_ENV': str(bash_env), 'TEST_FAILURE': failure,
+            'BASH_ENV': str(bash_env),
+            'TEST_FAILURE': failure,
             'TEST_LAMMPS_STATUS': str(lammps_status),
-            'TEST_SCRATCH': str(scratch), 'TEST_ARCHIVE': str(archive),
+            'TEST_SCRATCH': str(scratch),
+            'TEST_ARCHIVE': str(archive),
             'TEST_INPUT': str(work / names['input']),
             'TEST_REQUIRED': str(work / names['regions']),
-            'TEST_EVENTS': str(events), 'TEST_MARKER': str(marker),
+            'TEST_EVENTS': str(events),
+            'TEST_MARKER': str(marker),
         }
         if failure == 'relative_scratch':
             env['LKPR_SCRATCH'] = 'relative scratch'
         rendered = render_run_script(None, state)
-        syntax = subprocess.run(['/bin/bash', '-n'], input=rendered, text=True,
-                                capture_output=True, env=env, timeout=10)
+        syntax = subprocess.run(
+            ['/bin/bash', '-n'],
+            input=rendered,
+            text=True,
+            capture_output=True,
+            env=env,
+            timeout=10,
+        )
         assert syntax.returncode == 0, syntax.stderr
         assert '/hpctmp/' in rendered, 'update test isolation for new scratch root'
         rendered = rendered.replace('/hpctmp/', str(scratch_root) + '/')
         # Only the test copy is redirected; production rendering and templates stay intact.
         rendered = rendered.replace(
             'source /etc/profile.d/modules.sh 2>/dev/null || true',
-            ': # test-only: do not initialize site environment')
+            ': # test-only: do not initialize site environment',
+        )
         script = root / 'run.sh'
         script.write_text(rendered)
-        result = subprocess.run(['/bin/bash', str(script)], cwd=work, env=env,
-                                text=True, capture_output=True, timeout=15)
+        result = subprocess.run(
+            ['/bin/bash', str(script)],
+            cwd=work,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=15,
+        )
         log = (work / 'run.log').read_text()
-        yield SimpleNamespace(result=result, work=work, scratch=scratch,
-                              archive=archive, marker=marker, log=log,
-                              existing_target=existing_target,
-                              events=events.read_text() if events.exists() else '')
+        yield SimpleNamespace(
+            result=result,
+            work=work,
+            scratch=scratch,
+            archive=archive,
+            marker=marker,
+            log=log,
+            existing_target=existing_target,
+            events=events.read_text() if events.exists() else '',
+        )
 
 
 def _assert_outputs(destination):
@@ -186,8 +227,11 @@ def _assert_preserved(job):
     assert job.result.returncode != 0, f'failure reported as exit 0: {job.log}'
     assert 'Success:' not in job.log, job.log
     assert str(job.scratch) in job.log, 'recovery log must identify scratch path'
-    assert 'preserv' in job.log.lower() or 'retain' in job.log.lower() or \
-        'kept' in job.log.lower(), 'recovery log must say scratch was kept'
+    assert (
+        'preserv' in job.log.lower()
+        or 'retain' in job.log.lower()
+        or 'kept' in job.log.lower()
+    ), 'recovery log must say scratch was kept'
 
 
 def test_success_copies_hidden_outputs_before_cleanup():
@@ -296,10 +340,12 @@ def _assert_existing_scratch_rejected(failure):
     with _run_job(failure) as job:
         assert not job.marker.exists(), f'LAMMPS reused existing scratch: {job.log}'
         assert job.result.returncode != 0, job.log
-        assert (job.existing_target / 'previous-result').read_text() == \
-            'do not overwrite\n'
-        assert sorted(path.name for path in job.existing_target.iterdir()) == \
-            ['previous-result'], 'existing scratch contents were changed'
+        assert (
+            job.existing_target / 'previous-result'
+        ).read_text() == 'do not overwrite\n'
+        assert sorted(path.name for path in job.existing_target.iterdir()) == [
+            'previous-result'
+        ], 'existing scratch contents were changed'
         assert 'Success:' not in job.log, job.log
         assert str(job.scratch) in job.log, 'rejection must identify scratch path'
         if failure == 'symlink_scratch':

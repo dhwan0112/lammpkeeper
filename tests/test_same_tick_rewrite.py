@@ -9,9 +9,18 @@ from _util import require_numpy
 
 def _dump(tag):
     rows = ['1 1 5 -5 3', '2 2 6 -4 %s' % tag]
-    lines = ['ITEM: TIMESTEP', '0', 'ITEM: NUMBER OF ATOMS', '2',
-             'ITEM: BOX BOUNDS pp pp pp', '0 10', '0 10', '0 10',
-             'ITEM: ATOMS id type x y z', *rows]
+    lines = [
+        'ITEM: TIMESTEP',
+        '0',
+        'ITEM: NUMBER OF ATOMS',
+        '2',
+        'ITEM: BOX BOUNDS pp pp pp',
+        '0 10',
+        '0 10',
+        '0 10',
+        'ITEM: ATOMS id type x y z',
+        *rows,
+    ]
     return ''.join(line.ljust(60) + '\n' for line in lines)
 
 
@@ -22,8 +31,14 @@ def _pin_ctime(path, ctime_ns):
         st = real(target, *args, **kwargs)
         if os.fspath(target) != os.fspath(path):
             return st
-        return SimpleNamespace(st_dev=st.st_dev, st_ino=st.st_ino, st_size=st.st_size,
-                               st_mtime_ns=st.st_mtime_ns, st_ctime_ns=ctime_ns)
+        return SimpleNamespace(
+            st_dev=st.st_dev,
+            st_ino=st.st_ino,
+            st_size=st.st_size,
+            st_mtime_ns=st.st_mtime_ns,
+            st_ctime_ns=ctime_ns,
+        )
+
     return mock.patch('lammps_post.parsers.os.stat', side_effect=stat)
 
 
@@ -40,6 +55,7 @@ def _rewrite_same_tick(path, text):
 def test_same_tick_rewrite_rejects_stale_index():
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'racy.dump'
         path.write_text(_dump('3'))
@@ -49,7 +65,11 @@ def test_same_tick_rewrite_rejects_stale_index():
         _rewrite_same_tick(path, _dump('4'))
         with _pin_ctime(path, ctime):
             fresh = DumpReader(path)
-            with mock.patch.object(fresh, '_parse_block', side_effect=AssertionError('atom parsing forbidden')):
+            with mock.patch.object(
+                fresh,
+                '_parse_block',
+                side_effect=AssertionError('atom parsing forbidden'),
+            ):
                 try:
                     fresh.read_frame(old_index, 0)
                 except ValueError as exc:
@@ -73,6 +93,7 @@ def test_same_tick_rewrite_rejects_stale_index():
 def test_unchanged_racy_source_is_accepted():
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'racy.dump'
         path.write_text(_dump('3'))
@@ -86,12 +107,16 @@ def test_unchanged_racy_source_is_accepted():
 def test_old_source_never_computes_digest():
     require_numpy()
     from lammps_post.parsers import DumpReader
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'old.dump'
         path.write_text(_dump('3'))
         old = os.stat(path).st_mtime_ns - 3600 * 10**9
         os.utime(path, ns=(old, old))
-        with mock.patch('lammps_post.parsers._content_digest', side_effect=AssertionError('digest forbidden')):
+        with mock.patch(
+            'lammps_post.parsers._content_digest',
+            side_effect=AssertionError('digest forbidden'),
+        ):
             original = DumpReader(path)
             index = original.index()
             original._check_source()
@@ -101,17 +126,23 @@ def test_old_source_never_computes_digest():
 
 def _counted():
     from lammps_post import parsers
-    return mock.patch('lammps_post.parsers._content_digest', wraps=parsers._content_digest)
+
+    return mock.patch(
+        'lammps_post.parsers._content_digest', wraps=parsers._content_digest
+    )
 
 
 def _later(path, extra_ns):
-    return mock.patch('lammps_post.parsers.time.time_ns',
-                      return_value=os.stat(path).st_mtime_ns + extra_ns)
+    return mock.patch(
+        'lammps_post.parsers.time.time_ns',
+        return_value=os.stat(path).st_mtime_ns + extra_ns,
+    )
 
 
 def test_racy_signature_upgrades_after_margin_and_stops_hashing():
     require_numpy()
     from lammps_post.parsers import DumpReader, _RACY_MARGIN_NS
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'racy.dump'
         path.write_text(_dump('3'))
@@ -132,6 +163,7 @@ def test_racy_signature_upgrades_after_margin_and_stops_hashing():
 def test_racy_signature_keeps_hashing_inside_margin():
     require_numpy()
     from lammps_post.parsers import DumpReader, _RACY_MARGIN_NS
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'racy.dump'
         path.write_text(_dump('3'))
@@ -146,6 +178,7 @@ def test_racy_signature_keeps_hashing_inside_margin():
 def test_rewrite_before_upgrade_is_detected_and_upgraded_index_is_accepted():
     require_numpy()
     from lammps_post.parsers import DumpReader, _RACY_MARGIN_NS
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'racy.dump'
         path.write_text(_dump('3'))

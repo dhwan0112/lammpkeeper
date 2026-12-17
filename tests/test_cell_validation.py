@@ -7,6 +7,7 @@ wrong reference geometry from a CIF was an invalid cell that
 ``_cell_from_params`` silently clipped (negative volume residual -> flat cell)
 or that ``parse_cif`` silently defaulted (angle ``0`` or ``?`` -> 90 degrees).
 """
+
 import math
 import os
 import tempfile
@@ -30,9 +31,19 @@ def _raises(call, *fragments):
 def _lengths_and_angles(cell):
     """Recover (a, b, c, alpha, beta, gamma) in Å/degrees from a 3x3 row cell."""
     import numpy as np
+
     a, b, c = (np.linalg.norm(v) for v in cell)
-    angle = lambda u, v: math.degrees(math.acos(float(np.dot(u, v) / (np.linalg.norm(u) * np.linalg.norm(v)))))
-    return (a, b, c, angle(cell[1], cell[2]), angle(cell[0], cell[2]), angle(cell[0], cell[1]))
+    angle = lambda u, v: math.degrees(
+        math.acos(float(np.dot(u, v) / (np.linalg.norm(u) * np.linalg.norm(v))))
+    )
+    return (
+        a,
+        b,
+        c,
+        angle(cell[1], cell[2]),
+        angle(cell[0], cell[2]),
+        angle(cell[0], cell[1]),
+    )
 
 
 def test_valid_cells_round_trip_and_match_the_builtin_constructions():
@@ -42,21 +53,34 @@ def test_valid_cells_round_trip_and_match_the_builtin_constructions():
     import numpy as np
     from lammps_post.references import _cell_from_params, _cubic_cell, _hexagonal_cell
 
-    np.testing.assert_allclose(_cell_from_params(2.8665, 2.8665, 2.8665, 90, 90, 90),
-                               _cubic_cell(2.8665), atol=1e-12)
-    np.testing.assert_allclose(_cell_from_params(5.038, 5.038, 13.772, 90, 90, 120),
-                               _hexagonal_cell(5.038, 13.772), atol=1e-12)
+    np.testing.assert_allclose(
+        _cell_from_params(2.8665, 2.8665, 2.8665, 90, 90, 90),
+        _cubic_cell(2.8665),
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        _cell_from_params(5.038, 5.038, 13.772, 90, 90, 120),
+        _hexagonal_cell(5.038, 13.772),
+        atol=1e-12,
+    )
     # Triclinic: recovered lengths/angles and the analytic volume are the
     # oracle; the matrix must be lower triangular with positive c_z.
     params = (4.1, 5.3, 6.7, 71.0, 83.5, 112.0)
     cell = _cell_from_params(*params)
     np.testing.assert_allclose(_lengths_and_angles(cell), params, atol=1e-9)
     ca, cb, cg = (math.cos(math.radians(x)) for x in params[3:])
-    volume = params[0] * params[1] * params[2] * math.sqrt(1 - ca**2 - cb**2 - cg**2 + 2 * ca * cb * cg)
+    volume = (
+        params[0]
+        * params[1]
+        * params[2]
+        * math.sqrt(1 - ca**2 - cb**2 - cg**2 + 2 * ca * cb * cg)
+    )
     np.testing.assert_allclose(np.linalg.det(cell), volume, rtol=1e-12)
     assert cell[0, 1] == cell[0, 2] == cell[1, 2] == 0 and cell[2, 2] > 0
     # Integer and string-free numeric inputs are accepted as numbers.
-    np.testing.assert_allclose(_cell_from_params(2, 2, 2, 90, 90, 90), _cubic_cell(2.0), atol=1e-12)
+    np.testing.assert_allclose(
+        _cell_from_params(2, 2, 2, 90, 90, 90), _cubic_cell(2.0), atol=1e-12
+    )
     # A thin but valid cell (alpha + beta > gamma) is built, not clipped.
     thin = _cell_from_params(1, 1, 1, 10, 10, 19)
     assert np.linalg.det(thin) > 0.01
@@ -82,8 +106,14 @@ def test_invalid_parameters_are_rejected_not_clipped():
         ((1, 1, 1, 90, 90, b'90'), 'cell parameter gamma must be a number'),
         ((1, 1, 1, 0, 90, 90), 'cell angle alpha must lie strictly between 0 and 180'),
         ((1, 1, 1, 90, 180, 90), 'cell angle beta must lie strictly between 0 and 180'),
-        ((1, 1, 1, 90, 90, -30), 'cell angle gamma must lie strictly between 0 and 180'),
-        ((1, 1, 1, 90, 90, 200), 'cell angle gamma must lie strictly between 0 and 180'),
+        (
+            (1, 1, 1, 90, 90, -30),
+            'cell angle gamma must lie strictly between 0 and 180',
+        ),
+        (
+            (1, 1, 1, 90, 90, 200),
+            'cell angle gamma must lie strictly between 0 and 180',
+        ),
         ((1, 1, 1, 90, 90, float('nan')), 'cell parameter gamma must be finite'),
         # Angle triples with no positive-volume cell: previously clipped to a
         # flat cell (zero c_z) without any signal.
@@ -142,41 +172,116 @@ def test_cif_cell_parameters_are_validated_not_defaulted():
         crystal = parse_cif(_write(tmp, 'absent.cif', _CIF.format(angles='')))
         np.testing.assert_allclose(crystal['cell'], np.eye(3) * 4.0, atol=1e-12)
         # An explicit 90 is the same as the default.
-        crystal = parse_cif(_write(tmp, 'ninety.cif', _CIF.format(
-            angles='_cell_angle_alpha 90\n_cell_angle_beta 90.0(0)\n_cell_angle_gamma 90')))
+        crystal = parse_cif(
+            _write(
+                tmp,
+                'ninety.cif',
+                _CIF.format(
+                    angles='_cell_angle_alpha 90\n_cell_angle_beta 90.0(0)\n_cell_angle_gamma 90'
+                ),
+            )
+        )
         np.testing.assert_allclose(crystal['cell'], np.eye(3) * 4.0, atol=1e-12)
         # Angle 0 used to pass through `or 90.0` as 90 degrees, for each angle.
         for name in ('alpha', 'beta', 'gamma'):
-            _raises(lambda: parse_cif(_write(tmp, 'zero.cif', _CIF.format(angles=f'_cell_angle_{name} 0'))),
-                    'CIF cell parameters are invalid', f'cell angle {name}')
+            _raises(
+                lambda: parse_cif(
+                    _write(tmp, 'zero.cif', _CIF.format(angles=f'_cell_angle_{name} 0'))
+                ),
+                'CIF cell parameters are invalid',
+                f'cell angle {name}',
+            )
         # Boundary triple that rounds to a positive residual.
-        _raises(lambda: parse_cif(_write(tmp, 'rhombo.cif', _CIF.format(
-            angles='_cell_angle_alpha 120\n_cell_angle_beta 120\n_cell_angle_gamma 120'))),
-                'CIF cell parameters are invalid', 'positive volume')
+        _raises(
+            lambda: parse_cif(
+                _write(
+                    tmp,
+                    'rhombo.cif',
+                    _CIF.format(
+                        angles='_cell_angle_alpha 120\n_cell_angle_beta 120\n_cell_angle_gamma 120'
+                    ),
+                )
+            ),
+            'CIF cell parameters are invalid',
+            'positive volume',
+        )
         # The CIF unknown markers and non-numeric text are not numbers.
         for marker in ('?', '.', 'ninety'):
-            _raises(lambda: parse_cif(_write(tmp, 'unknown.cif',
-                                             _CIF.format(angles=f'_cell_angle_alpha {marker}'))),
-                    '_cell_angle_alpha', 'is not a number')
-        _raises(lambda: parse_cif(_write(tmp, 'badlen.cif',
-                                         _CIF.format(angles='').replace('_cell_length_b 4.0', '_cell_length_b ?'))),
-                '_cell_length_b', 'is not a number')
+            _raises(
+                lambda: parse_cif(
+                    _write(
+                        tmp,
+                        'unknown.cif',
+                        _CIF.format(angles=f'_cell_angle_alpha {marker}'),
+                    )
+                ),
+                '_cell_angle_alpha',
+                'is not a number',
+            )
+        _raises(
+            lambda: parse_cif(
+                _write(
+                    tmp,
+                    'badlen.cif',
+                    _CIF.format(angles='').replace(
+                        '_cell_length_b 4.0', '_cell_length_b ?'
+                    ),
+                )
+            ),
+            '_cell_length_b',
+            'is not a number',
+        )
         # Geometrically impossible angle triple.
-        _raises(lambda: parse_cif(_write(tmp, 'flat.cif', _CIF.format(
-            angles='_cell_angle_alpha 170\n_cell_angle_beta 170\n_cell_angle_gamma 170'))),
-                'CIF cell parameters are invalid', 'positive volume')
+        _raises(
+            lambda: parse_cif(
+                _write(
+                    tmp,
+                    'flat.cif',
+                    _CIF.format(
+                        angles='_cell_angle_alpha 170\n_cell_angle_beta 170\n_cell_angle_gamma 170'
+                    ),
+                )
+            ),
+            'CIF cell parameters are invalid',
+            'positive volume',
+        )
         # Negative length with an uncertainty suffix.
-        _raises(lambda: parse_cif(_write(tmp, 'neg.cif',
-                                         _CIF.format(angles='').replace('_cell_length_c 4.0', '_cell_length_c -4.0(2)'))),
-                'cell length c must be positive')
+        _raises(
+            lambda: parse_cif(
+                _write(
+                    tmp,
+                    'neg.cif',
+                    _CIF.format(angles='').replace(
+                        '_cell_length_c 4.0', '_cell_length_c -4.0(2)'
+                    ),
+                )
+            ),
+            'cell length c must be positive',
+        )
         # An absent length is still reported as missing (None), as before.
-        assert parse_cif(_write(tmp, 'missing.cif',
-                                _CIF.format(angles='').replace('_cell_length_a 4.0\n', ''))) is None
+        assert (
+            parse_cif(
+                _write(
+                    tmp,
+                    'missing.cif',
+                    _CIF.format(angles='').replace('_cell_length_a 4.0\n', ''),
+                )
+            )
+            is None
+        )
         # A valid triclinic CIF builds the same cell as the direct constructor.
-        text = _CIF.format(angles='_cell_angle_alpha 71.0(3)\n_cell_angle_beta 83.5\n_cell_angle_gamma 112')
-        text = text.replace('_cell_length_b 4.0', '_cell_length_b 5.3').replace('_cell_length_c 4.0', '_cell_length_c 6.7')
+        text = _CIF.format(
+            angles='_cell_angle_alpha 71.0(3)\n_cell_angle_beta 83.5\n_cell_angle_gamma 112'
+        )
+        text = text.replace('_cell_length_b 4.0', '_cell_length_b 5.3').replace(
+            '_cell_length_c 4.0', '_cell_length_c 6.7'
+        )
         crystal = parse_cif(_write(tmp, 'tri.cif', text))
-        np.testing.assert_allclose(_lengths_and_angles(crystal['cell']), (4.0, 5.3, 6.7, 71.0, 83.5, 112.0), atol=1e-9)
+        np.testing.assert_allclose(
+            _lengths_and_angles(crystal['cell']),
+            (4.0, 5.3, 6.7, 71.0, 83.5, 112.0),
+            atol=1e-9,
+        )
 
 
 def test_triclinic_cif_reference_matches_the_image_oracle():
@@ -187,6 +292,7 @@ def test_triclinic_cif_reference_matches_the_image_oracle():
     import sys
     import numpy as np
     from lammps_post.references import compute_reference_rdf, parse_cif
+
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from test_reference_images import _brute_force_counts, _counts_from_rdf
 

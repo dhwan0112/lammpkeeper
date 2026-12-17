@@ -16,6 +16,7 @@ Needs ASE (prep's slab builder); skips cleanly without it.
 This is a cross-preset equality guard, not an independent geometry oracle or a
 comparison between ASE and the manual fallback.
 """
+
 import _util  # noqa: F401  (path bootstrap)
 
 FIELDS = ('ace', 'reaxff2010', 'reaxff2015')
@@ -25,6 +26,7 @@ def _have_ase():
     """Probe the optional structure builder rather than passing an unbuilt system."""
     try:
         import ase  # noqa: F401
+
         return True
     except ImportError:
         return False
@@ -38,7 +40,7 @@ def _build(ff):
     import contextlib
 
     s = PreState()
-    assert s.set_ff(ff)          # set_ff, not `s.forcefield = ...`: it loads the preset
+    assert s.set_ff(ff)  # set_ff, not `s.forcefield = ...`: it loads the preset
     s.temperature = 800
     s.nx, s.ny, s.nz = 4, 4, 8
     s.n_o2 = 4

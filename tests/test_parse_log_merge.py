@@ -8,13 +8,15 @@ MD arrays. A separate analytic test still requires genuine MD blocks to merge.
 The fixture expectation checks classification and selection against source rows;
 it does not establish elapsed physical time without confirmed units/timestep.
 """
+
 import os
 
 import _util  # noqa: F401  (path bootstrap)
 from _util import REPO_ROOT, have_numpy, skip
 
-LOG = os.path.join(REPO_ROOT, 'tests', 'fixtures', 'ace_examples',
-                   'regular_MD', 'log.lammps')
+LOG = os.path.join(
+    REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD', 'log.lammps'
+)
 
 
 def _available():
@@ -60,12 +62,15 @@ def test_parse_log_merges_compatible_md_blocks_in_source_order():
     from pathlib import Path
     import tempfile
     from lammps_post.parsers import parse_log
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'log.lammps'
-        path.write_text('run 10\nStep Temp PotEng\n0 300 -10\n10 301 -11\n'
-                        'Loop time of 1 on 1 procs\n'
-                        'run 10\nStep Temp PotEng\n10 301 -11\n20 302 -12\n'
-                        'Loop time of 1 on 1 procs\n')
+        path.write_text(
+            'run 10\nStep Temp PotEng\n0 300 -10\n10 301 -11\n'
+            'Loop time of 1 on 1 procs\n'
+            'run 10\nStep Temp PotEng\n10 301 -11\n20 302 -12\n'
+            'Loop time of 1 on 1 procs\n'
+        )
         log = parse_log(path)
     # Expected samples are read directly from the tiny source log, not another parser path.
     np.testing.assert_array_equal(log['step'], [0, 10, 20])

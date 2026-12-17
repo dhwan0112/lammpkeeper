@@ -6,22 +6,28 @@ the changed file. These tests mutate a real file between frames (append,
 truncate, replace by rename, touch, delete) and require a ValueError before any
 changed content is yielded or any new type is observed.
 """
+
 import os
 from pathlib import Path
 import tempfile
 
 import _util
 
-NATOMS = 400            # ~7 KB per frame: bigger than one text-buffer read
+NATOMS = 400  # ~7 KB per frame: bigger than one text-buffer read
 NFRAMES = 6
 
 
 def _frame(step, type_id=1, natoms=NATOMS):
     """Return one dump frame text; atom i has x = step + i / 1000 and the given type."""
-    rows = ''.join('%d %d %.3f 1.0 1.0\n' % (i + 1, type_id, step + i / 1000.0) for i in range(natoms))
-    return ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n%d\n'
-            'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
-            'ITEM: ATOMS id type x y z\n%s' % (step, natoms, rows))
+    rows = ''.join(
+        '%d %d %.3f 1.0 1.0\n' % (i + 1, type_id, step + i / 1000.0)
+        for i in range(natoms)
+    )
+    return (
+        'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n%d\n'
+        'ITEM: BOX BOUNDS pp pp pp\n0 100\n0 100\n0 100\n'
+        'ITEM: ATOMS id type x y z\n%s' % (step, natoms, rows)
+    )
 
 
 def _write(path, steps=range(NFRAMES), type_id=1):
@@ -32,6 +38,7 @@ def _write(path, steps=range(NFRAMES), type_id=1):
 def _reader(path, **kw):
     """Return a DumpReader for `path` (lazy import keeps skip behaviour in _util)."""
     from lammps_post.parsers import DumpReader
+
     return DumpReader(str(path), **kw)
 
 
@@ -65,12 +72,17 @@ def test_unchanged_stream_is_exact():
             assert abs(f['atoms'][3, 2] - (f['timestep'] + 0.003)) < 1e-9
         assert [f['timestep'] for f in _reader(path, stride=2)] == [0, 2, 4]
         assert [f['timestep'] for f in _reader(path, max_frames=2)] == [0, 1]
-        assert list(_reader(Path(tmp) / 't.dump', columns=['x']))[0]['atoms'].shape == (NATOMS, 1)
+        assert list(_reader(Path(tmp) / 't.dump', columns=['x']))[0]['atoms'].shape == (
+            NATOMS,
+            1,
+        )
 
 
 def test_unchanged_fixture_streams():
     """The committed ACE fixture streams all 350 frames unchanged (no type column)."""
-    _util.require(os.path.exists(_util.FIXTURE) and _util.have_numpy(), 'fixture/numpy missing')
+    _util.require(
+        os.path.exists(_util.FIXTURE) and _util.have_numpy(), 'fixture/numpy missing'
+    )
     reader = _reader(_util.FIXTURE)
     n = sum(1 for _ in reader)
     assert n == 350 and reader.type_ids == frozenset()
@@ -89,7 +101,7 @@ def test_append_new_type_during_iteration():
         with open(path, 'a') as f:
             f.write(_frame(NFRAMES, type_id=2))
         _drain_expect_change(reader, it, path)
-        assert (first['atoms'] == before).all()      # earlier frame untouched
+        assert (first['atoms'] == before).all()  # earlier frame untouched
 
 
 def test_truncate_during_iteration():
@@ -162,6 +174,7 @@ def test_index_read_frame_and_lazyframes_see_change():
     """Indexed reads and LazyFrames (cache off) reject a changed file and publish no type."""
     _util.require(_util.have_numpy(), 'numpy missing')
     from lammps_post.parsers import LazyFrames
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 't.dump'
         _write(path)
@@ -172,10 +185,12 @@ def test_index_read_frame_and_lazyframes_see_change():
         assert frames[1]['timestep'] == 1
         with open(path, 'a') as f:
             f.write(_frame(NFRAMES, type_id=2))
-        for call in (lambda: reader.read_frame(index, NFRAMES - 1),
-                     lambda: reader.index(),
-                     lambda: frames[2],
-                     lambda: list(frames)):
+        for call in (
+            lambda: reader.read_frame(index, NFRAMES - 1),
+            lambda: reader.index(),
+            lambda: frames[2],
+            lambda: list(frames),
+        ):
             try:
                 call()
             except ValueError as exc:
@@ -187,6 +202,7 @@ def test_index_read_frame_and_lazyframes_see_change():
 
 if __name__ == '__main__':
     import traceback
+
     failed = 0
     for name, fn in sorted(list(globals().items())):
         if name.startswith('test_'):

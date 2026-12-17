@@ -31,8 +31,7 @@ import numpy as np
 from lammpkeeper.common.mapping import label_to_type
 from lammpkeeper.io import Box
 from lammpkeeper.core.geometry import minimum_image, to_fractional, unique_image_radius
-from lammps_post import (Q_OXIDIZED_E, NEAR_SURFACE_A,
-                         O2_BOND_CUTOFF_A)
+from lammps_post import Q_OXIDIZED_E, NEAR_SURFACE_A, O2_BOND_CUTOFF_A
 
 
 def _type_ids(selection, name):
@@ -48,10 +47,15 @@ def _type_ids(selection, name):
         try:
             members = list(selection)
         except TypeError:
-            raise ValueError(f'{name} must be an integer or iterable of type IDs') from None
-    if not members or any(isinstance(t, (bool, np.bool_))
-                          or not isinstance(t, (int, np.integer)) or t <= 0
-                          for t in members):
+            raise ValueError(
+                f'{name} must be an integer or iterable of type IDs'
+            ) from None
+    if not members or any(
+        isinstance(t, (bool, np.bool_))
+        or not isinstance(t, (int, np.integer))
+        or t <= 0
+        for t in members
+    ):
         raise ValueError(f'{name} must contain positive integer type IDs')
     return frozenset(map(int, members))
 
@@ -75,9 +79,14 @@ def _typed_cell(frame, analysis):
         raise ValueError(f'{context}: cell must be a Box')
     bounds = np.asarray(cell.bounds, dtype=float)
     matrix = np.asarray(cell.matrix, dtype=float)
-    if (bounds.shape != (3, 2) or matrix.shape != (3, 3)
-            or not np.all(np.isfinite(bounds)) or not np.all(np.isfinite(matrix))
-            or not np.isfinite(cell.volume) or cell.volume <= 0):
+    if (
+        bounds.shape != (3, 2)
+        or matrix.shape != (3, 3)
+        or not np.all(np.isfinite(bounds))
+        or not np.all(np.isfinite(matrix))
+        or not np.isfinite(cell.volume)
+        or cell.volume <= 0
+    ):
         raise ValueError(f'{context}: cell geometry must be finite and positive')
     if 'box' in frame:
         legacy = np.asarray(frame['box'], dtype=float)
@@ -96,7 +105,9 @@ def _typed_cell(frame, analysis):
     if 'triclinic' in frame:
         marker = frame['triclinic']
         if not isinstance(marker, (bool, np.bool_)):
-            raise ValueError(f'{context}: retained triclinic flag must be a boolean scalar')
+            raise ValueError(
+                f'{context}: retained triclinic flag must be a boolean scalar'
+            )
         if bool(marker) != (not cell.is_orthogonal):
             raise ValueError(f'{context}: cell and retained triclinic flag disagree')
     try:
@@ -108,7 +119,9 @@ def _typed_cell(frame, analysis):
     with np.errstate(over='ignore', divide='ignore', invalid='ignore'):
         inverse_volume = np.float64(1.0) / cell.volume
     if not np.isfinite(inverse_volume):
-        raise ValueError(f'{context}: geometry volume is too small for finite density normalization')
+        raise ValueError(
+            f'{context}: geometry volume is too small for finite density normalization'
+        )
     return cell
 
 
@@ -137,8 +150,11 @@ def _guard_slab_frame(frame, analysis):
     Bare legacy frames without tilt retain their old coordinate-only path;
     this helper does not validate every such frame's bounds or z values.
     """
-    if ('cell' in frame or frame.get('triclinic', False)
-            or any(key in frame for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz'))):
+    if (
+        'cell' in frame
+        or frame.get('triclinic', False)
+        or any(key in frame for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz'))
+    ):
         _orthogonal_box(frame, analysis)
 
 
@@ -151,23 +167,39 @@ def _orthogonal_box(frame, analysis):
     """
     cell = _typed_cell(frame, analysis)
     box = np.asarray(frame['box'] if 'box' in frame else cell.bounds, dtype=float)
-    tilted = any(np.any(np.asarray(frame.get(key, 0), dtype=float) != 0)
-                 for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz'))
-    if (box.shape != (3, 2) or tilted or (cell is not None and not cell.is_orthogonal)
-            or (cell is None and frame.get('triclinic', False))):
-        raise ValueError(f"{analysis} timestep {frame['timestep']}: requires orthogonal (3, 2) "
-                         'bounds; triclinic geometry is unsupported')
+    tilted = any(
+        np.any(np.asarray(frame.get(key, 0), dtype=float) != 0)
+        for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz')
+    )
+    if (
+        box.shape != (3, 2)
+        or tilted
+        or (cell is not None and not cell.is_orthogonal)
+        or (cell is None and frame.get('triclinic', False))
+    ):
+        raise ValueError(
+            f"{analysis} timestep {frame['timestep']}: requires orthogonal (3, 2) "
+            'bounds; triclinic geometry is unsupported'
+        )
     lengths = box[:, 1] - box[:, 0]
-    if not np.all(np.isfinite(box)) or not np.all(np.isfinite(lengths)) or np.any(lengths <= 0):
-        raise ValueError(f"{analysis} timestep {frame['timestep']}: box lengths must be finite and positive")
+    if (
+        not np.all(np.isfinite(box))
+        or not np.all(np.isfinite(lengths))
+        or np.any(lengths <= 0)
+    ):
+        raise ValueError(
+            f"{analysis} timestep {frame['timestep']}: box lengths must be finite and positive"
+        )
     return box, lengths
 
 
 def _require_finite_charges(charges, frame, analysis):
     """Reject nonfinite contributing charges; keep empty selections valid."""
     if not np.all(np.isfinite(charges)):
-        raise ValueError(f"{analysis} timestep {frame.get('timestep', 'unknown')}: "
-                         'selected charges contain nonfinite values (NaN/Inf)')
+        raise ValueError(
+            f"{analysis} timestep {frame.get('timestep', 'unknown')}: "
+            'selected charges contain nonfinite values (NaN/Inf)'
+        )
 
 
 def _require_finite_z(z, frame, analysis):
@@ -180,15 +212,18 @@ def _require_finite_z(z, frame, analysis):
     """
     bad = int(np.size(z) - np.count_nonzero(np.isfinite(z)))
     if bad:
-        raise ValueError(f"{analysis} timestep {frame.get('timestep', 'unknown')}: "
-                         f'{bad} selected z coordinate(s) are nonfinite (NaN/Inf); '
-                         'the analysis requires finite z')
+        raise ValueError(
+            f"{analysis} timestep {frame.get('timestep', 'unknown')}: "
+            f'{bad} selected z coordinate(s) are nonfinite (NaN/Inf); '
+            'the analysis requires finite z'
+        )
 
 
 def _is_real(value):
     """Return True for a real Python/NumPy number; bool and str are not numbers here."""
-    return (not isinstance(value, (bool, np.bool_, str))
-            and isinstance(value, (int, float, np.integer, np.floating)))
+    return not isinstance(value, (bool, np.bool_, str)) and isinstance(
+        value, (int, float, np.integer, np.floating)
+    )
 
 
 def _finite_param(value, name, analysis, positive=False):
@@ -225,24 +260,33 @@ def _range_param(z_range, name, analysis):
     except TypeError:
         ends = ()
     if len(ends) != 2 or not all(_is_real(e) for e in ends):
-        raise ValueError(f'{analysis}: {name} must be two finite (lo, hi) numbers, '
-                         f'got {z_range!r}')
+        raise ValueError(
+            f'{analysis}: {name} must be two finite (lo, hi) numbers, got {z_range!r}'
+        )
     lo, hi = float(ends[0]), float(ends[1])
     if not (np.isfinite(lo) and np.isfinite(hi) and lo < hi):
-        raise ValueError(f'{analysis}: {name} must be finite with lo < hi, got {z_range!r}')
+        raise ValueError(
+            f'{analysis}: {name} must be finite with lo < hi, got {z_range!r}'
+        )
     return lo, hi
 
 
 def _count_param(value, name, analysis):
     """Validate a positive integer count (bool, float and str are rejected)."""
-    if (isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer))
-            or value < 1):
-        raise ValueError(f'{analysis}: {name} must be a positive integer, got {value!r}')
+    if (
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, (int, np.integer))
+        or value < 1
+    ):
+        raise ValueError(
+            f'{analysis}: {name} must be a positive integer, got {value!r}'
+        )
     return int(value)
 
 
-def analyze_charge_evolution(frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_OXIDIZED_E,
-                             fe_type=1):
+def analyze_charge_evolution(
+    frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_OXIDIZED_E, fe_type=1
+):
     """
     Track the evolution of Fe atomic partial charges over time.
     Intended for ReaxFF partial charges; mechanically requires only a 'q' column.
@@ -286,11 +330,11 @@ def analyze_charge_evolution(frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_
     z_range = _range_param(z_range, 'z_range', 'Charge evolution')
     q_thr = _finite_param(q_thr, 'q_thr', 'Charge evolution')
     dt_fs = _dt_param(dt_fs, 'Charge evolution')
-    zi = col_idx.get('z')    # z-coordinate column index
+    zi = col_idx.get('z')  # z-coordinate column index
     if z_range is not None and zi is None:
         raise ValueError("Charge evolution region z_range requires a 'z' column")
-    qi = col_idx.get('q')    # Column presence, not force-field identification
-    ti = col_idx['type']     # Atom type column index
+    qi = col_idx.get('q')  # Column presence, not force-field identification
+    ti = col_idx['type']  # Atom type column index
     if qi is None:
         if z_range is not None:
             for fr in frames:
@@ -323,17 +367,26 @@ def analyze_charge_evolution(frames, col_idx, dt_fs=0.25, z_range=None, q_thr=Q_
             mx.append(np.max(qs))
             n_ox.append(int(np.sum(qs > q_thr)))  # Count oxidized Fe
         else:
-            avg.append(0); mx.append(0); n_ox.append(0)
+            avg.append(0)
+            mx.append(0)
+            n_ox.append(0)
 
     n_ox = np.array(n_ox)
     n_fe = np.array(n_fe)
     # Safe division: avoid division by zero when no Fe atoms are in the region
-    frac_ox = np.divide(n_ox, n_fe, where=n_fe > 0, out=np.zeros(len(n_ox), dtype=float))
+    frac_ox = np.divide(
+        n_ox, n_fe, where=n_fe > 0, out=np.zeros(len(n_ox), dtype=float)
+    )
 
-    return {'time': np.array(time), 'avg': np.array(avg),
-            'max': np.array(mx), 'n_oxidized': n_ox,
-            'n_total_fe': n_fe, 'frac_oxidized': frac_ox,
-            'q_thr': float(q_thr)}
+    return {
+        'time': np.array(time),
+        'avg': np.array(avg),
+        'max': np.array(mx),
+        'n_oxidized': n_ox,
+        'n_total_fe': n_fe,
+        'frac_oxidized': frac_ox,
+        'q_thr': float(q_thr),
+    }
 
 
 def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
@@ -392,12 +445,14 @@ def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
     charges = atoms[:, qi]
     # Metal and count-only species both consume z (digitize would send NaN past
     # the last bin and silently drop the atom).
-    _require_finite_z(z_all[np.isin(types, list(fe_types) + list(o_types))],
-                      frame, 'Charge z profile')
+    _require_finite_z(
+        z_all[np.isin(types, list(fe_types) + list(o_types))], frame, 'Charge z profile'
+    )
     bin_idx = np.digitize(z_all, bins) - 1
     valid = (bin_idx >= 0) & (bin_idx < z_bins)
-    _require_finite_charges(charges[valid & np.isin(types, list(fe_types))],
-                            frame, 'Charge z profile')
+    _require_finite_charges(
+        charges[valid & np.isin(types, list(fe_types))], frame, 'Charge z profile'
+    )
 
     for i in np.where(valid)[0]:
         # Average over the atoms in each occupied bin, not over the whole slab:
@@ -414,7 +469,7 @@ def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
     return {'z': ctr, 'fe_charge': fe_q_avg, 'fe_count': fe_n, 'o_count': o_n}
 
 
-_RDF_MAX_IMAGE = 2 ** 45
+_RDF_MAX_IMAGE = 2**45
 
 
 def _check_rdf_image_range(pos_a, pos_b, lo, L, periodic, step=None):
@@ -434,7 +489,8 @@ def _check_rdf_image_range(pos_a, pos_b, lo, L, periodic, step=None):
                 where = '' if step is None else f' timestep {step}'
                 raise ValueError(
                     f'RDF{where}: periodic image coefficients exceed the '
-                    f'2**45 geometry limit on axis {"xyz"[dim]}')
+                    f'2**45 geometry limit on axis {"xyz"[dim]}'
+                )
 
 
 def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pbc=None):
@@ -473,8 +529,9 @@ def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pb
     # The caller's distance formula rounds at ulp(|x|). Widen the nomination
     # radius by that error so the candidates stay a superset of the pairs the
     # fallback bins even for far-unwrapped coordinates (REV-ANALYSIS-6).
-    scale = max(float(np.abs(pos_a).max()), float(np.abs(pos_b).max()),
-                float(np.abs(lo).max()))
+    scale = max(
+        float(np.abs(pos_a).max()), float(np.abs(pos_b).max()), float(np.abs(lo).max())
+    )
     pad = 16.0 * np.finfo(np.float64).eps * scale
     wa = pos_a - lo
     wb = pos_b - lo
@@ -483,8 +540,9 @@ def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pb
             for w, pos in ((wa, pos_a), (wb, pos_b)):
                 # fmod is exact, unlike (x - lo) for |x| >> L. Reduce x and lo
                 # separately, then combine small numbers.
-                w[:, dim] = (np.fmod(pos[:, dim], L[dim])
-                             - np.fmod(lo[dim], L[dim])) % L[dim]
+                w[:, dim] = (
+                    np.fmod(pos[:, dim], L[dim]) - np.fmod(lo[dim], L[dim])
+                ) % L[dim]
                 # cKDTree needs periodic coordinates in [0, L); float x % L
                 # can round up to exactly L, which is the same point as 0.
                 w[w[:, dim] >= L[dim], dim] = 0.0
@@ -509,8 +567,19 @@ def _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc, same_species=False, pb
     return near['i'].astype(np.intp), near['j'].astype(np.intp), 1
 
 
-def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
-                max_frames=20, label_a='Fe', label_b='O', z_pbc=False, pbc=None):
+def compute_rdf(
+    frames,
+    col_idx,
+    type_a=1,
+    type_b=2,
+    r_max=6.0,
+    n_bins=200,
+    max_frames=20,
+    label_a='Fe',
+    label_b='O',
+    z_pbc=False,
+    pbc=None,
+):
     """
     Compute the radial distribution function g(r) between two atom types.
 
@@ -605,17 +674,21 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
     if not np.isfinite(r_max) or r_max <= 0:
         raise ValueError('RDF r_max must be finite and positive')
     for name, value in (('n_bins', n_bins), ('max_frames', max_frames)):
-        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value <= 0:
+        if (
+            isinstance(value, (bool, np.bool_))
+            or not isinstance(value, (int, np.integer))
+            or value <= 0
+        ):
             raise ValueError(f'RDF {name} must be a positive integer')
     same_species = types_a == types_b
     xi, yi, zi, ti = col_idx['x'], col_idx['y'], col_idx['z'], col_idx['type']
-    dr = r_max / n_bins       # Bin width in Angstroms
+    dr = r_max / n_bins  # Bin width in Angstroms
     g_total = np.zeros(n_bins)
-    n_frames_used = 0         # Number of frames contributing to the average
-    r_complete, limit_step = None, None   # Tightest nearest-image limit seen
+    n_frames_used = 0  # Number of frames contributing to the average
+    r_complete, limit_step = None, None  # Tightest nearest-image limit seen
     bins_edge = np.linspace(0, r_max, n_bins + 1)
     r_centers = (bins_edge[:-1] + bins_edge[1:]) / 2
-    shell_vol = (4 / 3) * np.pi * np.diff(bins_edge ** 3)
+    shell_vol = (4 / 3) * np.pi * np.diff(bins_edge**3)
 
     # Restrict to the requested tail; choosing a tail does not establish that
     # it is equilibrated, and its frames receive equal (not elapsed-time) weight.
@@ -638,7 +711,8 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
                 raise ValueError(
                     f"RDF timestep {fr['timestep']}: legacy z_pbc={z_pbc} gives PBC {periodic}, "
                     f'but the frame Box declares {tuple(bool(f) for f in cell.pbc)}; '
-                    'pass pbc= explicitly (it must match the Box)')
+                    'pass pbc= explicitly (it must match the Box)'
+                )
             frame_periodic = periodic
         else:
             frame_periodic = _cell_periodic(cell, pbc, periodic, 'RDF')
@@ -650,8 +724,16 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
         atoms = fr['atoms']
         types = atoms[:, ti].astype(int)
         # Keep singleton arithmetic unchanged while allowing explicit unions.
-        mask_a = types == next(iter(types_a)) if len(types_a) == 1 else np.isin(types, list(types_a))
-        mask_b = types == next(iter(types_b)) if len(types_b) == 1 else np.isin(types, list(types_b))
+        mask_a = (
+            types == next(iter(types_a))
+            if len(types_a) == 1
+            else np.isin(types, list(types_a))
+        )
+        mask_b = (
+            types == next(iter(types_b))
+            if len(types_b) == 1
+            else np.isin(types, list(types_b))
+        )
 
         # Extract xyz positions for both species
         # float64 once per frame: float32 inputs are evaluated at their represented
@@ -659,11 +741,17 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
         pos_a = np.asarray(atoms[mask_a][:, [xi, yi, zi]], dtype=np.float64)
         pos_b = np.asarray(atoms[mask_b][:, [xi, yi, zi]], dtype=np.float64)
         if not np.all(np.isfinite(pos_a)) or not np.all(np.isfinite(pos_b)):
-            raise ValueError(f"RDF timestep {fr['timestep']}: selected positions must be finite")
+            raise ValueError(
+                f"RDF timestep {fr['timestep']}: selected positions must be finite"
+            )
 
         if len(pos_a) == 0 or len(pos_b) == 0:
-            warnings.warn(f"RDF timestep {fr['timestep']}: empty species selection; "
-                          'frame excluded from RDF average', RuntimeWarning, stacklevel=2)
+            warnings.warn(
+                f"RDF timestep {fr['timestep']}: empty species selection; "
+                'frame excluded from RDF average',
+                RuntimeWarning,
+                stacklevel=2,
+            )
             continue
 
         # Nearest-image counting is complete only below half the shortest
@@ -671,17 +759,32 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
         if triclinic:
             frame_limit = unique_image_radius(cell)
         else:
-            periodic_lengths = [L[dim] for dim, wrap in enumerate(frame_periodic) if wrap]
-            frame_limit = float(min(periodic_lengths)) / 2.0 if periodic_lengths else float('inf')
+            periodic_lengths = [
+                L[dim] for dim, wrap in enumerate(frame_periodic) if wrap
+            ]
+            frame_limit = (
+                float(min(periodic_lengths)) / 2.0 if periodic_lengths else float('inf')
+            )
         if r_complete is None or frame_limit < r_complete:
             r_complete, limit_step = frame_limit, fr['timestep']
 
         if not triclinic:
-            _check_rdf_image_range(pos_a, pos_b, box[:, 0], L, frame_periodic,
-                                   step=fr['timestep'])
-        pairs = (None if triclinic else
-                 _rdf_candidate_pairs(pos_a, pos_b, box, r_max, z_pbc,
-                                      same_species=same_species, pbc=frame_periodic))
+            _check_rdf_image_range(
+                pos_a, pos_b, box[:, 0], L, frame_periodic, step=fr['timestep']
+            )
+        pairs = (
+            None
+            if triclinic
+            else _rdf_candidate_pairs(
+                pos_a,
+                pos_b,
+                box,
+                r_max,
+                z_pbc,
+                same_species=same_species,
+                pbc=frame_periodic,
+            )
+        )
         hist = np.zeros(n_bins)
         if pairs is not None:
             # cKDTree only nominates pairs; distances are recomputed below with
@@ -717,14 +820,24 @@ def compute_rdf(frames, col_idx, type_a=1, type_b=2, r_max=6.0, n_bins=200,
 
     g = g_total / n_frames_used if n_frames_used else g_total
     if r_complete is not None and r_max > r_complete:
-        warnings.warn(f'RDF {label_a}-{label_b}: r_max {r_max:g} Å exceeds r_complete '
-                      f'{r_complete:g} Å (half the shortest periodic lattice vector, '
-                      f'timestep {limit_step}); g(r) beyond {r_complete:g} Å counts nearest '
-                      f'images only and undercounts pairs. Use r_max <= {r_complete:g} Å '
-                      'for a complete RDF.', RuntimeWarning, stacklevel=2)
-    return {'r': r_centers, 'g': g, 'label': f'{label_a}-{label_b}',
-            'n_frames': n_frames_used, 'frame_window': frame_window,
-            'r_max': float(r_max), 'r_complete': r_complete}
+        warnings.warn(
+            f'RDF {label_a}-{label_b}: r_max {r_max:g} Å exceeds r_complete '
+            f'{r_complete:g} Å (half the shortest periodic lattice vector, '
+            f'timestep {limit_step}); g(r) beyond {r_complete:g} Å counts nearest '
+            f'images only and undercounts pairs. Use r_max <= {r_complete:g} Å '
+            'for a complete RDF.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return {
+        'r': r_centers,
+        'g': g,
+        'label': f'{label_a}-{label_b}',
+        'n_frames': n_frames_used,
+        'frame_window': frame_window,
+        'r_max': float(r_max),
+        'r_complete': r_complete,
+    }
 
 
 def rdf_incomplete_from(data):
@@ -752,8 +865,10 @@ def describe_frame_window(window):
     if n == 0 or window.get('first_step') is None:
         return '0 frames'
     word = 'frame' if n == 1 else 'frames'
-    return (f"{window.get('selection', 'last')} {n} {word} "
-            f"(steps {window['first_step']}\u2013{window['last_step']})")
+    return (
+        f"{window.get('selection', 'last')} {n} {word} "
+        f"(steps {window['first_step']}\u2013{window['last_step']})"
+    )
 
 
 def describe_time_basis(basis):
@@ -813,12 +928,17 @@ def compute_oar(frames, col_idx, z_surf, dt_fs=0.25, o_type=2):
         n_total.append(n_o)
         oar.append(n_below / n_o if n_o > 0 else 0)
 
-    return {'time': np.array(time), 'oar': np.array(oar),
-            'n_absorbed': np.array(n_abs), 'n_total': np.array(n_total)}
+    return {
+        'time': np.array(time),
+        'oar': np.array(oar),
+        'n_absorbed': np.array(n_abs),
+        'n_total': np.array(n_total),
+    }
 
 
-def compute_or(frames, col_idx, dt_fs=0.25, q_thr=Q_OXIDIZED_E, z_range=None,
-               fe_type=1):
+def compute_or(
+    frames, col_idx, dt_fs=0.25, q_thr=Q_OXIDIZED_E, z_range=None, fe_type=1
+):
     """
     Compute the Oxidation Rate (OR) partial-charge proxy, intended for ReaxFF.
 
@@ -947,26 +1067,41 @@ def analyze_penetration(frames, col_idx, surface_z, dt_fs=1.0, o_type=2):
         time.append(fr['timestep'] * dt_fs / 1000)
         o_min_z.append(np.min(o_z))
         n_ads.append(int(np.sum(o_z < (surface_z - NEAR_SURFACE_A))))
-        n_near.append(int(np.sum((o_z >= (surface_z - NEAR_SURFACE_A))
-                                 & (o_z < (surface_z + NEAR_SURFACE_A)))))
+        n_near.append(
+            int(
+                np.sum(
+                    (o_z >= (surface_z - NEAR_SURFACE_A))
+                    & (o_z < (surface_z + NEAR_SURFACE_A))
+                )
+            )
+        )
         n_total.append(len(o_z))
 
     n_ads = np.array(n_ads)
     n_near = np.array(n_near)
     n_total = np.array(n_total)
-    frac_ads = np.divide(n_ads, n_total, where=n_total > 0,
-                         out=np.zeros(len(n_ads), dtype=float))
-    frac_near = np.divide(n_near, n_total, where=n_total > 0,
-                          out=np.zeros(len(n_near), dtype=float))
+    frac_ads = np.divide(
+        n_ads, n_total, where=n_total > 0, out=np.zeros(len(n_ads), dtype=float)
+    )
+    frac_near = np.divide(
+        n_near, n_total, where=n_total > 0, out=np.zeros(len(n_near), dtype=float)
+    )
 
-    return {'time': np.array(time), 'o_min_z': np.array(o_min_z),
-            'n_adsorbed': n_ads, 'n_near_surface': n_near,
-            'n_total_o': n_total, 'frac_adsorbed': frac_ads,
-            'frac_near_surface': frac_near, 'surface_z': surface_z}
+    return {
+        'time': np.array(time),
+        'o_min_z': np.array(o_min_z),
+        'n_adsorbed': n_ads,
+        'n_near_surface': n_near,
+        'n_total_o': n_total,
+        'frac_adsorbed': frac_ads,
+        'frac_near_surface': frac_near,
+        'surface_z': surface_z,
+    }
 
 
-def analyze_penetration_trend(frames, col_idx, surface_z, dt_fs=1.0,
-                              o_type=2, window=None):
+def analyze_penetration_trend(
+    frames, col_idx, surface_z, dt_fs=1.0, o_type=2, window=None
+):
     """
     Compute smoothed O penetration trend metrics over time.
 
@@ -1059,12 +1194,10 @@ def analyze_penetration_trend(frames, col_idx, surface_z, dt_fs=1.0,
             return arr.copy()
         kernel = np.ones(w) / w
         # Pad edges to avoid shrinkage artifacts
-        padded = np.concatenate([
-            np.full(w // 2, arr[0]),
-            arr,
-            np.full(w - w // 2 - 1, arr[-1])
-        ])
-        return np.convolve(padded, kernel, mode='valid')[:len(arr)]
+        padded = np.concatenate(
+            [np.full(w // 2, arr[0]), arr, np.full(w - w // 2 - 1, arr[-1])]
+        )
+        return np.convolve(padded, kernel, mode='valid')[: len(arr)]
 
     return {
         'time': time_arr,
@@ -1090,8 +1223,11 @@ def _density_options(z_range, n_bins):
     two finite real endpoints with zlo < zhi; equal or reversed endpoints give
     zero/negative bin widths and NaN/inf densities, so they raise instead.
     """
-    if (isinstance(n_bins, (bool, np.bool_))
-            or not isinstance(n_bins, (int, np.integer)) or n_bins < 1):
+    if (
+        isinstance(n_bins, (bool, np.bool_))
+        or not isinstance(n_bins, (int, np.integer))
+        or n_bins < 1
+    ):
         raise ValueError(f'n_bins must be a positive integer, got {n_bins!r}')
     if z_range is None:
         return int(n_bins), None
@@ -1099,18 +1235,23 @@ def _density_options(z_range, n_bins):
         ends = tuple(z_range)
     except TypeError:
         ends = ()
-    if (len(ends) != 2 or any(isinstance(e, (bool, np.bool_, str))
-                              or not isinstance(e, (int, float, np.integer, np.floating))
-                              for e in ends)):
-        raise ValueError(f'z_range must be two finite (zlo, zhi) numbers, got {z_range!r}')
+    if len(ends) != 2 or any(
+        isinstance(e, (bool, np.bool_, str))
+        or not isinstance(e, (int, float, np.integer, np.floating))
+        for e in ends
+    ):
+        raise ValueError(
+            f'z_range must be two finite (zlo, zhi) numbers, got {z_range!r}'
+        )
     zlo, zhi = float(ends[0]), float(ends[1])
     if not (np.isfinite(zlo) and np.isfinite(zhi) and zlo < zhi):
         raise ValueError(f'z_range must be finite with zlo < zhi, got {z_range!r}')
     return int(n_bins), (zlo, zhi)
 
 
-def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
-                            species_type=None, species_name='all'):
+def compute_density_profile(
+    frames, col_idx, z_range=None, n_bins=200, species_type=None, species_name='all'
+):
     """
     Compute the z-direction number density profile rho(z), averaged
     over all trajectory frames.
@@ -1162,8 +1303,10 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
     # (possibly lazy, expensive) trajectory pass or reaches normalization.
     n_bins, z_range = _density_options(z_range, n_bins)
     if z_range is None and not frames:
-        raise ValueError('z_range is required for an empty trajectory '
-                         '(no box bounds to derive an automatic range)')
+        raise ValueError(
+            'z_range is required for an empty trajectory '
+            '(no box bounds to derive an automatic range)'
+        )
 
     if z_range is None:
         # Use the validator's bounds: a cell-only frame has no 'box' key.
@@ -1180,15 +1323,19 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
         # equal-endpoint range; reject it rather than emit NaN/inf densities.
         z_range = _density_options((zlo, zhi), n_bins)[1] if zlo < zhi else None
         if z_range is None:
-            raise ValueError(f'automatic z_range is degenerate or nonfinite '
-                             f'(box z bounds {zlo!r}..{zhi!r}); pass an explicit z_range')
+            raise ValueError(
+                f'automatic z_range is degenerate or nonfinite '
+                f'(box z bounds {zlo!r}..{zhi!r}); pass an explicit z_range'
+            )
 
     dz = (z_range[1] - z_range[0]) / n_bins
     z_bins = np.linspace(z_range[0] + dz / 2, z_range[1] - dz / 2, n_bins)
     density_sum = np.zeros(n_bins)
     n_used = 0
 
-    selected_types = None if species_type is None else _type_ids(species_type, 'species_type')
+    selected_types = (
+        None if species_type is None else _type_ids(species_type, 'species_type')
+    )
     for fr in frames:
         box, _ = _orthogonal_box(fr, 'Density profile')
         atoms = fr['atoms']
@@ -1214,16 +1361,28 @@ def compute_density_profile(frames, col_idx, z_range=None, n_bins=200,
     if n_used == 0:
         # An explicit range makes an empty trajectory legal, but the zeros are
         # "no data", not a measured vacuum; say so (cf. the RDF empty warning).
-        warnings.warn('Density profile: no frames; returning zero density with n_frames=0',
-                      RuntimeWarning)
+        warnings.warn(
+            'Density profile: no frames; returning zero density with n_frames=0',
+            RuntimeWarning,
+        )
     density_avg = density_sum / n_used if n_used > 0 else density_sum
 
-    return {'z': z_bins, 'density': density_avg, 'species': species_name,
-            'n_frames': n_used}
+    return {
+        'z': z_bins,
+        'density': density_avg,
+        'species': species_name,
+        'n_frames': n_used,
+    }
 
 
-def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=1.0,
-                           o_type=2, pbc=(True, True, False)):
+def detect_o2_dissociation(
+    frames,
+    col_idx,
+    bond_cutoff=O2_BOND_CUTOFF_A,
+    dt_fs=1.0,
+    o_type=2,
+    pbc=(True, True, False),
+):
     """
     Track O₂ molecule dissociation over time by detecting O-O bonds.
 
@@ -1274,7 +1433,9 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
     try:
         pbc = tuple(pbc)
     except TypeError:
-        raise ValueError('Pair detection pbc must contain exactly three booleans') from None
+        raise ValueError(
+            'Pair detection pbc must contain exactly three booleans'
+        ) from None
     if len(pbc) != 3 or not all(isinstance(v, (bool, np.bool_)) for v in pbc):
         raise ValueError('Pair detection pbc must contain exactly three booleans')
     try:
@@ -1291,10 +1452,15 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
         try:
             selected_types = list(o_type)
         except TypeError:
-            raise ValueError('o_type must be an integer or iterable of type IDs') from None
-    if not selected_types or any(isinstance(t, (bool, np.bool_))
-                                 or not isinstance(t, (int, np.integer)) or t <= 0
-                                 for t in selected_types):
+            raise ValueError(
+                'o_type must be an integer or iterable of type IDs'
+            ) from None
+    if not selected_types or any(
+        isinstance(t, (bool, np.bool_))
+        or not isinstance(t, (int, np.integer))
+        or t <= 0
+        for t in selected_types
+    ):
         raise ValueError('o_type must contain positive integer type IDs')
 
     ti = col_idx['type']
@@ -1316,9 +1482,15 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
             raise ValueError(f'Timestep {step}: selected positions must be finite')
         if id_col is not None:
             ids = selected[:, id_col]
-            if (not np.all(np.isfinite(ids)) or np.any(ids <= 0)
-                    or np.any(ids != np.floor(ids)) or len(np.unique(ids)) != n_o):
-                raise ValueError(f'Timestep {step}: selected atom IDs must be unique positive integers')
+            if (
+                not np.all(np.isfinite(ids))
+                or np.any(ids <= 0)
+                or np.any(ids != np.floor(ids))
+                or len(np.unique(ids)) != n_o
+            ):
+                raise ValueError(
+                    f'Timestep {step}: selected atom IDs must be unique positive integers'
+                )
             order = np.argsort(ids)
         else:
             # Coordinate ordering is only a deterministic fallback for counts,
@@ -1326,7 +1498,9 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
             canonical_pos = o_pos.copy()
             for dim in periodic_dims:
                 canonical_pos[:, dim] = (canonical_pos[:, dim] - box[dim, 0]) % L[dim]
-            order = np.lexsort((canonical_pos[:, 2], canonical_pos[:, 1], canonical_pos[:, 0]))
+            order = np.lexsort(
+                (canonical_pos[:, 2], canonical_pos[:, 1], canonical_pos[:, 0])
+            )
         o_pos = o_pos[order]
 
         if n_o < 2:
@@ -1341,9 +1515,13 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
 
         # Periodic candidates must be found before MIC distance filtering;
         # a missing cross-boundary candidate cannot be recovered afterwards.
-        candidates = (_rdf_candidate_pairs(o_pos, o_pos, box, bond_cutoff,
-                                            z_pbc=pbc[2], same_species=True, pbc=pbc)
-                      if n_o > 20 else None)
+        candidates = (
+            _rdf_candidate_pairs(
+                o_pos, o_pos, box, bond_cutoff, z_pbc=pbc[2], same_species=True, pbc=pbc
+            )
+            if n_o > 20
+            else None
+        )
         if candidates is not None:
             ia, ib, _weight = candidates
         else:
@@ -1352,7 +1530,7 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
             left, right = [], []
             radius = bond_cutoff * (1 + 1e-6) + 1e-6
             for i in range(n_o - 1):
-                dr = o_pos[i + 1:] - o_pos[i]
+                dr = o_pos[i + 1 :] - o_pos[i]
                 for dim in periodic_dims:
                     dr[:, dim] -= L[dim] * np.round(dr[:, dim] / L[dim])
                 near = np.flatnonzero(np.linalg.norm(dr, axis=1) <= radius)
@@ -1387,14 +1565,27 @@ def detect_o2_dissociation(frames, col_idx, bond_cutoff=O2_BOND_CUTOFF_A, dt_fs=
     n_o2_arr = np.array(n_o2_list)
     n_diss_arr = np.array(n_diss_list)
     n_total_arr = np.array(n_total_list)
-    frac_o2 = np.divide(2 * n_o2_arr, n_total_arr, where=n_total_arr > 0,
-                         out=np.zeros(len(n_o2_arr), dtype=float))
-    frac_diss = np.divide(n_diss_arr, n_total_arr, where=n_total_arr > 0,
-                           out=np.zeros(len(n_diss_arr), dtype=float))
+    frac_o2 = np.divide(
+        2 * n_o2_arr,
+        n_total_arr,
+        where=n_total_arr > 0,
+        out=np.zeros(len(n_o2_arr), dtype=float),
+    )
+    frac_diss = np.divide(
+        n_diss_arr,
+        n_total_arr,
+        where=n_total_arr > 0,
+        out=np.zeros(len(n_diss_arr), dtype=float),
+    )
 
-    return {'time': np.array(time), 'n_o2': n_o2_arr,
-            'n_dissociated': n_diss_arr, 'n_total_o': n_total_arr,
-            'frac_in_o2': frac_o2, 'frac_dissociated': frac_diss}
+    return {
+        'time': np.array(time),
+        'n_o2': n_o2_arr,
+        'n_dissociated': n_diss_arr,
+        'n_total_o': n_total_arr,
+        'frac_in_o2': frac_o2,
+        'frac_dissociated': frac_diss,
+    }
 
 
 def analyze_spin_evolution(frames, col_idx, dt_fs=1.0):
@@ -1442,7 +1633,7 @@ def analyze_spin_evolution(frames, col_idx, dt_fs=1.0):
     """
     dt_fs = _dt_param(dt_fs, 'Spin evolution')
     ti = col_idx['type']
-    ace = label_to_type('ace')   # {'Fe_up': 1, 'Fe_down': 2, 'O': 3}
+    ace = label_to_type('ace')  # {'Fe_up': 1, 'Fe_down': 2, 'O': 3}
 
     time, n_up, n_down, n_o = [], [], [], []
     for fr in frames:
@@ -1458,13 +1649,27 @@ def analyze_spin_evolution(frames, col_idx, dt_fs=1.0):
     n_o = np.array(n_o)
     total_fe = n_up + n_down
     total_atoms = total_fe + n_o
-    up_frac = np.divide(n_up, total_fe, where=total_fe > 0, out=np.zeros_like(n_up, dtype=float))
-    down_frac = np.divide(n_down, total_fe, where=total_fe > 0, out=np.zeros_like(n_down, dtype=float))
-    o_frac = np.divide(n_o, total_atoms, where=total_atoms > 0, out=np.zeros_like(n_o, dtype=float))
+    up_frac = np.divide(
+        n_up, total_fe, where=total_fe > 0, out=np.zeros_like(n_up, dtype=float)
+    )
+    down_frac = np.divide(
+        n_down, total_fe, where=total_fe > 0, out=np.zeros_like(n_down, dtype=float)
+    )
+    o_frac = np.divide(
+        n_o, total_atoms, where=total_atoms > 0, out=np.zeros_like(n_o, dtype=float)
+    )
 
-    return {'time': np.array(time), 'n_up': n_up, 'n_down': n_down,
-            'n_o': n_o, 'total_fe': total_fe, 'total_atoms': total_atoms,
-            'up_fraction': up_frac, 'down_fraction': down_frac, 'o_fraction': o_frac}
+    return {
+        'time': np.array(time),
+        'n_up': n_up,
+        'n_down': n_down,
+        'n_o': n_o,
+        'total_fe': total_fe,
+        'total_atoms': total_atoms,
+        'up_fraction': up_frac,
+        'down_fraction': down_frac,
+        'o_fraction': o_frac,
+    }
 
 
 MSD_FRAMES = ('lab', 'comoving')
@@ -1472,13 +1677,17 @@ MSD_FRAMES = ('lab', 'comoving')
 
 def _msd_atom_masses(types, masses):
     if not isinstance(masses, dict) or not masses:
-        raise ValueError('MSD remove_com needs per-type masses (load a data file with Masses '
-                         'or pass masses={type: mass}); equal weights are never assumed')
+        raise ValueError(
+            'MSD remove_com needs per-type masses (load a data file with Masses '
+            'or pass masses={type: mass}); equal weights are never assumed'
+        )
     present = sorted({int(t) for t in types})
     missing = [t for t in present if t not in masses]
     if missing:
-        raise ValueError(f"MSD remove_com: no mass for atom type(s) {', '.join(map(str, missing))}; "
-                         'refusing to fall back to equal weights')
+        raise ValueError(
+            f"MSD remove_com: no mass for atom type(s) {', '.join(map(str, missing))}; "
+            'refusing to fall back to equal weights'
+        )
     values = np.array([masses[int(t)] for t in types], dtype=float)
     if not np.all(np.isfinite(values)) or np.any(values <= 0):
         raise ValueError('MSD remove_com: masses must be finite and positive')
@@ -1491,15 +1700,29 @@ def describe_msd_convention(convention):
         text += ', COM drift removed'
     lengths = convention.get('reference_lengths')
     if lengths:
-        text += ', reference box ' + ' x '.join('-' if v is None else f'{v:g}' for v in lengths) + ' A'
+        text += (
+            ', reference box '
+            + ' x '.join('-' if v is None else f'{v:g}' for v in lengths)
+            + ' A'
+        )
     return text
 
 
-def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, False),
-                frame='lab', remove_com=False, masses=None):
+def analyze_msd(
+    frames,
+    col_idx,
+    species_type=None,
+    dt_fs=1.0,
+    pbc=(True, True, False),
+    frame='lab',
+    remove_com=False,
+    masses=None,
+):
     dt_fs = _dt_param(dt_fs, 'MSD')
     if not isinstance(frame, str) or frame not in MSD_FRAMES:
-        raise ValueError(f"MSD frame must be one of {', '.join(MSD_FRAMES)}; got {frame!r}")
+        raise ValueError(
+            f"MSD frame must be one of {', '.join(MSD_FRAMES)}; got {frame!r}"
+        )
     if not isinstance(remove_com, (bool, np.bool_)):
         raise ValueError(f'MSD remove_com must be a bool; got {remove_com!r}')
     frame_mode = frame
@@ -1527,13 +1750,19 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
         for frame in frames:
             cell = _typed_cell(frame, 'MSD')
             if cell is None:
-                raise ValueError('MSD triclinic trajectories cannot mix cell representations')
+                raise ValueError(
+                    'MSD triclinic trajectories cannot mix cell representations'
+                )
             _cell_periodic(cell, pbc, pbc, 'MSD')
-            if (not np.array_equal(cell.bounds[:, 0], reference_cell.bounds[:, 0])
-                    or not np.array_equal(cell.matrix, reference_cell.matrix)
-                    or cell.pbc != reference_cell.pbc):
-                raise ValueError(f"MSD timestep {frame['timestep']}: triclinic MSD requires "
-                                 'constant origin, matrix and PBC; cell deformation/flips are unsupported')
+            if (
+                not np.array_equal(cell.bounds[:, 0], reference_cell.bounds[:, 0])
+                or not np.array_equal(cell.matrix, reference_cell.matrix)
+                or cell.pbc != reference_cell.pbc
+            ):
+                raise ValueError(
+                    f"MSD timestep {frame['timestep']}: triclinic MSD requires "
+                    'constant origin, matrix and PBC; cell deformation/flips are unsupported'
+                )
 
     position_cols = [col_idx[k] for k in ('x', 'y', 'z')]
     first = frames[0]
@@ -1547,9 +1776,15 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
             try:
                 types = list(species_type)
             except TypeError:
-                raise ValueError('MSD species_type must be an integer or iterable of type IDs') from None
-        if any(isinstance(t, (bool, np.bool_)) or not isinstance(t, (int, np.integer))
-               or t <= 0 for t in types):
+                raise ValueError(
+                    'MSD species_type must be an integer or iterable of type IDs'
+                ) from None
+        if any(
+            isinstance(t, (bool, np.bool_))
+            or not isinstance(t, (int, np.integer))
+            or t <= 0
+            for t in types
+        ):
             raise ValueError('MSD species_type must contain positive integer type IDs')
         mask = np.isin(atoms0[:, col_idx['type']], types)
 
@@ -1557,7 +1792,9 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
         return None
     id_col = col_idx.get('id')
     if id_col is None:
-        raise ValueError('MSD requires an explicit atom ID (id) column to track the initial cohort')
+        raise ValueError(
+            'MSD requires an explicit atom ID (id) column to track the initial cohort'
+        )
 
     def sorted_atoms(frame):
         """Validate every frame ID and return rows/IDs in common sorted order.
@@ -1568,9 +1805,14 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
         atoms = frame['atoms']
         ids = atoms[:, id_col]
         step = frame['timestep']
-        if (not np.all(np.isfinite(ids)) or np.any(ids <= 0)
-                or np.any(ids != np.floor(ids))):
-            raise ValueError(f'MSD timestep {step}: atom IDs must be finite positive integers')
+        if (
+            not np.all(np.isfinite(ids))
+            or np.any(ids <= 0)
+            or np.any(ids != np.floor(ids))
+        ):
+            raise ValueError(
+                f'MSD timestep {step}: atom IDs must be finite positive integers'
+            )
         order = np.argsort(ids)
         ids = ids[order]
         if np.any(ids[1:] == ids[:-1]):
@@ -1592,12 +1834,16 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
     atom_masses = None
     if remove_com:
         if 'type' not in col_idx:
-            raise ValueError('MSD remove_com requires an atom type column to assign masses')
+            raise ValueError(
+                'MSD remove_com requires an atom type column to assign masses'
+            )
         atom_masses = _msd_atom_masses(ordered0[:, col_idx['type']], masses)
     indices = np.searchsorted(initial_ids, tracked_ids)
     ref_pos = ordered0[indices][:, position_cols].astype(float, copy=True)
     if not np.all(np.isfinite(ref_pos)):
-        raise ValueError(f"MSD timestep {first['timestep']}: selected positions must be finite")
+        raise ValueError(
+            f"MSD timestep {first['timestep']}: selected positions must be finite"
+        )
     prev_pos = ref_pos.copy()
     prev_lo, prev_len = ref_lo, ref_len
     unwrapped = ref_pos.copy()
@@ -1614,32 +1860,47 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
         if not np.all(present):
             missing = tracked_ids[~present]
             preview = ', '.join(str(int(v)) for v in missing[:8])
-            raise ValueError(f"MSD timestep {fr['timestep']}: missing {len(missing)} tracked atom ID(s) "
-                             f'[{preview}]; cannot unwrap across missing samples')
+            raise ValueError(
+                f"MSD timestep {fr['timestep']}: missing {len(missing)} tracked atom ID(s) "
+                f'[{preview}]; cannot unwrap across missing samples'
+            )
         added = np.setdiff1d(ids, initial_ids, assume_unique=True)
         new_ids = set(added) - reported_new_ids
         if new_ids:
-            warnings.warn(f"MSD timestep {fr['timestep']}: {len(new_ids)} new atom ID(s) ignored; "
-                          'tracking the fixed initial cohort', RuntimeWarning, stacklevel=2)
+            warnings.warn(
+                f"MSD timestep {fr['timestep']}: {len(new_ids)} new atom ID(s) ignored; "
+                'tracking the fixed initial cohort',
+                RuntimeWarning,
+                stacklevel=2,
+            )
             reported_new_ids.update(new_ids)
         indices = np.searchsorted(ids, tracked_ids)
         cur_pos = ordered[indices][:, position_cols].astype(float, copy=False)
         if not np.all(np.isfinite(cur_pos)):
-            raise ValueError(f"MSD timestep {fr['timestep']}: selected positions must be finite")
+            raise ValueError(
+                f"MSD timestep {fr['timestep']}: selected positions must be finite"
+            )
 
         delta = cur_pos - prev_pos
         if reference_cell is not None:
             delta = minimum_image(delta, reference_cell)
         else:
             for dim in wrap_dims:
-                at_ref = (lo[dim] == ref_lo[dim] and lengths[dim] == ref_len[dim]
-                          and prev_lo[dim] == ref_lo[dim] and prev_len[dim] == ref_len[dim])
+                at_ref = (
+                    lo[dim] == ref_lo[dim]
+                    and lengths[dim] == ref_len[dim]
+                    and prev_lo[dim] == ref_lo[dim]
+                    and prev_len[dim] == ref_len[dim]
+                )
                 if comoving and not at_ref:
-                    ds = ((cur_pos[:, dim] - lo[dim]) / lengths[dim]
-                          - (prev_pos[:, dim] - prev_lo[dim]) / prev_len[dim])
+                    ds = (cur_pos[:, dim] - lo[dim]) / lengths[dim] - (
+                        prev_pos[:, dim] - prev_lo[dim]
+                    ) / prev_len[dim]
                     delta[:, dim] = (ds - np.round(ds)) * ref_len[dim]
                 else:
-                    delta[:, dim] -= lengths[dim] * np.round(delta[:, dim] / lengths[dim])
+                    delta[:, dim] -= lengths[dim] * np.round(
+                        delta[:, dim] / lengths[dim]
+                    )
         unwrapped += delta
         prev_pos = cur_pos.copy()
         prev_lo, prev_len = lo, lengths
@@ -1648,16 +1909,25 @@ def analyze_msd(frames, col_idx, species_type=None, dt_fs=1.0, pbc=(True, True, 
         if remove_com:
             disp = disp - (atom_masses @ disp) / np.sum(atom_masses)
         disp = disp[sel_rows]
-        msd = np.mean(np.sum(disp ** 2, axis=1))
+        msd = np.mean(np.sum(disp**2, axis=1))
         time_arr.append((fr['timestep'] - t0) * dt_fs / 1000)
         msd_arr.append(msd)
 
     reference_lengths = None
     if comoving:
-        reference_lengths = tuple(float(ref_len[d]) if pbc[d] else None for d in range(3))
-    convention = {'frame': frame_mode, 'remove_com': bool(remove_com),
-                  'reference_lengths': reference_lengths}
-    return {'time': np.array(time_arr), 'msd': np.array(msd_arr), 'msd_convention': convention}
+        reference_lengths = tuple(
+            float(ref_len[d]) if pbc[d] else None for d in range(3)
+        )
+    convention = {
+        'frame': frame_mode,
+        'remove_com': bool(remove_com),
+        'reference_lengths': reference_lengths,
+    }
+    return {
+        'time': np.array(time_arr),
+        'msd': np.array(msd_arr),
+        'msd_convention': convention,
+    }
 
 
 def analyze_stage_performance(log_data):
@@ -1727,8 +1997,9 @@ def analyze_structure(atoms_array, z_fixed=None, z_surface=None):
     return result
 
 
-def analyze_penetration_profile(frames, col_idx, dt_fs=1.0, o_type=2,
-                                 surface_percentile=95, fe_type=None):
+def analyze_penetration_profile(
+    frames, col_idx, dt_fs=1.0, o_type=2, surface_percentile=95, fe_type=None
+):
     """
     Detailed oxygen penetration profiling: tracks per-atom O trajectories,
     z-distribution evolution, and adsorption timeline.
@@ -1787,11 +2058,15 @@ def analyze_penetration_profile(frames, col_idx, dt_fs=1.0, o_type=2,
     o_types = _type_ids(o_type, 'o_type')
     fe_types = None if fe_type is None else _type_ids(fe_type, 'fe_type')
     if fe_types is not None and o_types & fe_types:
-        raise ValueError('Penetration profile fe_type and o_type selections must not overlap')
+        raise ValueError(
+            'Penetration profile fe_type and o_type selections must not overlap'
+        )
     try:
         surface_percentile = float(surface_percentile)
     except (TypeError, ValueError):
-        raise ValueError('surface_percentile must be finite and between 0 and 100') from None
+        raise ValueError(
+            'surface_percentile must be finite and between 0 and 100'
+        ) from None
     if not np.isfinite(surface_percentile) or not 0 <= surface_percentile <= 100:
         raise ValueError('surface_percentile must be finite and between 0 and 100')
 
@@ -1809,10 +2084,16 @@ def analyze_penetration_profile(frames, col_idx, dt_fs=1.0, o_type=2,
         _orthogonal_box(fr, 'Penetration profile')
         atoms = fr['atoms']
         ids = atoms[:, idi]
-        if (not np.all(np.isfinite(ids)) or np.any(ids <= 0)
-                or np.any(ids != np.floor(ids)) or len(np.unique(ids)) != len(ids)):
-            raise ValueError(f"Penetration profile timestep {fr['timestep']}: "
-                             'atom IDs must be unique finite positive integers')
+        if (
+            not np.all(np.isfinite(ids))
+            or np.any(ids <= 0)
+            or np.any(ids != np.floor(ids))
+            or len(np.unique(ids)) != len(ids)
+        ):
+            raise ValueError(
+                f"Penetration profile timestep {fr['timestep']}: "
+                'atom IDs must be unique finite positive integers'
+            )
         types = atoms[:, ti].astype(int)
         o_mask = np.isin(types, list(o_types))
         fe_mask = ~o_mask if fe_types is None else np.isin(types, list(fe_types))
@@ -1820,13 +2101,19 @@ def analyze_penetration_profile(frames, col_idx, dt_fs=1.0, o_type=2,
         o_z = atoms[o_mask, zi]
         fe_z = atoms[fe_mask, zi]
         if not np.all(np.isfinite(o_z)) or not np.all(np.isfinite(fe_z)):
-            raise ValueError(f"Penetration profile timestep {fr['timestep']}: "
-                             'selected z coordinates must be finite')
+            raise ValueError(
+                f"Penetration profile timestep {fr['timestep']}: "
+                'selected z coordinates must be finite'
+            )
         if len(fe_z):
             surface = float(np.percentile(fe_z, surface_percentile))
         else:
-            warnings.warn(f"Penetration profile timestep {fr['timestep']}: no surface species; "
-                          'surface is NaN', RuntimeWarning, stacklevel=2)
+            warnings.warn(
+                f"Penetration profile timestep {fr['timestep']}: no surface species; "
+                'surface is NaN',
+                RuntimeWarning,
+                stacklevel=2,
+            )
             surface = np.nan
         time_arr.append((fr['timestep'] - t0) * dt_fs / 1000.0)
         samples.append((o_ids_frame, o_z))

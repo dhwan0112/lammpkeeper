@@ -29,9 +29,9 @@ from lammpkeeper.core import SpeciesMap
 
 # type_number -> (element_symbol, label)
 FORCE_FIELDS = {
-   'ace': {1: ('Fe', 'Fe_up'), 2: ('Mn', 'Fe_down'), 3: ('O', 'O')},
-   'reaxff': {1: ('Fe', 'Fe'), 2: ('O', 'O')},
-   'hdnnp': {1: ('Fe', 'Fe'), 2: ('O', 'O')},
+    'ace': {1: ('Fe', 'Fe_up'), 2: ('Mn', 'Fe_down'), 3: ('O', 'O')},
+    'reaxff': {1: ('Fe', 'Fe'), 2: ('O', 'O')},
+    'hdnnp': {1: ('Fe', 'Fe'), 2: ('O', 'O')},
 }
 
 
@@ -69,8 +69,7 @@ def element_order(ff):
 # one-type conversion APIs. Apply a preset only while its member labels match
 # the explicitly supplied system map; user relabeling takes precedence.
 _SPECIES_GROUPS = {'ace': {'Fe': frozenset({1, 2})}}
-_SPECIES_DISPLAY = {'ace': {'Fe': 'Fe (all spins)',
-                            'Fe_up': 'Fe↑', 'Fe_down': 'Fe↓'}}
+_SPECIES_DISPLAY = {'ace': {'Fe': 'Fe (all spins)', 'Fe_up': 'Fe↑', 'Fe_down': 'Fe↓'}}
 
 
 def make_species_map(atom_types, ff=None, groups=None):
@@ -89,8 +88,9 @@ def make_species_map(atom_types, ff=None, groups=None):
     for name, members in _SPECIES_GROUPS.get(ff, {}).items():
         # An exact user label suppresses this alias. Otherwise every alias member
         # must retain its canonical slot label; an explicit unequal group errors.
-        if (name not in exact
-                and all(t in atom_types and atom_types[t] == canonical[t][1] for t in members)):
+        if name not in exact and all(
+            t in atom_types and atom_types[t] == canonical[t][1] for t in members
+        ):
             if name in resolved and resolved[name] != members:
                 raise ValueError(f'Conflicting definition for species {name!r}')
             resolved[name] = members
@@ -101,11 +101,15 @@ def species_mass_hint(name, members, ff=None):
     canonical = FORCE_FIELDS.get(ff, {})
     if _SPECIES_GROUPS.get(ff, {}).get(name) != frozenset(members):
         return ''
-    proxies = sorted((t, el, label) for t, (el, label) in canonical.items()
-                     if t in members and el != name)
+    proxies = sorted(
+        (t, el, label)
+        for t, (el, label) in canonical.items()
+        if t in members and el != name
+    )
     return ' '.join(
         f'For the {ff.upper()} encoding, {label} (type {t}, {el} slot) should carry the {name} mass.'
-        for t, el, label in proxies)
+        for t, el, label in proxies
+    )
 
 
 def species_type_sets(atom_types, ff=None, groups=None):
@@ -128,10 +132,12 @@ def species_display_name(name, atom_types, ff=None, groups=None):
     canonical = FORCE_FIELDS.get(ff, {})
     canonical_members = _SPECIES_GROUPS.get(ff, {}).get(name)
     if canonical_members is None:
-        canonical_members = frozenset(t for t, (_element, label) in canonical.items()
-                                      if label == name)
-    if (members == canonical_members
-            and all(t in canonical and atom_types[t] == canonical[t][1] for t in members)):
+        canonical_members = frozenset(
+            t for t, (_element, label) in canonical.items() if label == name
+        )
+    if members == canonical_members and all(
+        t in canonical and atom_types[t] == canonical[t][1] for t in members
+    ):
         display = _SPECIES_DISPLAY.get(ff, {}).get(name)
         if display is not None:
             return display

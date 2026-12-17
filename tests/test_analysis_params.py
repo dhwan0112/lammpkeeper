@@ -37,10 +37,15 @@ def _frames():
     z 8; type 2 gas at z 1 and z 9 (x 1.0 and 2.2, a 1.2 A pair).
     """
     import numpy as np
-    atoms = np.array([[1, 1, 0.5, 5.0, 5.0, 2.0],
-                      [2, 1, 0.1, 6.0, 5.0, 8.0],
-                      [3, 2, 0.0, 1.0, 1.0, 1.0],
-                      [4, 2, 0.0, 2.2, 1.0, 9.0]])
+
+    atoms = np.array(
+        [
+            [1, 1, 0.5, 5.0, 5.0, 2.0],
+            [2, 1, 0.1, 6.0, 5.0, 8.0],
+            [3, 2, 0.0, 1.0, 1.0, 1.0],
+            [4, 2, 0.0, 2.2, 1.0, 9.0],
+        ]
+    )
     box = np.array([(0.0, 10.0)] * 3)
     return [dict(timestep=s, atoms=atoms.copy(), box=box.copy()) for s in (0, 400)]
 
@@ -48,8 +53,15 @@ def _frames():
 def _spin_frames():
     """Two frames with types 1, 2, 3 (ACE spin labels): 2 up, 1 down, 1 O."""
     import numpy as np
-    atoms = np.array([[1, 1, 0, 0, 0, 1.0], [2, 1, 0, 1, 0, 2.0],
-                      [3, 2, 0, 2, 0, 3.0], [4, 3, 0, 3, 0, 4.0]])
+
+    atoms = np.array(
+        [
+            [1, 1, 0, 0, 0, 1.0],
+            [2, 1, 0, 1, 0, 2.0],
+            [3, 2, 0, 2, 0, 3.0],
+            [4, 3, 0, 3, 0, 4.0],
+        ]
+    )
     box = np.array([(0.0, 10.0)] * 3)
     return [dict(timestep=s, atoms=atoms.copy(), box=box.copy()) for s in (0, 1000)]
 
@@ -57,6 +69,7 @@ def _spin_frames():
 def _msd_frames():
     """Two frames, atom 1 moves 1.5 A in x between them, atom 2 stays."""
     import numpy as np
+
     box = np.array([(0.0, 10.0)] * 3)
     out = []
     for step, dx in ((0, 0.0), (500, 1.5)):
@@ -68,14 +81,17 @@ def _msd_frames():
 def _fns():
     """Map a label to (callable taking the frames and keyword overrides)."""
     import lammps_post.analysis as an
+
     return {
         'charge_evolution': lambda fr, **k: an.analyze_charge_evolution(fr, COL, **k),
         'or': lambda fr, **k: an.compute_or(fr, COL, **k),
         'oar': lambda fr, **k: an.compute_oar(fr, COL, **{'z_surf': 5.0, **k}),
         'penetration': lambda fr, **k: an.analyze_penetration(
-            fr, COL, **{'surface_z': 5.0, **k}),
+            fr, COL, **{'surface_z': 5.0, **k}
+        ),
         'trend': lambda fr, **k: an.analyze_penetration_trend(
-            fr, COL, **{'surface_z': 5.0, **k}),
+            fr, COL, **{'surface_z': 5.0, **k}
+        ),
         'o2': lambda fr, **k: an.detect_o2_dissociation(fr, COL, o_type=2, **k),
         'spin': lambda fr, **k: an.analyze_spin_evolution(fr, COL, **k),
         'msd': lambda fr, **k: an.analyze_msd(fr, COL, **k),
@@ -98,8 +114,17 @@ def test_dt_fs_rejected_by_every_time_producing_analysis():
     """NaN, inf, zero, negative, bool and text dt_fs raise in all nine APIs."""
     _util.require_numpy()
     fns = _fns()
-    for label in ('charge_evolution', 'or', 'oar', 'penetration', 'trend', 'o2',
-                  'spin', 'msd', 'profile'):
+    for label in (
+        'charge_evolution',
+        'or',
+        'oar',
+        'penetration',
+        'trend',
+        'o2',
+        'spin',
+        'msd',
+        'profile',
+    ):
         for bad in (NAN, INF, -INF, 0, 0.0, -0.25, True, '0.25', None):
             _reject(lambda: fns[label](_Unread(), dt_fs=bad), 'dt_fs')
 
@@ -108,8 +133,11 @@ def test_surface_plane_nan_and_non_numbers_rejected():
     """NaN/inf surface_z or z_surf would silently count zero O below the plane."""
     _util.require_numpy()
     fns = _fns()
-    for label, key in (('oar', 'z_surf'), ('penetration', 'surface_z'),
-                       ('trend', 'surface_z')):
+    for label, key in (
+        ('oar', 'z_surf'),
+        ('penetration', 'surface_z'),
+        ('trend', 'surface_z'),
+    ):
         for bad in (NAN, INF, -INF, True, 'x', None):
             _reject(lambda: fns[label](_Unread(), **{key: bad}), key)
 
@@ -127,8 +155,20 @@ def test_z_range_rejects_nan_reversed_and_malformed():
     """A NaN, equal or reversed slab selects nothing and would report zeros."""
     _util.require_numpy()
     fns = _fns()
-    bad_ranges = [(NAN, 5), (0, NAN), (-INF, 5), (0, INF), (5, 0), (3, 3),
-                  (1,), (1, 2, 3), 4.0, 'ab', (True, 5), ('0', '5')]
+    bad_ranges = [
+        (NAN, 5),
+        (0, NAN),
+        (-INF, 5),
+        (0, INF),
+        (5, 0),
+        (3, 3),
+        (1,),
+        (1, 2, 3),
+        4.0,
+        'ab',
+        (True, 5),
+        ('0', '5'),
+    ]
     for label in ('charge_evolution', 'or'):
         for bad in bad_ranges:
             _reject(lambda: fns[label](_Unread(), z_range=bad), 'z_range')
@@ -155,6 +195,7 @@ def test_valid_oxidation_and_charge_results_unchanged():
     """Hand values: mean q 0.3, max 0.5, one of two above 0.3; slab (0, 5) keeps one."""
     _util.require_numpy()
     import numpy as np
+
     fns = _fns()
     r = fns['charge_evolution'](_frames(), dt_fs=0.5)
     assert np.allclose(r['time'], [0.0, 0.2])
@@ -173,6 +214,7 @@ def test_valid_surface_results_unchanged():
     """Hand values with the plane at z 5: one of two O below, time 400 * 0.5 / 1000."""
     _util.require_numpy()
     import numpy as np
+
     fns = _fns()
     r = fns['oar'](_frames(), dt_fs=0.5)
     assert np.allclose(r['time'], [0.0, 0.2]) and np.allclose(r['oar'], 0.5)
@@ -201,6 +243,7 @@ def test_valid_charge_z_unchanged():
     """Two 5 A bins: metal q 0.5 / 0.1, one metal and one gas atom per bin."""
     _util.require_numpy()
     import numpy as np
+
     r = _fns()['charge_z'](_frames()[0], z_bins=2)
     assert np.allclose(r['z'], [2.5, 7.5]) and np.allclose(r['fe_charge'], [0.5, 0.1])
     assert list(r['fe_count']) == [1, 1] and list(r['o_count']) == [1, 1]
@@ -210,6 +253,7 @@ def test_valid_pair_spin_msd_profile_unchanged():
     """Hand values for O2 pairing, spin counts, MSD and profile time axes."""
     _util.require_numpy()
     import numpy as np
+
     fns = _fns()
     o2 = fns['o2'](_frames(), dt_fs=0.5, pbc=(True, True, True))
     assert np.allclose(o2['time'], [0.0, 0.2])
@@ -220,6 +264,6 @@ def test_valid_pair_spin_msd_profile_unchanged():
     assert list(sp['n_o']) == [1, 1]
     m = fns['msd'](_msd_frames(), species_type=1, dt_fs=2.0)
     assert np.allclose(m['time'], [0.0, 1.0])
-    assert np.allclose(m['msd'], [0.0, 1.5 ** 2 / 2])
+    assert np.allclose(m['msd'], [0.0, 1.5**2 / 2])
     pr = fns['profile'](_frames(), dt_fs=0.5)
     assert np.allclose(pr['time'], [0.0, 0.2]) and np.allclose(pr['min_o_z'], 1.0)

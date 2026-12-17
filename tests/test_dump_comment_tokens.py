@@ -22,6 +22,7 @@ def _dump(rows, columns='id type element x y z'):
 def _read(text, force_numpy):
     """Read the frame; force_numpy detaches the native parser from the reader."""
     from lammps_post import parsers
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'c.dump'
         path.write_text(text)
@@ -43,8 +44,10 @@ def test_corrupted_numeric_token_is_rejected_on_every_path():
                 continue
             raise AssertionError(f'{name}: row {row!r} was accepted')
     # Without the optional native module only the NumPy half ran; say so.
-    require(any(n == 'native' for n, _ in dump_backends()),
-            'native parser unavailable: only NumPy path checked')
+    require(
+        any(n == 'native' for n, _ in dump_backends()),
+        'native parser unavailable: only NumPy path checked',
+    )
 
 
 def test_numeric_only_block_rejects_hash_token():
@@ -62,15 +65,20 @@ def test_hash_in_element_label_parses_identically():
     """A label like `A#site` is plain text on the NumPy path, as on native."""
     require_numpy()
     from lammps_post import parsers
+
     text = _dump(['1 1 A#site 1 2 3', '2 1 A#site 4 5 6'])
     frame_np, labels_np = _read(text, True)
     assert list(frame_np['elements']) == ['A#site', 'A#site']
     assert frame_np['atoms'].tolist() == [[1, 1, 1, 2, 3], [2, 1, 4, 5, 6]]
     assert labels_np == {1: 'A#site'}
-    require(parsers._native is not None, 'native parser not built (run native/build.sh)')
+    require(
+        parsers._native is not None, 'native parser not built (run native/build.sh)'
+    )
     import numpy as np
 
-    with mock.patch.object(np, 'loadtxt', side_effect=AssertionError('forbidden native fallback')):
+    with mock.patch.object(
+        np, 'loadtxt', side_effect=AssertionError('forbidden native fallback')
+    ):
         frame_nat, labels_nat = _read(text, False)
     assert list(frame_nat['elements']) == list(frame_np['elements'])
     assert (frame_nat['atoms'] == frame_np['atoms']).all()
@@ -81,8 +89,12 @@ def test_valid_fixture_identical_on_both_paths():
     """The committed ACE fixture parses to equal arrays on native and NumPy."""
     require_numpy()
     from lammps_post import parsers
-    require(parsers._native is not None, 'native parser not built (run native/build.sh)')
+
+    require(
+        parsers._native is not None, 'native parser not built (run native/build.sh)'
+    )
     import numpy as np
+
     a = parsers.DumpReader(FIXTURE, max_frames=2)
     b = parsers.DumpReader(FIXTURE, max_frames=2)
     b._native = None

@@ -22,7 +22,7 @@ Package structure:
 from lammpkeeper import VERSION  # noqa: F401
 
 # ── Physical Constants ──
-A_FE_BCC = 2.87          # BCC Fe lattice constant (Angstrom)
-O2_BOND_LENGTH = 1.21    # O-O equilibrium bond length (Angstrom)
-MASS_FE = 55.845         # Fe atomic mass (amu)
-MASS_O = 15.999          # O atomic mass (amu)
+A_FE_BCC = 2.87  # BCC Fe lattice constant (Angstrom)
+O2_BOND_LENGTH = 1.21  # O-O equilibrium bond length (Angstrom)
+MASS_FE = 55.845  # Fe atomic mass (amu)
+MASS_O = 15.999  # O atomic mass (amu)

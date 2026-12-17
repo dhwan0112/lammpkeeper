@@ -45,36 +45,75 @@ def main(argv=None):
     scripts to continue after recoverable errors and still exit unsuccessfully.
     """
     parser = argparse.ArgumentParser(
-        description='LAMMPS-POST: Post-Processing Interactive CLI')
+        description='LAMMPS-POST: Post-Processing Interactive CLI'
+    )
 
     # ── File loading ──
-    parser.add_argument('--dump', help='Pre-load a dump/trajectory file (.dump or .lammpstrj)')
+    parser.add_argument(
+        '--dump', help='Pre-load a dump/trajectory file (.dump or .lammpstrj)'
+    )
     parser.add_argument('--log', help='Pre-load a LAMMPS log file')
     parser.add_argument('--data', help='Pre-load a LAMMPS data file (final structure)')
-    parser.add_argument('--input', help='Pre-load a LAMMPS input script for explicit run metadata '
-                        '(pair_style, units, timestep, boundary); loaded before the other files')
-    parser.add_argument('--output', default='./lammps-post_output',
-                        help='Output directory for plots and exports (default: ./lammps-post_output)')
-    parser.add_argument('--max-frames', type=int, default=None,
-                        help='Maximum number of frames to load from dump file')
+    parser.add_argument(
+        '--input',
+        help='Pre-load a LAMMPS input script for explicit run metadata '
+        '(pair_style, units, timestep, boundary); loaded before the other files',
+    )
+    parser.add_argument(
+        '--output',
+        default='./lammps-post_output',
+        help='Output directory for plots and exports (default: ./lammps-post_output)',
+    )
+    parser.add_argument(
+        '--max-frames',
+        type=int,
+        default=None,
+        help='Maximum number of frames to load from dump file',
+    )
 
     # ── One-shot commands (no interactive shell) ──
-    parser.add_argument('--analyze', nargs='?', const='all', default=None,
-                        help='Run analysis without entering shell (default: all)')
-    parser.add_argument('--plot', nargs='?', const='all', default=None,
-                        help='Generate plots without entering shell (default: all)')
-    parser.add_argument('--find', nargs='?', const='.', default=None,
-                        help='Search for LAMMPS files (default: current directory)')
+    parser.add_argument(
+        '--analyze',
+        nargs='?',
+        const='all',
+        default=None,
+        help='Run analysis without entering shell (default: all)',
+    )
+    parser.add_argument(
+        '--plot',
+        nargs='?',
+        const='all',
+        default=None,
+        help='Generate plots without entering shell (default: all)',
+    )
+    parser.add_argument(
+        '--find',
+        nargs='?',
+        const='.',
+        default=None,
+        help='Search for LAMMPS files (default: current directory)',
+    )
 
     # ── Style flags ──
-    parser.add_argument('--theme', choices=['default', 'publication', 'presentation'],
-                        default=None, help='Plot theme preset')
-    parser.add_argument('--format', choices=['png', 'pdf', 'svg', 'both'],
-                        default=None, dest='save_format', help='Output file format')
+    parser.add_argument(
+        '--theme',
+        choices=['default', 'publication', 'presentation'],
+        default=None,
+        help='Plot theme preset',
+    )
+    parser.add_argument(
+        '--format',
+        choices=['png', 'pdf', 'svg', 'both'],
+        default=None,
+        dest='save_format',
+        help='Output file format',
+    )
     parser.add_argument('--dpi', type=int, default=None, help='Plot resolution (DPI)')
 
     # ── Batch and meta ──
-    parser.add_argument('--batch', help='Execute commands from a script file (non-interactive)')
+    parser.add_argument(
+        '--batch', help='Execute commands from a script file (non-interactive)'
+    )
     parser.add_argument('--version', action='version', version=f'lammps-post {VERSION}')
 
     args = parser.parse_args(argv)

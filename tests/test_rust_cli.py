@@ -9,6 +9,7 @@ The binary comes from LKPR_RS_BIN, or is built with cargo into
 `rust/lkpr-rs/target`. Without cargo every test skips visibly; a failed build is
 a failure, not a skip. Linux/POSIX only, as measured.
 """
+
 import contextlib
 import json
 import os
@@ -49,13 +50,28 @@ def _binary():
             env['RUSTUP_HOME'] = str(cargo_home.parent / '.rustup')
     # Ask cargo where it put the binary: CARGO_TARGET_DIR or a configured
     # build.target-dir moves it away from rust/lkpr-rs/target/debug.
-    build = subprocess.run([cargo, 'build', '--quiet', '--message-format=json',
-                            '--manifest-path', str(CRATE / 'Cargo.toml')],
-                           capture_output=True, text=True, timeout=600, env=env)
+    build = subprocess.run(
+        [
+            cargo,
+            'build',
+            '--quiet',
+            '--message-format=json',
+            '--manifest-path',
+            str(CRATE / 'Cargo.toml'),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=600,
+        env=env,
+    )
     assert build.returncode == 0, build.stderr
-    paths = [msg['executable'] for msg in map(json.loads, build.stdout.splitlines())
-             if msg.get('reason') == 'compiler-artifact' and msg.get('executable')
-             and msg['target']['name'] == 'lkpr-rs']
+    paths = [
+        msg['executable']
+        for msg in map(json.loads, build.stdout.splitlines())
+        if msg.get('reason') == 'compiler-artifact'
+        and msg.get('executable')
+        and msg['target']['name'] == 'lkpr-rs'
+    ]
     assert len(paths) == 1, f"cargo reported {len(paths)} lkpr-rs executables: {paths}"
     _BIN.append(paths[0])
     return paths[0]
@@ -72,14 +88,26 @@ def _home():
 
 def _rs(args, env, cwd, timeout=120):
     """Run lkpr-rs and return the completed process."""
-    return subprocess.run([_binary(), *args], capture_output=True, text=True,
-                          env=env, cwd=cwd, timeout=timeout)
+    return subprocess.run(
+        [_binary(), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+        timeout=timeout,
+    )
 
 
 def _request(log):
     """The EXEC-1 request lkpr-rs builds for thermo-summary."""
-    return {'protocol_version': 1, 'request_id': 'r', 'operation': 'thermo.summary',
-            'operation_version': 1, 'input': {'log': str(log)}, 'parameters': {}}
+    return {
+        'protocol_version': 1,
+        'request_id': 'r',
+        'operation': 'thermo.summary',
+        'operation_version': 1,
+        'input': {'log': str(log)},
+        'parameters': {},
+    }
 
 
 def _comparable(response):
@@ -91,19 +119,50 @@ def test_json_output_matches_direct_python_and_lkpr_run():
     """Values, units, warnings and errors agree across all four entry points."""
     _util.require_numpy()
     from lammpkeeper.execution import execute_request
+
     for case in ('native-unit-summary', 'unresolved-units', 'malformed-row'):
         log = EVALS / case / 'files' / 'log.lammps'
         with _home() as (tmp, env):
             direct = execute_request(_request(log))
-            exec_cli = subprocess.run([sys.executable, '-m', 'lammpkeeper', 'exec', '--request', '-'],
-                                      input=json.dumps(_request(log)), capture_output=True,
-                                      text=True, env=env, cwd=tmp, timeout=120)
-            run_cli = subprocess.run([sys.executable, '-m', 'lammpkeeper', 'run', '--request', '-',
-                                      '--python', sys.executable],
-                                     input=json.dumps(_request(log)), capture_output=True,
-                                     text=True, env=env, cwd=tmp, timeout=120)
-            rs = _rs(['thermo-summary', '--python', sys.executable, '--log', str(log), '--json'],
-                     env, tmp)
+            exec_cli = subprocess.run(
+                [sys.executable, '-m', 'lammpkeeper', 'exec', '--request', '-'],
+                input=json.dumps(_request(log)),
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=tmp,
+                timeout=120,
+            )
+            run_cli = subprocess.run(
+                [
+                    sys.executable,
+                    '-m',
+                    'lammpkeeper',
+                    'run',
+                    '--request',
+                    '-',
+                    '--python',
+                    sys.executable,
+                ],
+                input=json.dumps(_request(log)),
+                capture_output=True,
+                text=True,
+                env=env,
+                cwd=tmp,
+                timeout=120,
+            )
+            rs = _rs(
+                [
+                    'thermo-summary',
+                    '--python',
+                    sys.executable,
+                    '--log',
+                    str(log),
+                    '--json',
+                ],
+                env,
+                tmp,
+            )
         rs_snapshot = json.loads(rs.stdout)
         run_snapshot = json.loads(run_cli.stdout)
         expected = _comparable(direct)
@@ -112,16 +171,22 @@ def test_json_output_matches_direct_python_and_lkpr_run():
         assert _comparable(rs_snapshot['backend_response']) == expected, case
         assert rs_snapshot['state'] == run_snapshot['state'], case
         succeeded = direct['status'] == 'succeeded'
-        assert rs.returncode == run_cli.returncode == (0 if succeeded else 1), (case, rs.stderr)
+        assert rs.returncode == run_cli.returncode == (0 if succeeded else 1), (
+            case,
+            rs.stderr,
+        )
 
 
 def test_human_output_shows_backend_values_units_and_warnings():
     """The readable table prints the backend numbers and warnings unchanged."""
     _util.require_numpy()
     from lammpkeeper.execution import execute_request
+
     log = EVALS / 'unresolved-units' / 'files' / 'log.lammps'
     with _home() as (tmp, env):
-        rs = _rs(['thermo-summary', '--python', sys.executable, '--log', str(log)], env, tmp)
+        rs = _rs(
+            ['thermo-summary', '--python', sys.executable, '--log', str(log)], env, tmp
+        )
     assert rs.returncode == 0, rs.stderr
     direct = execute_request(_request(log))
     for column, stats in direct['result']['statistics'].items():
@@ -137,13 +202,23 @@ def test_exact_large_steps_and_stat_strings_survive_json_mode():
     _util.require_numpy()
     with _home() as (tmp, env):
         log = tmp / 'big steps.log'
-        log.write_text('units metal\ntimestep 0.001\nrun 2\nStep Temp\n'
-                       '9007199254740990 300\n9007199254740991 301\n')
-        rs = _rs(['thermo-summary', '--python', sys.executable, '--log', str(log), '--json'],
-                 env, tmp)
+        log.write_text(
+            'units metal\ntimestep 0.001\nrun 2\nStep Temp\n'
+            '9007199254740990 300\n9007199254740991 301\n'
+        )
+        rs = _rs(
+            ['thermo-summary', '--python', sys.executable, '--log', str(log), '--json'],
+            env,
+            tmp,
+        )
         assert rs.returncode == 0, rs.stderr
-        assert '"min":9007199254740990.0' in rs.stdout and '"max":9007199254740991.0' in rs.stdout
-        fingerprint = json.loads(rs.stdout)['backend_response']['provenance']['input_fingerprint']
+        assert (
+            '"min":9007199254740990.0' in rs.stdout
+            and '"max":9007199254740991.0' in rs.stdout
+        )
+        fingerprint = json.loads(rs.stdout)['backend_response']['provenance'][
+            'input_fingerprint'
+        ]
         assert fingerprint['mtime_ns'] == str(log.stat().st_mtime_ns)
 
 
@@ -162,7 +237,9 @@ def test_interpreter_symlink_in_path_with_spaces():
         snapshot = json.loads(rs.stdout)
         assert snapshot['interpreter']['executable'] == str(python)
         doctor = _rs(['doctor'], env, tmp)
-        assert doctor.returncode == 0 and 'status      ok' in doctor.stdout, doctor.stdout
+        assert doctor.returncode == 0 and 'status      ok' in doctor.stdout, (
+            doctor.stdout
+        )
 
 
 def test_python_without_lammpkeeper_fails_clearly():
@@ -176,7 +253,9 @@ def test_python_without_lammpkeeper_fails_clearly():
         for args in (['doctor'], ['thermo-summary', '--log', 'x.log']):
             rs = _rs([*args, '--python', str(bare)], env, tmp)
             assert rs.returncode == 1, (args, rs.stdout, rs.stderr)
-            assert 'invalid_backend_output' in rs.stderr and 'No module named' in rs.stderr, rs.stderr
+            assert (
+                'invalid_backend_output' in rs.stderr and 'No module named' in rs.stderr
+            ), rs.stderr
             assert rs.stdout == '', args
 
 
@@ -211,10 +290,22 @@ def _blocked_run(extra, env, tmp):
     """Start thermo-summary on a FIFO log so the real backend blocks in its read."""
     fifo = tmp / 'blocked log'
     os.mkfifo(fifo)
-    proc = subprocess.Popen([_binary(), 'thermo-summary', '--python', sys.executable,
-                             '--log', str(fifo), *extra],
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            env=env, cwd=tmp)
+    proc = subprocess.Popen(
+        [
+            _binary(),
+            'thermo-summary',
+            '--python',
+            sys.executable,
+            '--log',
+            str(fifo),
+            *extra,
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+        cwd=tmp,
+    )
     # Wait until the scientific child (exec --request) exists under lkpr run.
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -250,7 +341,10 @@ def test_backend_timeout_is_reported_and_cleaned_up():
         out, err = proc.communicate(timeout=60)
         assert proc.returncode == 1, (out, err)
         snapshot = json.loads(out)
-        assert snapshot['state'] == 'timed_out' and snapshot['error']['code'] == 'timed_out'
+        assert (
+            snapshot['state'] == 'timed_out'
+            and snapshot['error']['code'] == 'timed_out'
+        )
         assert snapshot['cleanup']['status'] == 'complete'
         assert 'supervisor_unresponsive' not in err
         assert all(_stopped(pid) for pid in tree), tree
@@ -259,9 +353,15 @@ def test_backend_timeout_is_reported_and_cleaned_up():
 def test_tui_without_a_terminal_is_a_usage_error():
     """`lkpr-rs tui` on pipes exits 2 with usage on stderr and nothing on stdout."""
     with _home() as (tmp, env):
-        done = subprocess.run([_binary(), 'tui', '--python', sys.executable],
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              env=dict(env, TERM='xterm-256color'), cwd=tmp, timeout=60)
+        done = subprocess.run(
+            [_binary(), 'tui', '--python', sys.executable],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=dict(env, TERM='xterm-256color'),
+            cwd=tmp,
+            timeout=60,
+        )
         assert done.returncode == 2, (done.stdout, done.stderr)
         assert done.stdout == ''
         assert 'interactive terminal' in done.stderr and 'thermo-summary' in done.stderr
@@ -277,13 +377,20 @@ def _tui_session(keys, env, cwd, term='xterm-256color'):
     import select
     import struct
     import termios
+
     master, slave = pty.openpty()
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
-        proc = subprocess.Popen([_binary(), 'tui', '--python', sys.executable],
-                                stdin=slave, stdout=slave, stderr=subprocess.PIPE,
-                                text=True, env=dict(env, TERM=term), cwd=cwd)
+        proc = subprocess.Popen(
+            [_binary(), 'tui', '--python', sys.executable],
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=dict(env, TERM=term),
+            cwd=cwd,
+        )
         screen = b''
         sent = False
         deadline = time.monotonic() + 60
@@ -385,8 +492,9 @@ def _screen(data, rows, cols):
     return '\n'.join(''.join(line).rstrip() for line in grid)
 
 
-def _tui_drive(args, script, env, cwd, rows=50, cols=200, timeout=120,
-               controlling=False):
+def _tui_drive(
+    args, script, env, cwd, rows=50, cols=200, timeout=120, controlling=False
+):
     """Run `lkpr-rs tui --python <this python> *args` on a rows x cols
     pseudo-terminal and play `script`: for each (phrase, keys), wait until the
     drawn screen contains phrase, record that screen, then type keys (bytes, or
@@ -401,6 +509,7 @@ def _tui_drive(args, script, env, cwd, rows=50, cols=200, timeout=120,
     import select
     import struct
     import termios
+
     master, slave = pty.openpty()
     closed = False
 
@@ -419,10 +528,16 @@ def _tui_drive(args, script, env, cwd, rows=50, cols=200, timeout=120,
 
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
-        proc = subprocess.Popen([_binary(), 'tui', '--python', sys.executable, *args],
-                                stdin=slave, stdout=slave, stderr=subprocess.PIPE,
-                                text=True, env=dict(env, TERM='xterm-256color'), cwd=cwd,
-                                preexec_fn=own_the_terminal if controlling else None)
+        proc = subprocess.Popen(
+            [_binary(), 'tui', '--python', sys.executable, *args],
+            stdin=slave,
+            stdout=slave,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=dict(env, TERM='xterm-256color'),
+            cwd=cwd,
+            preexec_fn=own_the_terminal if controlling else None,
+        )
         data, screens, step = b'', [], 0
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -474,20 +589,29 @@ def test_tui_runs_the_backend_and_saves_the_snapshot():
     with _home() as (tmp, env):
         work = tmp / 'work'
         work.mkdir()
-        rc, screens, err = _tui_drive(['--log', str(log)], [
-            ('Enter check', b'\r'),
-            ('Enter starts the run', b'\r'),
-            ('s saves the raw snapshot', b's'),
-            ('save snapshot as', b'\r'),
-            ('saved log.lammps.snapshot.json', b'q'),
-        ], env, work)
+        rc, screens, err = _tui_drive(
+            ['--log', str(log)],
+            [
+                ('Enter check', b'\r'),
+                ('Enter starts the run', b'\r'),
+                ('s saves the raw snapshot', b's'),
+                ('save snapshot as', b'\r'),
+                ('saved log.lammps.snapshot.json', b'q'),
+            ],
+            env,
+            work,
+        )
         assert rc == 0 and err == '', (rc, err, screens[-1])
         assert len(screens) == 6, screens[-1]
         setup, confirm, result = screens[0], screens[1], screens[2]
         assert str(log) in setup and '1/5 setup' in setup, setup
-        assert '"operation": "thermo.summary"' in confirm and '3/5 confirm' in confirm, confirm
+        assert (
+            '"operation": "thermo.summary"' in confirm and '3/5 confirm' in confirm
+        ), confirm
         assert '5/5 result' in result, result
-        human = _rs(['thermo-summary', '--python', sys.executable, '--log', str(log)], env, work)
+        human = _rs(
+            ['thermo-summary', '--python', sys.executable, '--log', str(log)], env, work
+        )
         assert human.returncode == 0, human.stderr
         for line in human.stdout.splitlines():
             assert line.rstrip() in result, (line, result)
@@ -497,10 +621,15 @@ def test_tui_runs_the_backend_and_saves_the_snapshot():
         assert raw.endswith(b'\n') and snapshot['state'] == 'succeeded', snapshot
         assert snapshot['request_id'] in confirm and snapshot['request_id'] in result
         assert snapshot['job_id'] in result, result
-        rs = _rs(['thermo-summary', '--python', sys.executable, '--log', str(log), '--json'],
-                 env, work)
+        rs = _rs(
+            ['thermo-summary', '--python', sys.executable, '--log', str(log), '--json'],
+            env,
+            work,
+        )
         cli = json.loads(rs.stdout)
-        assert _comparable(snapshot['backend_response']) == _comparable(cli['backend_response'])
+        assert _comparable(snapshot['backend_response']) == _comparable(
+            cli['backend_response']
+        )
         assert set(snapshot) == set(cli), (sorted(snapshot), sorted(cli))
         # Lifecycle events were classified as events, not kept as stderr text.
         aside = work / 'log.lammps.snapshot.json.stderr.txt'
@@ -532,12 +661,17 @@ def test_tui_cancels_through_the_backend_and_cleans_up():
                 time.sleep(0.05)
             raise AssertionError('backend did not reach execution')
 
-        rc, screens, err = _tui_drive(['--log', str(fifo), '--timeout', '60'], [
-            ('Enter check', b'\r'),
-            ('Enter starts the run', b'\r'),
-            ('c or Ctrl-C cancel', cancel),
-            ('A cancel was requested', b'q'),
-        ], env, tmp)
+        rc, screens, err = _tui_drive(
+            ['--log', str(fifo), '--timeout', '60'],
+            [
+                ('Enter check', b'\r'),
+                ('Enter starts the run', b'\r'),
+                ('c or Ctrl-C cancel', cancel),
+                ('A cancel was requested', b'q'),
+            ],
+            env,
+            tmp,
+        )
         assert rc == 0 and err == '', (rc, err, screens[-1])
         assert len(screens) == 5, screens[-1]
         result = screens[3]
@@ -571,11 +705,17 @@ def test_tui_stops_the_backend_when_the_terminal_closes():
                 time.sleep(0.05)
             raise AssertionError('backend did not reach execution')
 
-        rc, screens, err = _tui_drive(['--log', str(fifo), '--timeout', '60'], [
-            ('Enter check', b'\r'),
-            ('Enter starts the run', b'\r'),
-            ('c or Ctrl-C cancel', close_once_running),
-        ], env, tmp, controlling=True)
+        rc, screens, err = _tui_drive(
+            ['--log', str(fifo), '--timeout', '60'],
+            [
+                ('Enter check', b'\r'),
+                ('Enter starts the run', b'\r'),
+                ('c or Ctrl-C cancel', close_once_running),
+            ],
+            env,
+            tmp,
+            controlling=True,
+        )
         assert rc == 1, (rc, err, screens[-1])
         # Either the hang-up is seen before crossterm reads the dead tty, or a
         # draw fails with EIO first; both are terminal errors, never a spin.
@@ -588,9 +728,16 @@ def test_tui_too_small_terminal_shows_the_notice_and_leaves_on_ctrl_c():
     """Below 80x24 nothing but the notice is drawn, and Ctrl-C still leaves
     (130) so nobody is stuck in a window they cannot enlarge."""
     with _home() as (tmp, env):
-        rc, screens, err = _tui_drive([], [
-            ('at least 80x24', b'\x03'),
-        ], env, tmp, rows=12, cols=60)
+        rc, screens, err = _tui_drive(
+            [],
+            [
+                ('at least 80x24', b'\x03'),
+            ],
+            env,
+            tmp,
+            rows=12,
+            cols=60,
+        )
         assert rc == 130 and err == '', (rc, err, screens[-1])
         notice = screens[0]
         assert '60x12' in notice and 'Ctrl-C' in notice, notice

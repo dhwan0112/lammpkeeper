@@ -25,14 +25,29 @@ LAYOUTS = {
 
 def _dump(columns, rows, step=5):
     """Serialize one 'pp pp ff' frame with the given atom rows."""
-    return '\n'.join(['ITEM: TIMESTEP', str(step), 'ITEM: NUMBER OF ATOMS', str(len(rows)),
-                      'ITEM: BOX BOUNDS pp pp ff', '0 10', '0 10', '0 10',
-                      'ITEM: ATOMS ' + columns, *rows]) + '\n'
+    return (
+        '\n'.join(
+            [
+                'ITEM: TIMESTEP',
+                str(step),
+                'ITEM: NUMBER OF ATOMS',
+                str(len(rows)),
+                'ITEM: BOX BOUNDS pp pp ff',
+                '0 10',
+                '0 10',
+                '0 10',
+                'ITEM: ATOMS ' + columns,
+                *rows,
+            ]
+        )
+        + '\n'
+    )
 
 
 def _backends():
     """Yield (name, force_numpy); native only when the module is loaded."""
     from lammps_post import parsers
+
     yield 'numpy', True
     if parsers._native is not None:
         yield 'native', False
@@ -41,6 +56,7 @@ def _backends():
 def _reader(path, columns, force_numpy):
     """Build a reader; force_numpy detaches the native parser from it."""
     from lammps_post import parsers
+
     reader = parsers.DumpReader(path, columns=columns)
     if force_numpy:
         reader._native = None
@@ -71,10 +87,12 @@ def _access_paths(path, columns, force_numpy):
         # parse_dump builds its own reader, so it follows the module backend.
         yield 'parse_dump', lambda: parsers.parse_dump(path, columns=columns)[0][0]
     else:
+
         def parse_dump():
             """Frame 0 through parse_dump() with the native parser disabled."""
             with mock.patch.object(parsers, '_native', None):
                 return parsers.parse_dump(path, columns=columns)[0][0]
+
         yield 'parse_dump', parse_dump
 
 
@@ -101,6 +119,7 @@ def test_bad_row_width_rejected_on_every_path():
             text = _dump(layout, [rows[0], bad])
             for columns in _projections(layout):
                 for backend, force in _backends():
+
                     def run(path):
                         """Expect the located width ValueError from every access path."""
                         for name, thunk in _access_paths(path, columns, force):
@@ -114,10 +133,14 @@ def test_bad_row_width_rejected_on_every_path():
                                 continue
                             raise AssertionError(
                                 f'{backend}/{name}: {label} row accepted, layout={layout!r}, '
-                                f'columns={columns}')
+                                f'columns={columns}'
+                            )
+
                     _with_file(text, run)
-    require(any(n == 'native' for n, _ in _backends()),
-            'native parser not built: only NumPy path checked')
+    require(
+        any(n == 'native' for n, _ in _backends()),
+        'native parser not built: only NumPy path checked',
+    )
 
 
 def test_valid_rows_unchanged_without_numpy_fallback():
@@ -125,23 +148,35 @@ def test_valid_rows_unchanged_without_numpy_fallback():
     require_numpy()
     import numpy as np
     from lammps_post import parsers
+
     for layout, rows in LAYOUTS.items():
         text = _dump(layout, rows)
         for columns in _projections(layout):
             results = {}
             for backend, force in _backends():
+
                 def run(path):
                     """Collect frame 0 from every access path; native must not fall back."""
                     for name, thunk in _access_paths(path, columns, force):
                         if backend == 'native':
-                            with mock.patch.object(np, 'loadtxt',
-                                                   side_effect=AssertionError('fallback used')):
+                            with mock.patch.object(
+                                np,
+                                'loadtxt',
+                                side_effect=AssertionError('fallback used'),
+                            ):
                                 frame = thunk()
                         else:
                             frame = thunk()
                         results[(backend, name)] = frame['atoms'].copy()
+
                 _with_file(text, run)
             ref = results[('numpy', 'iter')]
             for key, atoms in results.items():
-                assert atoms.shape == ref.shape and (atoms == ref).all(), (key, layout, columns)
-    require(parsers._native is not None, 'native parser not built (run native/build.sh)')
+                assert atoms.shape == ref.shape and (atoms == ref).all(), (
+                    key,
+                    layout,
+                    columns,
+                )
+    require(
+        parsers._native is not None, 'native parser not built (run native/build.sh)'
+    )

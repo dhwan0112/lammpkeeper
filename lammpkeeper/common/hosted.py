@@ -28,8 +28,10 @@ _buffer_owner = None
 
 
 def _snapshot_buffer():
-    return [readline.get_history_item(i + 1)
-            for i in range(readline.get_current_history_length())]
+    return [
+        readline.get_history_item(i + 1)
+        for i in range(readline.get_current_history_length())
+    ]
 
 
 def _replace_buffer(entries):
@@ -61,10 +63,11 @@ class HostedShellMixin:
     target in ``_next`` for the outer session. Standalone shells have no host to
     consume that target, so navigation is informational rather than destructive.
     """
-    shell_name = None       # 'prep' or 'post'
-    histfile = None         # readline history file of this shell
-    _host = None            # LkprShell when hosted
-    _next = None            # what the host should do after cmdloop returns
+
+    shell_name = None  # 'prep' or 'post'
+    histfile = None  # readline history file of this shell
+    _host = None  # LkprShell when hosted
+    _next = None  # what the host should do after cmdloop returns
     _atexit_callback = None
     _detached_entries = None
 
@@ -92,8 +95,10 @@ class HostedShellMixin:
         try:
             self._save_history_if_standalone()
         except Exception as exc:
-            print(f"lkpr: could not save history {self.histfile}: {exc!r}",
-                  file=sys.stderr)
+            print(
+                f"lkpr: could not save history {self.histfile}: {exc!r}",
+                file=sys.stderr,
+            )
 
     def _save_history_if_standalone(self):
         # Hosted shells share readline with lkpr, which swaps history per shell.
@@ -120,7 +125,9 @@ class HostedShellMixin:
         Unsupported standalone switches and self-switches leave cmdloop running.
         """
         if self._host is None:
-            print(f"  '{target}' works inside the unified session; start it with 'lkpr'.")
+            print(
+                f"  '{target}' works inside the unified session; start it with 'lkpr'."
+            )
             return False
         if target == self.shell_name:
             print(f"  Already in {self.shell_name}.")
@@ -144,7 +151,9 @@ class HostedShellMixin:
         """Advertise host-only navigation only when an outer session can honor it."""
         if self._host is None:
             return ''
-        return (f"\n{C.bold('SESSION')}\n"
-                f"  back                      Return to the lkpr menu\n"
-                f"  prep / post               Switch shell (state is kept)\n"
-                f"  quit                      Exit lkpr\n")
+        return (
+            f"\n{C.bold('SESSION')}\n"
+            f"  back                      Return to the lkpr menu\n"
+            f"  prep / post               Switch shell (state is kept)\n"
+            f"  quit                      Exit lkpr\n"
+        )

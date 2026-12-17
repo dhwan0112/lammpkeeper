@@ -25,7 +25,9 @@ def test_python_comments_and_docstrings_are_found_but_shebang_and_strings_are_no
 
 def test_python_syntax_error_is_reported():
     found = check.python_comment_lines("def f(:\n    pass\n")
-    assert found and all("syntax" in reason or "tokenize" in reason for reason in found.values())
+    assert found and all(
+        "syntax" in reason or "tokenize" in reason for reason in found.values()
+    )
 
 
 def test_rust_comments_strings_chars_and_lifetimes():
@@ -117,18 +119,30 @@ def test_reformatted_existing_comments_are_not_new():
 
 def test_changed_code_beside_an_existing_comment_is_still_flagged():
     old = "x = 1  # keep\n"
-    assert check.new_comment_lines("python", old, "x = 2  # keep\n", {1}) == {1: "comment"}
-    assert check.new_comment_lines("python", old, "x = 1  # keep\ny = 2  # keep\n", {2}) == {2: "comment"}
-    assert check.new_comment_lines("python", "", "y = 2  # new\n", {1}) == {1: "comment"}
+    assert check.new_comment_lines("python", old, "x = 2  # keep\n", {1}) == {
+        1: "comment"
+    }
+    assert check.new_comment_lines(
+        "python", old, "x = 1  # keep\ny = 2  # keep\n", {2}
+    ) == {2: "comment"}
+    assert check.new_comment_lines("python", "", "y = 2  # new\n", {1}) == {
+        1: "comment"
+    }
 
 
 def test_moved_comment_text_must_match_exactly():
     old = "x = 1  # keep\n"
-    assert check.new_comment_lines("python", old, "x = 1  # kept\n", {1}) == {1: "comment"}
+    assert check.new_comment_lines("python", old, "x = 1  # kept\n", {1}) == {
+        1: "comment"
+    }
     assert check.new_comment_lines("python", old, "x = 1\n# keep\n", {2}) == {}
     rust_old = "let a = 1; // note\n"
-    assert check.new_comment_lines("rust", rust_old, "let a  =  1;  // note\n", {1}) == {}
-    assert check.new_comment_lines("rust", rust_old, "let a = 1; // other\n", {1}) == {1: "comment"}
+    assert (
+        check.new_comment_lines("rust", rust_old, "let a  =  1;  // note\n", {1}) == {}
+    )
+    assert check.new_comment_lines("rust", rust_old, "let a = 1; // other\n", {1}) == {
+        1: "comment"
+    }
 
 
 def test_co_author_lines_are_rejected_outside_git_comment_lines():
@@ -148,7 +162,9 @@ def test_pushed_revisions_cover_new_and_updated_refs():
 def test_pushed_tips_skip_deleted_refs():
     zero = "0" * 40
     a, b = "a" * 40, "b" * 40
-    stdin = f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
+    stdin = (
+        f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
+    )
     assert check.pushed_tips(stdin) == [a]
 
 
@@ -159,10 +175,13 @@ def test_pre_push_accepts_the_remote_and_url_git_passes():
     try:
         import io
         import sys
+
         saved = sys.stdin
         sys.stdin = io.StringIO("")
         try:
-            assert check.main(["pre-push", "origin", "git@example.invalid:x/y.git"]) == 0
+            assert (
+                check.main(["pre-push", "origin", "git@example.invalid:x/y.git"]) == 0
+            )
         finally:
             sys.stdin = saved
     finally:

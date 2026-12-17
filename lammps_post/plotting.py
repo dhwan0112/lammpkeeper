@@ -40,7 +40,13 @@ import os
 import warnings
 import numpy as np
 
-from lammps_post import WONG_PALETTE, BAR_TO_GPA, ATM_TO_GPA, DENSITY_CONVERSION, Q_OXIDIZED_E
+from lammps_post import (
+    WONG_PALETTE,
+    BAR_TO_GPA,
+    ATM_TO_GPA,
+    DENSITY_CONVERSION,
+    Q_OXIDIZED_E,
+)
 from lammpkeeper.common.mapping import FORCE_FIELDS
 from lammps_post.display import C, progress_msg
 
@@ -48,26 +54,26 @@ from lammps_post.display import C, progress_msg
 # Maps physical meanings to color-blind-safe colors.
 # WONG_PALETTE: [black, orange, sky blue, bluish green, yellow, blue, vermillion, reddish purple]
 CLR = {
-    'Fe':       WONG_PALETTE[5],   # blue — iron
-    'O':        WONG_PALETTE[6],   # vermillion — oxygen
-    'avg':      WONG_PALETTE[5],   # blue — running average / primary line
-    'smooth':   WONG_PALETTE[0],   # black — smoothed overlay
-    'temp':     WONG_PALETTE[6],   # vermillion — temperature
-    'pe':       WONG_PALETTE[5],   # blue — potential energy
-    'etotal':   WONG_PALETTE[3],   # bluish green — total energy
-    'press':    WONG_PALETTE[7],   # reddish purple — pressure
-    'vol':      WONG_PALETTE[2],   # sky blue — volume
-    'density':  WONG_PALETTE[1],   # orange — density avg
-    'oar':      WONG_PALETTE[3],   # bluish green — absorption
-    'ads':      WONG_PALETTE[6],   # vermillion — adsorbed
-    'near':     WONG_PALETTE[3],   # bluish green — near surface
-    'frac':     WONG_PALETTE[7],   # reddish purple — fraction
-    'o2':       WONG_PALETTE[3],   # bluish green — O2 molecules
-    'diss':     WONG_PALETTE[6],   # vermillion — dissociated
-    'up':       WONG_PALETTE[5],   # blue — spin up
-    'down':     WONG_PALETTE[6],   # vermillion — spin down
-    'max':      WONG_PALETTE[1],   # orange — maximum charge
-    'oxidized': WONG_PALETTE[3],   # bluish green — oxidized count
+    'Fe': WONG_PALETTE[5],  # blue — iron
+    'O': WONG_PALETTE[6],  # vermillion — oxygen
+    'avg': WONG_PALETTE[5],  # blue — running average / primary line
+    'smooth': WONG_PALETTE[0],  # black — smoothed overlay
+    'temp': WONG_PALETTE[6],  # vermillion — temperature
+    'pe': WONG_PALETTE[5],  # blue — potential energy
+    'etotal': WONG_PALETTE[3],  # bluish green — total energy
+    'press': WONG_PALETTE[7],  # reddish purple — pressure
+    'vol': WONG_PALETTE[2],  # sky blue — volume
+    'density': WONG_PALETTE[1],  # orange — density avg
+    'oar': WONG_PALETTE[3],  # bluish green — absorption
+    'ads': WONG_PALETTE[6],  # vermillion — adsorbed
+    'near': WONG_PALETTE[3],  # bluish green — near surface
+    'frac': WONG_PALETTE[7],  # reddish purple — fraction
+    'o2': WONG_PALETTE[3],  # bluish green — O2 molecules
+    'diss': WONG_PALETTE[6],  # vermillion — dissociated
+    'up': WONG_PALETTE[5],  # blue — spin up
+    'down': WONG_PALETTE[6],  # vermillion — spin down
+    'max': WONG_PALETTE[1],  # orange — maximum charge
+    'oxidized': WONG_PALETTE[3],  # bluish green — oxidized count
 }
 
 # ── Lazy matplotlib import ──
@@ -75,11 +81,14 @@ CLR = {
 # without needing a display server (important for SSH/headless usage).
 try:
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+
     HAS_MPL = True
 except ImportError:
     HAS_MPL = False
+
 
 def _setup_plot_style(theme='default'):
     """
@@ -106,49 +115,56 @@ def _setup_plot_style(theme='default'):
     }
 
     if theme == 'publication':
-        base.update({
-            'font.family': 'sans-serif',
-            'font.sans-serif': ['Arial', 'Helvetica', 'DejaVu Sans'],
-            'font.size': 10,
-            'axes.labelsize': 11,
-            'axes.titlesize': 12,
-            'axes.labelweight': 'bold',
-            'axes.linewidth': 0.6,
-            'axes.grid': False,
-            'axes.spines.top': True,
-            'axes.spines.right': True,
-            'legend.fontsize': 8,
-            'legend.framealpha': 1.0,
-            'legend.edgecolor': '#CCCCCC',
-            'xtick.direction': 'in',
-            'ytick.direction': 'in',
-            'xtick.major.width': 0.4,
-            'ytick.major.width': 0.4,
-            'lines.linewidth': 1.2,
-            'lines.markersize': 4,
-            'savefig.dpi': 300,
-            'figure.dpi': 150,
-        })
+        base.update(
+            {
+                'font.family': 'sans-serif',
+                'font.sans-serif': ['Arial', 'Helvetica', 'DejaVu Sans'],
+                'font.size': 10,
+                'axes.labelsize': 11,
+                'axes.titlesize': 12,
+                'axes.labelweight': 'bold',
+                'axes.linewidth': 0.6,
+                'axes.grid': False,
+                'axes.spines.top': True,
+                'axes.spines.right': True,
+                'legend.fontsize': 8,
+                'legend.framealpha': 1.0,
+                'legend.edgecolor': '#CCCCCC',
+                'xtick.direction': 'in',
+                'ytick.direction': 'in',
+                'xtick.major.width': 0.4,
+                'ytick.major.width': 0.4,
+                'lines.linewidth': 1.2,
+                'lines.markersize': 4,
+                'savefig.dpi': 300,
+                'figure.dpi': 150,
+            }
+        )
     elif theme == 'presentation':
-        base.update({
-            'font.size': 14,
-            'axes.labelsize': 16,
-            'axes.titlesize': 18,
-            'axes.labelweight': 'bold',
-            'legend.fontsize': 12,
-            'lines.linewidth': 2.0,
-            'lines.markersize': 6,
-            'axes.grid': True,
-            'grid.alpha': 0.3,
-            'savefig.dpi': 200,
-        })
+        base.update(
+            {
+                'font.size': 14,
+                'axes.labelsize': 16,
+                'axes.titlesize': 18,
+                'axes.labelweight': 'bold',
+                'legend.fontsize': 12,
+                'lines.linewidth': 2.0,
+                'lines.markersize': 6,
+                'axes.grid': True,
+                'grid.alpha': 0.3,
+                'savefig.dpi': 200,
+            }
+        )
     else:  # default
-        base.update({
-            'axes.grid': True,
-            'grid.alpha': 0.3,
-        })
+        base.update(
+            {
+                'axes.grid': True,
+                'grid.alpha': 0.3,
+            }
+        )
 
     plt.rcParams.update(base)
+
 
 if HAS_MPL:
     _setup_plot_style()
@@ -221,15 +237,25 @@ def _require_matplotlib():
     selected-frame geometry before reaching the backend requirement.
     """
     if not HAS_MPL:
-        raise RuntimeError('matplotlib is required for requested plotting; install the post extra')
+        raise RuntimeError(
+            'matplotlib is required for requested plotting; install the post extra'
+        )
 
 
 # Exact preset labels that identify the legacy domain species in plots. ACE's
 # 'Mn' element slot is the spin-down Fe proxy (see lammpkeeper.common.mapping).
-_PLOT_FE_LABELS = frozenset(label for table in FORCE_FIELDS.values()
-                            for element, label in table.values() if element in ('Fe', 'Mn'))
-_PLOT_O_LABELS = frozenset(label for table in FORCE_FIELDS.values()
-                           for element, label in table.values() if element == 'O')
+_PLOT_FE_LABELS = frozenset(
+    label
+    for table in FORCE_FIELDS.values()
+    for element, label in table.values()
+    if element in ('Fe', 'Mn')
+)
+_PLOT_O_LABELS = frozenset(
+    label
+    for table in FORCE_FIELDS.values()
+    for element, label in table.values()
+    if element == 'O'
+)
 
 
 def resolve_plot_species(atom_types, species=None):
@@ -260,12 +286,19 @@ def resolve_plot_species(atom_types, species=None):
         map wins; otherwise rows whose label or element matches exactly."""
         if species is not None and name in species:
             return tuple(sorted(int(t) for t in species[name]))
-        return tuple(sorted(t for t, label, element in rows
-                            if label in label_set or element in elements))
+        return tuple(
+            sorted(
+                t
+                for t, label, element in rows
+                if label in label_set or element in elements
+            )
+        )
 
-    return (pick('O', _PLOT_O_LABELS, ('O',)),
-            pick('Fe', _PLOT_FE_LABELS, ('Fe', 'Mn')),
-            labels)
+    return (
+        pick('O', _PLOT_O_LABELS, ('O',)),
+        pick('Fe', _PLOT_FE_LABELS, ('Fe', 'Mn')),
+        labels,
+    )
 
 
 def _thermo_time(log_data, dt_fs):
@@ -279,23 +312,39 @@ def _thermo_time(log_data, dt_fs):
     """
     step = np.asarray(log_data['step'], dtype=float)
     if 'elapsed_md_steps' in log_data and log_data['elapsed_md_steps'] is None:
-        raise ValueError('Optimizer-only thermo has no elapsed MD timeline; plot iterations separately')
+        raise ValueError(
+            'Optimizer-only thermo has no elapsed MD timeline; plot iterations separately'
+        )
     if 'time_ps' in log_data:
         time = np.asarray(log_data['time_ps'], dtype=float)
     else:
-        if log_data.get('timeline_valid') is False and 'elapsed_md_steps' not in log_data:
-            raise ValueError('Ambiguous thermo timeline: elapsed MD steps or explicit time_ps required')
+        if (
+            log_data.get('timeline_valid') is False
+            and 'elapsed_md_steps' not in log_data
+        ):
+            raise ValueError(
+                'Ambiguous thermo timeline: elapsed MD steps or explicit time_ps required'
+            )
         increments = np.asarray(log_data.get('elapsed_md_steps', step), dtype=float)
         if dt_fs is None:
-            warnings.warn('Thermo timestep unknown: assuming 1 fs for the time axis; '
-                          'supply confirmed dt_fs', RuntimeWarning, stacklevel=3)
+            warnings.warn(
+                'Thermo timestep unknown: assuming 1 fs for the time axis; '
+                'supply confirmed dt_fs',
+                RuntimeWarning,
+                stacklevel=3,
+            )
             dt_fs = 1.0
         if not np.isfinite(dt_fs) or dt_fs <= 0:
             raise ValueError('Thermo dt_fs must be finite and positive')
         time = increments * dt_fs / 1000.0
-    if (time.shape != step.shape or not np.all(np.isfinite(time))
-            or np.any(np.diff(time) < 0)):
-        raise ValueError('Thermo MD time must be finite, aligned with rows and nondecreasing')
+    if (
+        time.shape != step.shape
+        or not np.all(np.isfinite(time))
+        or np.any(np.diff(time) < 0)
+    ):
+        raise ValueError(
+            'Thermo MD time must be finite, aligned with rows and nondecreasing'
+        )
     return time
 
 
@@ -313,8 +362,10 @@ def _pressure_scale(unit_system, pressure_unit):
     display = pressure_unit.lower()
     if display not in ('bar', 'gpa'):
         raise ValueError(f'Unsupported pressure display unit: {pressure_unit!r}')
-    return (native_gpa[unit_system] / (BAR_TO_GPA if display == 'bar' else 1.0),
-            'bar' if display == 'bar' else 'GPa')
+    return (
+        native_gpa[unit_system] / (BAR_TO_GPA if display == 'bar' else 1.0),
+        'bar' if display == 'bar' else 'GPa',
+    )
 
 
 def _slab_volume_scale(log_data, slab_z_range, n_frames):
@@ -330,7 +381,11 @@ def _slab_volume_scale(log_data, slab_z_range, n_frames):
     metadata, and the shell checks loaded cells before calling that entry point.
     """
     bounds = np.asarray(slab_z_range, dtype=float)
-    if bounds.shape != (2,) or not np.all(np.isfinite(bounds)) or bounds[1] <= bounds[0]:
+    if (
+        bounds.shape != (2,)
+        or not np.all(np.isfinite(bounds))
+        or bounds[1] <= bounds[0]
+    ):
         raise ValueError('slab_z_range must be finite (z_lo, z_hi) with z_hi > z_lo')
     thickness = bounds[1] - bounds[0]
     try:
@@ -338,28 +393,49 @@ def _slab_volume_scale(log_data, slab_z_range, n_frames):
         if lz.shape != (n_frames,) or not np.all(np.isfinite(lz)):
             raise ValueError('lz must contain one finite box height per thermo sample')
         if np.any(lz <= 0) or np.any(lz < thickness):
-            raise ValueError('lz must be positive and at least the chosen slab thickness')
+            raise ValueError(
+                'lz must be positive and at least the chosen slab thickness'
+            )
         # If supplied, other lengths/volume must agree. Lz alone is sufficient
         # for this explicitly z-aligned, same-cross-section volume convention.
         for key in ('lx', 'ly', 'vol'):
             if key in log_data:
                 values = np.asarray(log_data[key], dtype=float)
-                if (values.shape != (n_frames,) or not np.all(np.isfinite(values))
-                        or np.any(values <= 0)):
-                    raise ValueError(f'{key} must contain positive finite per-frame values')
+                if (
+                    values.shape != (n_frames,)
+                    or not np.all(np.isfinite(values))
+                    or np.any(values <= 0)
+                ):
+                    raise ValueError(
+                        f'{key} must contain positive finite per-frame values'
+                    )
         if all(key in log_data for key in ('lx', 'ly', 'vol')):
-            if not np.allclose(np.asarray(log_data['lx']) * np.asarray(log_data['ly']) * lz,
-                               log_data['vol'], rtol=1e-4, atol=1e-8):
+            if not np.allclose(
+                np.asarray(log_data['lx']) * np.asarray(log_data['ly']) * lz,
+                log_data['vol'],
+                rtol=1e-4,
+                atol=1e-8,
+            ):
                 raise ValueError('lx*ly*lz does not match the supplied box volume')
         return lz / thickness
     except (TypeError, ValueError) as exc:
-        warnings.warn(f'Slab pressure left uncorrected: {exc}', RuntimeWarning, stacklevel=3)
+        warnings.warn(
+            f'Slab pressure left uncorrected: {exc}', RuntimeWarning, stacklevel=3
+        )
         return None
 
 
-def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
-                pressure_unit='bar', total_mass_amu=None, figsize=None,
-                slab_z_range=None, unit_system='metal'):
+def plot_thermo(
+    log_data,
+    output_dir,
+    dpi=150,
+    dt_fs=None,
+    pressure_unit='bar',
+    total_mass_amu=None,
+    figsize=None,
+    slab_z_range=None,
+    unit_system='metal',
+):
     """
     Plot thermodynamic properties from parsed log data.
 
@@ -438,10 +514,10 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
 
     energy_unit = 'kcal/mol' if unit_system == 'real' else 'eV'
     specs = [
-        ('temp',   'Temperature (K)',   CLR['temp']),
-        ('pe',     f'Potential Energy ({energy_unit})', CLR['pe']),
+        ('temp', 'Temperature (K)', CLR['temp']),
+        ('pe', f'Potential Energy ({energy_unit})', CLR['pe']),
         ('etotal', f'Total Energy ({energy_unit})', CLR['etotal']),
-        ('press',  press_label,         CLR['press']),
+        ('press', press_label, CLR['press']),
     ]
 
     # ── Plot base 4 panels ──
@@ -453,16 +529,21 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
             w = max(10, len(data) // 100)
             if len(data) > w:
                 smooth = np.convolve(data, np.ones(w) / w, mode='valid')
-                t_s = t[w // 2: w // 2 + len(smooth)]
-                ax.plot(t_s, smooth, color=CLR['smooth'], lw=1.5, label=f'Avg ({w} pts)')
+                t_s = t[w // 2 : w // 2 + len(smooth)]
+                ax.plot(
+                    t_s, smooth, color=CLR['smooth'], lw=1.5, label=f'Avg ({w} pts)'
+                )
                 ax.legend()
             # Explicitly label this overview as uncorrected box pressure.
             if key == 'press' and slab_z_range is not None and has_vol:
                 z_lo, z_hi = slab_z_range
                 # This overview deliberately retains box pressure; the pressure
                 # analysis plot separately offers a conditional volume rescale.
-                ax.set_title(f'(box pressure — slab {z_lo:.0f}-{z_hi:.0f} Å)',
-                             fontsize=8, style='italic')
+                ax.set_title(
+                    f'(box pressure — slab {z_lo:.0f}-{z_hi:.0f} Å)',
+                    fontsize=8,
+                    style='italic',
+                )
         ax.set_xlabel('Time (ps)')
         ax.set_ylabel(ylabel)
 
@@ -484,9 +565,14 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
         w = max(10, len(p_in) // 100)
         if len(p_in) > w:
             smooth = np.convolve(p_in, np.ones(w) / w, mode='valid')
-            t_s = t[w // 2: w // 2 + len(smooth)]
-            ax.plot(t_s, smooth, color=CLR['smooth'], lw=1.5,
-                    label=f'In-plane avg ({w} pts)')
+            t_s = t[w // 2 : w // 2 + len(smooth)]
+            ax.plot(
+                t_s,
+                smooth,
+                color=CLR['smooth'],
+                lw=1.5,
+                label=f'In-plane avg ({w} pts)',
+            )
         ax.set_xlabel('Time (ps)')
         ax.set_ylabel(f'Stress ({press_label.split("(")[1]}')
         ax.legend()
@@ -500,7 +586,7 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
         w = max(10, len(d['vol']) // 100)
         if len(d['vol']) > w:
             smooth = np.convolve(d['vol'], np.ones(w) / w, mode='valid')
-            t_s = t[w // 2: w // 2 + len(smooth)]
+            t_s = t[w // 2 : w // 2 + len(smooth)]
             ax.plot(t_s, smooth, color=CLR['smooth'], lw=1.5, label=f'Avg ({w} pts)')
             ax.legend()
         ax.set_xlabel('Time (ps)')
@@ -515,7 +601,7 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
         w = max(10, len(density) // 100)
         if len(density) > w:
             smooth = np.convolve(density, np.ones(w) / w, mode='valid')
-            t_s = t[w // 2: w // 2 + len(smooth)]
+            t_s = t[w // 2 : w // 2 + len(smooth)]
             ax.plot(t_s, smooth, color=CLR['density'], lw=1.5, label=f'Avg ({w} pts)')
             ax.legend()
         ax.set_xlabel('Time (ps)')
@@ -530,8 +616,15 @@ def plot_thermo(log_data, output_dir, dpi=150, dt_fs=None,
     _save_fig(fig, os.path.join(output_dir, 'thermo.png'), dpi)
 
 
-def plot_thermostat_summary(log_data, output_dir, dpi=150, dt_fs=None,
-                            pressure_unit='bar', figsize=None, unit_system='metal'):
+def plot_thermostat_summary(
+    log_data,
+    output_dir,
+    dpi=150,
+    dt_fs=None,
+    pressure_unit='bar',
+    figsize=None,
+    unit_system='metal',
+):
     """
     Plot a compact thermostat QC summary with dual y-axes (twinx).
     Temperature on the left axis (red), Pressure on the right axis (blue).
@@ -591,9 +684,16 @@ def plot_thermostat_summary(log_data, output_dir, dpi=150, dt_fs=None,
     _save_fig(fig, os.path.join(output_dir, 'thermostat_summary.png'), dpi)
 
 
-def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
-                  pressure_unit='bar', slab_z_range=None, figsize=None,
-                  unit_system='metal'):
+def plot_pressure(
+    log_data,
+    output_dir,
+    dpi=150,
+    dt_fs=None,
+    pressure_unit='bar',
+    slab_z_range=None,
+    figsize=None,
+    unit_system='metal',
+):
     """
     Detailed pressure analysis plot for slab geometries.
 
@@ -636,11 +736,15 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
     """
     if slab_z_range is not None and log_data is not None:
         cell = log_data.get('cell')
-        tilted = any(np.any(np.asarray(log_data.get(key, 0)) != 0)
-                     for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz'))
+        tilted = any(
+            np.any(np.asarray(log_data.get(key, 0)) != 0)
+            for key in ('tilt', 'tilt_factors', 'xy', 'xz', 'yz')
+        )
         if tilted or (cell is not None and not cell.is_orthogonal):
-            raise ValueError('Slab pressure normalization is orthogonal-only; '
-                             'triclinic geometry is unsupported')
+            raise ValueError(
+                'Slab pressure normalization is orthogonal-only; '
+                'triclinic geometry is unsupported'
+            )
     _require_matplotlib()
     if log_data is None:
         return
@@ -688,29 +792,42 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
         ax.plot(t, pyy, color=CLR['pe'], lw=0.3, alpha=0.3, label='Pyy')
         ax.plot(t, pzz, color=CLR['etotal'], lw=0.3, alpha=0.3, label='Pzz')
         if len(press) > w:
-            for data, clr, lbl in [(pxx, CLR['temp'], None), (pyy, CLR['pe'], None),
-                                    (pzz, CLR['etotal'], None)]:
+            for data, clr, lbl in [
+                (pxx, CLR['temp'], None),
+                (pyy, CLR['pe'], None),
+                (pzz, CLR['etotal'], None),
+            ]:
                 sm = np.convolve(data, np.ones(w) / w, mode='valid')
-                ax.plot(t[w//2:w//2+len(sm)], sm, color=clr, lw=1.2)
-        ax.set(xlabel='Time (ps)', ylabel=f'Stress ({punit})',
-               title='(a) Stress Components')
+                ax.plot(t[w // 2 : w // 2 + len(sm)], sm, color=clr, lw=1.2)
+        ax.set(
+            xlabel='Time (ps)',
+            ylabel=f'Stress ({punit})',
+            title='(a) Stress Components',
+        )
         ax.legend()
 
         # Panel (b): In-plane vs normal
         ax = axes[1]
-        ax.plot(t, p_in, color=CLR['avg'], lw=0.3, alpha=0.4, label='In-plane (Pxx+Pyy)/2')
+        ax.plot(
+            t, p_in, color=CLR['avg'], lw=0.3, alpha=0.4, label='In-plane (Pxx+Pyy)/2'
+        )
         ax.plot(t, pzz, color=CLR['press'], lw=0.3, alpha=0.4, label='Normal Pzz')
         if len(press) > w:
             sm_in = np.convolve(p_in, np.ones(w) / w, mode='valid')
             sm_zz = np.convolve(pzz, np.ones(w) / w, mode='valid')
-            t_s = t[w//2:w//2+len(sm_in)]
-            ax.plot(t_s, sm_in, color=CLR['avg'], lw=1.5, label=f'In-plane avg ({w} pts)')
+            t_s = t[w // 2 : w // 2 + len(sm_in)]
+            ax.plot(
+                t_s, sm_in, color=CLR['avg'], lw=1.5, label=f'In-plane avg ({w} pts)'
+            )
             ax.plot(t_s, sm_zz, color=CLR['press'], lw=1.5, label=f'Pzz avg ({w} pts)')
             # Statistics annotation
             ax.axhline(np.mean(sm_in), color=CLR['avg'], ls=':', alpha=0.5)
             ax.axhline(np.mean(sm_zz), color=CLR['press'], ls=':', alpha=0.5)
-        ax.set(xlabel='Time (ps)', ylabel=f'Pressure ({punit})',
-               title='(b) In-plane vs Normal')
+        ax.set(
+            xlabel='Time (ps)',
+            ylabel=f'Pressure ({punit})',
+            title='(b) In-plane vs Normal',
+        )
         ax.legend()
 
         # Panel (c): Explicit, physically conditional volume convention.
@@ -720,9 +837,11 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
             if volume_scale is not None:
                 p_corr = p_in * volume_scale
                 label = 'Volume-rescaled in-plane P'
-                note = ('Assumes z-aligned slab, full box area,\n'
-                        'all box stress assigned to chosen slab;\n'
-                        'not a local/material pressure estimate.')
+                note = (
+                    'Assumes z-aligned slab, full box area,\n'
+                    'all box stress assigned to chosen slab;\n'
+                    'not a local/material pressure estimate.'
+                )
             else:
                 p_corr = p_in
                 label = 'Uncorrected in-plane box P'
@@ -732,14 +851,21 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
             ax.text(0.02, 0.98, note, transform=ax.transAxes, va='top', fontsize=7)
             if len(p_corr) > w:
                 sm = np.convolve(p_corr, np.ones(w) / w, mode='valid')
-                t_s = t[w//2:w//2+len(sm)]
+                t_s = t[w // 2 : w // 2 + len(sm)]
                 ax.plot(t_s, sm, color=CLR['smooth'], lw=1.5, label=f'Avg ({w} pts)')
                 mean_val = np.mean(sm)
                 ax.axhline(mean_val, color=CLR['smooth'], ls=':', alpha=0.5)
-                ax.text(t_s[-1], mean_val, f' {mean_val:.1f} {punit}',
-                        va='bottom', fontsize=8, color=CLR['smooth'])
-            ax.set(xlabel='Time (ps)', ylabel=f'Pressure ({punit})',
-                   title=f'(c) {label}')
+                ax.text(
+                    t_s[-1],
+                    mean_val,
+                    f' {mean_val:.1f} {punit}',
+                    va='bottom',
+                    fontsize=8,
+                    color=CLR['smooth'],
+                )
+            ax.set(
+                xlabel='Time (ps)', ylabel=f'Pressure ({punit})', title=f'(c) {label}'
+            )
             ax.legend()
 
     else:
@@ -753,32 +879,51 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
         ax.plot(t, press, color=CLR['press'], lw=0.5, alpha=0.6)
         if len(press) > w:
             sm = np.convolve(press, np.ones(w) / w, mode='valid')
-            t_s = t[w//2:w//2+len(sm)]
+            t_s = t[w // 2 : w // 2 + len(sm)]
             ax.plot(t_s, sm, color=CLR['smooth'], lw=1.5, label=f'Avg ({w} pts)')
             mean_val = np.mean(sm)
             ax.axhline(mean_val, color=CLR['smooth'], ls=':', alpha=0.5)
-            ax.text(t_s[-1], mean_val, f' {mean_val:.1f} {punit}',
-                    va='bottom', fontsize=8, color=CLR['smooth'])
-        ax.set(xlabel='Time (ps)', ylabel=f'Pressure ({punit})',
-               title='Total Box Pressure')
+            ax.text(
+                t_s[-1],
+                mean_val,
+                f' {mean_val:.1f} {punit}',
+                va='bottom',
+                fontsize=8,
+                color=CLR['smooth'],
+            )
+        ax.set(
+            xlabel='Time (ps)', ylabel=f'Pressure ({punit})', title='Total Box Pressure'
+        )
         ax.legend()
 
         if slab_z_range is not None and n_cols == 2:
-            warnings.warn('Slab pressure left uncorrected: Pxx/Pyy/Pzz are required '
-                          'for in-plane volume rescaling', RuntimeWarning, stacklevel=2)
+            warnings.warn(
+                'Slab pressure left uncorrected: Pxx/Pyy/Pzz are required '
+                'for in-plane volume rescaling',
+                RuntimeWarning,
+                stacklevel=2,
+            )
             ax = axes[1]
             ax.plot(t, press, color=CLR['press'], lw=0.5, alpha=0.6)
             if len(press) > w:
                 ax.plot(t_s, sm, color=CLR['smooth'], lw=1.5)
             z_lo, z_hi = slab_z_range
-            ax.set(xlabel='Time (ps)', ylabel=f'Pressure ({punit})',
-                   title=f'Uncorrected Box P (slab {z_lo:.0f}-{z_hi:.0f} A)')
-            ax.text(0.05, 0.95,
-                    'Note: Box P includes vacuum.\n'
-                    'Add Pxx/Pyy/Pzz to thermo_style\n'
-                    'for in-plane pressure analysis.',
-                    transform=ax.transAxes, fontsize=8, va='top',
-                    bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5))
+            ax.set(
+                xlabel='Time (ps)',
+                ylabel=f'Pressure ({punit})',
+                title=f'Uncorrected Box P (slab {z_lo:.0f}-{z_hi:.0f} A)',
+            )
+            ax.text(
+                0.05,
+                0.95,
+                'Note: Box P includes vacuum.\n'
+                'Add Pxx/Pyy/Pzz to thermo_style\n'
+                'for in-plane pressure analysis.',
+                transform=ax.transAxes,
+                fontsize=8,
+                va='top',
+                bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5),
+            )
 
     fig.suptitle('Pressure Analysis')
     plt.tight_layout()
@@ -812,24 +957,40 @@ def plot_charge_evolution(data, output_dir, dpi=150, normalize=False, figsize=No
     fig.suptitle('Fe Charge Evolution (ReaxFF)')
 
     a1.plot(data['time'], data['avg'], color=CLR['avg'], lw=2, label='Average')
-    a1.plot(data['time'], data['max'], color=CLR['max'], ls='--', lw=1, alpha=0.6, label='Max')
+    a1.plot(
+        data['time'],
+        data['max'],
+        color=CLR['max'],
+        ls='--',
+        lw=1,
+        alpha=0.6,
+        label='Max',
+    )
     a1.set(xlabel=_time_label(data), ylabel='Fe Charge (e)')
     a1.legend()
 
     if normalize and 'frac_oxidized' in data:
         a2.plot(data['time'], data['frac_oxidized'] * 100, color=CLR['oxidized'], lw=2)
-        a2.set(xlabel=_time_label(data), ylabel='Oxidized Fe (%)',
-               title=f'Oxidized Fe Fraction (q > {thr:g} e)')
+        a2.set(
+            xlabel=_time_label(data),
+            ylabel='Oxidized Fe (%)',
+            title=f'Oxidized Fe Fraction (q > {thr:g} e)',
+        )
     else:
         a2.plot(data['time'], data['n_oxidized'], color=CLR['oxidized'], lw=2)
-        a2.set(xlabel=_time_label(data), ylabel=f'N(Fe, q > {thr:g})',
-               title='Oxidized Fe Count')
+        a2.set(
+            xlabel=_time_label(data),
+            ylabel=f'N(Fe, q > {thr:g})',
+            title='Oxidized Fe Count',
+        )
 
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'charge_evolution.png'), dpi)
 
 
-def plot_charge_z(data, output_dir, dpi=150, normalize=False, z_focus=None, figsize=None):
+def plot_charge_z(
+    data, output_dir, dpi=150, normalize=False, z_focus=None, figsize=None
+):
     """
     Plot z-direction charge distribution (ReaxFF only).
     Shows Fe charge (scatter, left y-axis) and O counts (fill, right y-axis)
@@ -847,7 +1008,14 @@ def plot_charge_z(data, output_dir, dpi=150, normalize=False, z_focus=None, figs
     fig.suptitle('z-Direction Charge Distribution')
 
     m = data['fe_count'] > 0
-    a1.scatter(data['z'][m], data['fe_charge'][m], c=CLR['Fe'], s=25, alpha=0.7, label='Fe charge')
+    a1.scatter(
+        data['z'][m],
+        data['fe_charge'][m],
+        c=CLR['Fe'],
+        s=25,
+        alpha=0.7,
+        label='Fe charge',
+    )
     a1.set(xlabel=r'$z$ (Å)', ylabel='Fe Charge (e)')
 
     a2 = a1.twinx()
@@ -879,6 +1047,7 @@ def _rdf_md_label(data):
     window = data.get('frame_window')
     if window:
         from lammps_post.analysis import describe_frame_window
+
         return f'MD, {describe_frame_window(window)}'
     return f'MD ({data["n_frames"]} frames)'
 
@@ -889,11 +1058,17 @@ def _mark_rdf_incomplete(ax, data):
     Draws nothing when the count is complete (REV-ANALYSIS-7).
     """
     from lammps_post.analysis import rdf_incomplete_from
+
     limit = rdf_incomplete_from(data)
     if limit is None:
         return
-    ax.axvline(limit, color='black', ls='-.', lw=1.0,
-               label=f'r_complete {limit:g} Å (undercounted beyond)')
+    ax.axvline(
+        limit,
+        color='black',
+        ls='-.',
+        lw=1.0,
+        label=f'r_complete {limit:g} Å (undercounted beyond)',
+    )
     ax.axvspan(limit, data['r_max'], color='grey', alpha=0.15, lw=0)
 
 
@@ -940,14 +1115,19 @@ def plot_rdf(data, output_dir, dpi=150, figsize=None, ref_rdfs=None):
         n_curves = 1 + len(ref_rdfs)
         fig, ax = plt.subplots(figsize=figsize or (8, 2 + 1.5 * n_curves))
 
-        ref_colors = [WONG_PALETTE[1], WONG_PALETTE[3], WONG_PALETTE[7],
-                      WONG_PALETTE[2], WONG_PALETTE[6]]
+        ref_colors = [
+            WONG_PALETTE[1],
+            WONG_PALETTE[3],
+            WONG_PALETTE[7],
+            WONG_PALETTE[2],
+            WONG_PALETTE[6],
+        ]
         offset_step = 1.2  # vertical spacing between curves
 
         # Plot references from bottom to top, then MD on top
         all_curves = list(ref_rdfs) + [data]  # references first, MD last (= top)
         for i, curve in enumerate(all_curves):
-            is_md = (i == len(all_curves) - 1)
+            is_md = i == len(all_curves) - 1
             r = curve['r']
             g = curve['g'].copy()
 
@@ -972,16 +1152,31 @@ def plot_rdf(data, output_dir, dpi=150, figsize=None, ref_rdfs=None):
             # Place label text directly to the right of the curve
             # Find position at r_max edge
             label_y = offset + 0.5  # middle of the normalized curve
-            ax.text(data['r'][-1] * 0.98, label_y, curve_label,
-                    color=color, fontsize=9, fontweight='bold',
-                    va='center', ha='right',
-                    bbox=dict(facecolor='white', alpha=0.7, edgecolor='none', pad=1))
+            ax.text(
+                data['r'][-1] * 0.98,
+                label_y,
+                curve_label,
+                color=color,
+                fontsize=9,
+                fontweight='bold',
+                va='center',
+                ha='right',
+                bbox=dict(facecolor='white', alpha=0.7, edgecolor='none', pad=1),
+            )
 
         # Add amorphous FeO reference marker (no crystal structure, peak position only)
         if 'Fe' in label and 'O' in label:
             ax.axvline(1.76, color='grey', ls=':', alpha=0.6, lw=0.8)
-            ax.text(1.76, (n_curves - 1) * offset_step + 1.1, 'amorph.\nFeO',
-                    color='grey', fontsize=7, ha='center', va='bottom', style='italic')
+            ax.text(
+                1.76,
+                (n_curves - 1) * offset_step + 1.1,
+                'amorph.\nFeO',
+                color='grey',
+                fontsize=7,
+                ha='center',
+                va='bottom',
+                style='italic',
+            )
 
         _mark_rdf_incomplete(ax, data)
         # Remove y-axis ticks (offsets are arbitrary)
@@ -995,23 +1190,29 @@ def plot_rdf(data, output_dir, dpi=150, figsize=None, ref_rdfs=None):
         # ── Simple single-curve plot with vertical reference lines ──
         fig, ax = plt.subplots(figsize=figsize or (8, 5))
 
-        ax.plot(data['r'], data['g'], color=CLR['avg'], lw=2,
-                label=_rdf_md_label(data))
+        ax.plot(data['r'], data['g'], color=CLR['avg'], lw=2, label=_rdf_md_label(data))
         ax.axhline(1, linestyle='--', color='grey', alpha=0.5, lw=0.8)
 
         if 'Fe' in label and 'O' in label:
-            refs = [('FeO amorph.', 1.76, 'gray'), ('FeO wustite', 2.16, WONG_PALETTE[1]),
-                    ('Fe₂O₃', 1.95, WONG_PALETTE[3]), ('Fe₃O₄', 2.06, WONG_PALETTE[7])]
+            refs = [
+                ('FeO amorph.', 1.76, 'gray'),
+                ('FeO wustite', 2.16, WONG_PALETTE[1]),
+                ('Fe₂O₃', 1.95, WONG_PALETTE[3]),
+                ('Fe₃O₄', 2.06, WONG_PALETTE[7]),
+            ]
             for name, pos, c in refs:
                 ax.axvline(pos, color=c, ls='--', alpha=0.5, label=f'{name} ({pos} Å)')
 
         _mark_rdf_incomplete(ax, data)
-        ax.set(xlabel=r'$r$ (Å)', ylabel=r'$g(r)$',
-               title=f'{label} RDF', xlim=(0, None))
+        ax.set(
+            xlabel=r'$r$ (Å)', ylabel=r'$g(r)$', title=f'{label} RDF', xlim=(0, None)
+        )
         ax.legend()
 
     plt.tight_layout()
-    _save_fig(fig, os.path.join(output_dir, f'rdf_{file_label.replace("-","_")}.png'), dpi)
+    _save_fig(
+        fig, os.path.join(output_dir, f'rdf_{file_label.replace("-", "_")}.png'), dpi
+    )
 
 
 def plot_oar(data, output_dir, dpi=150, normalize=False, figsize=None):
@@ -1031,17 +1232,22 @@ def plot_oar(data, output_dir, dpi=150, normalize=False, figsize=None):
     fig.suptitle('Oxygen Absorption')
 
     a1.plot(data['time'], data['oar'] * 100, color=CLR['oar'], lw=2)
-    a1.set(xlabel=_time_label(data), ylabel='OAR (%)',
-           title='(a) Absorption Rate')
+    a1.set(xlabel=_time_label(data), ylabel='OAR (%)', title='(a) Absorption Rate')
 
     if normalize:
         a2.plot(data['time'], data['oar'] * 100, color=CLR['ads'], lw=2)
-        a2.set(xlabel=_time_label(data), ylabel='O absorbed (%)',
-               title='(b) Absorbed O Fraction')
+        a2.set(
+            xlabel=_time_label(data),
+            ylabel='O absorbed (%)',
+            title='(b) Absorbed O Fraction',
+        )
     else:
         a2.plot(data['time'], data['n_absorbed'], color=CLR['ads'], lw=2)
-        a2.set(xlabel=_time_label(data), ylabel='N(O absorbed)',
-               title='(b) Absorbed O Count')
+        a2.set(
+            xlabel=_time_label(data),
+            ylabel='N(O absorbed)',
+            title='(b) Absorbed O Count',
+        )
 
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'oar.png'), dpi)
@@ -1064,8 +1270,11 @@ def plot_or(data, output_dir, dpi=150, figsize=None):
     thr = data.get('q_thr', Q_OXIDIZED_E)
     fig, ax = plt.subplots(figsize=figsize or (8, 5))
     ax.plot(data['time'], data['or'], color=CLR['avg'], lw=2)
-    ax.set(xlabel=_time_label(data), ylabel='Oxidation Rate',
-           title=f'Fe Oxidation Rate (q > {thr:g})')
+    ax.set(
+        xlabel=_time_label(data),
+        ylabel='Oxidation Rate',
+        title=f'Fe Oxidation Rate (q > {thr:g})',
+    )
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'oxidation_rate.png'), dpi)
 
@@ -1096,26 +1305,57 @@ def plot_penetration(data, output_dir, dpi=150, normalize=False, figsize=None):
     t = data['time']
 
     axes[0].plot(t, sz - data['o_min_z'], color=CLR['avg'], lw=1)
-    axes[0].set(xlabel=_time_label(data), ylabel='Max Penetration Depth (Å)',
-                title='(a) Penetration Depth')
+    axes[0].set(
+        xlabel=_time_label(data),
+        ylabel='Max Penetration Depth (Å)',
+        title='(a) Penetration Depth',
+    )
 
     if normalize and 'frac_adsorbed' in data:
-        axes[1].plot(t, data['frac_adsorbed'] * 100, color=CLR['ads'], lw=1, label='Below surface')
-        axes[1].plot(t, data['frac_near_surface'] * 100, color=CLR['near'], lw=1, label='Near surface')
-        axes[1].set(xlabel=_time_label(data), ylabel='O atom fraction (%)',
-                    title='(b) Adsorbed O Fraction')
+        axes[1].plot(
+            t,
+            data['frac_adsorbed'] * 100,
+            color=CLR['ads'],
+            lw=1,
+            label='Below surface',
+        )
+        axes[1].plot(
+            t,
+            data['frac_near_surface'] * 100,
+            color=CLR['near'],
+            lw=1,
+            label='Near surface',
+        )
+        axes[1].set(
+            xlabel=_time_label(data),
+            ylabel='O atom fraction (%)',
+            title='(b) Adsorbed O Fraction',
+        )
     else:
-        axes[1].plot(t, data['n_adsorbed'], color=CLR['ads'], lw=1, label='Below surface')
-        axes[1].plot(t, data['n_near_surface'], color=CLR['near'], lw=1, label='Near surface')
-        axes[1].set(xlabel=_time_label(data), ylabel='O atom count',
-                    title='(b) Adsorbed O Count')
+        axes[1].plot(
+            t, data['n_adsorbed'], color=CLR['ads'], lw=1, label='Below surface'
+        )
+        axes[1].plot(
+            t, data['n_near_surface'], color=CLR['near'], lw=1, label='Near surface'
+        )
+        axes[1].set(
+            xlabel=_time_label(data),
+            ylabel='O atom count',
+            title='(b) Adsorbed O Count',
+        )
     axes[1].legend()
 
-    frac = np.where(data['n_adsorbed'] + data['n_near_surface'] > 0,
-                    data['n_adsorbed'] / (data['n_adsorbed'] + data['n_near_surface']) * 100, 0)
+    frac = np.where(
+        data['n_adsorbed'] + data['n_near_surface'] > 0,
+        data['n_adsorbed'] / (data['n_adsorbed'] + data['n_near_surface']) * 100,
+        0,
+    )
     axes[2].plot(t, frac, color=CLR['frac'], lw=1)
-    axes[2].set(xlabel=_time_label(data), ylabel='Fraction (%)',
-                title='(c) Penetration Fraction')
+    axes[2].set(
+        xlabel=_time_label(data),
+        ylabel='Fraction (%)',
+        title='(c) Penetration Fraction',
+    )
 
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'penetration.png'), dpi)
@@ -1139,8 +1379,13 @@ def plot_density(data_list, output_dir, dpi=150, z_focus=None, figsize=None):
     fig.suptitle('z-Direction Density Profile')
 
     for i, d in enumerate(data_list):
-        ax.plot(d['z'], d['density'], color=WONG_PALETTE[(i + 1) % len(WONG_PALETTE)],
-                lw=1.5, label=d['species'])
+        ax.plot(
+            d['z'],
+            d['density'],
+            color=WONG_PALETTE[(i + 1) % len(WONG_PALETTE)],
+            lw=1.5,
+            label=d['species'],
+        )
 
     ax.set(xlabel=r'$z$ (Å)', ylabel=r'Density (atoms/Å$^3$)')
     if z_focus:
@@ -1167,15 +1412,39 @@ def plot_dissociation(data, output_dir, dpi=150, normalize=False, figsize=None):
     fig, ax = plt.subplots(figsize=figsize or (8, 5))
 
     if normalize and 'frac_in_o2' in data:
-        ax.plot(data['time'], data['frac_in_o2'] * 100, color=CLR['o2'], lw=1.5, label='O in O2 (%)')
-        ax.plot(data['time'], data['frac_dissociated'] * 100, color=CLR['diss'], lw=1.5, label='Dissociated O (%)')
-        ax.set(xlabel=_time_label(data), ylabel='Fraction of total O (%)',
-               title='O2 Dissociation (normalized)')
+        ax.plot(
+            data['time'],
+            data['frac_in_o2'] * 100,
+            color=CLR['o2'],
+            lw=1.5,
+            label='O in O2 (%)',
+        )
+        ax.plot(
+            data['time'],
+            data['frac_dissociated'] * 100,
+            color=CLR['diss'],
+            lw=1.5,
+            label='Dissociated O (%)',
+        )
+        ax.set(
+            xlabel=_time_label(data),
+            ylabel='Fraction of total O (%)',
+            title='O2 Dissociation (normalized)',
+        )
     else:
-        ax.plot(data['time'], data['n_o2'], color=CLR['o2'], lw=1.5, label='O2 molecules')
-        ax.plot(data['time'], data['n_dissociated'], color=CLR['diss'], lw=1.5, label='Dissociated O atoms')
-        ax.set(xlabel=_time_label(data), ylabel='Count',
-               title='O2 Dissociation Tracking')
+        ax.plot(
+            data['time'], data['n_o2'], color=CLR['o2'], lw=1.5, label='O2 molecules'
+        )
+        ax.plot(
+            data['time'],
+            data['n_dissociated'],
+            color=CLR['diss'],
+            lw=1.5,
+            label='Dissociated O atoms',
+        )
+        ax.set(
+            xlabel=_time_label(data), ylabel='Count', title='O2 Dissociation Tracking'
+        )
 
     ax.legend()
     plt.tight_layout()
@@ -1203,13 +1472,29 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
     t = data['time']
 
     if normalize and 'up_fraction' in data:
-        a1.plot(t, data['up_fraction'] * 100, color=CLR['up'], lw=1, label='Fe up / all Fe')
-        a1.plot(t, data.get('down_fraction', 1 - data['up_fraction']) * 100,
-                color=CLR['down'], lw=1, label='Fe down / all Fe')
+        a1.plot(
+            t, data['up_fraction'] * 100, color=CLR['up'], lw=1, label='Fe up / all Fe'
+        )
+        a1.plot(
+            t,
+            data.get('down_fraction', 1 - data['up_fraction']) * 100,
+            color=CLR['down'],
+            lw=1,
+            label='Fe down / all Fe',
+        )
         if 'o_fraction' in data:
-            a1.plot(t, data['o_fraction'] * 100, color=CLR['oar'], lw=1, label='O / all atoms')
-        a1.set(xlabel=_time_label(data), ylabel='Fraction (%; denominators in legend)',
-               title='(a) Species Fractions (different denominators)')
+            a1.plot(
+                t,
+                data['o_fraction'] * 100,
+                color=CLR['oar'],
+                lw=1,
+                label='O / all atoms',
+            )
+        a1.set(
+            xlabel=_time_label(data),
+            ylabel='Fraction (%; denominators in legend)',
+            title='(a) Species Fractions (different denominators)',
+        )
     else:
         a1.plot(t, data['n_up'], color=CLR['up'], lw=1, label='Fe up (type 1)')
         a1.plot(t, data['n_down'], color=CLR['down'], lw=1, label='Fe down (type 2)')
@@ -1218,13 +1503,33 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
     a1.legend()
 
     a2.plot(t, data['up_fraction'], color=CLR['smooth'], lw=1)
-    a2.axhline(1 / 3, color=CLR['up'], ls='--', alpha=0.5,
-               label='1:2 population (1/3; encoding dependent)')
-    a2.axhline(2 / 3, color=CLR['up'], ls=':', alpha=0.5,
-               label='2:1 population (2/3; reversed encoding)')
-    a2.axhline(0.5, color=CLR['down'], ls='--', alpha=0.5, label='Equal populations (1/2; order not established)')
-    a2.set(xlabel=_time_label(data), ylabel='Fe_up / (Fe_up + Fe_down)',
-           title='(b) Spin Up Fraction', ylim=(0, 1))
+    a2.axhline(
+        1 / 3,
+        color=CLR['up'],
+        ls='--',
+        alpha=0.5,
+        label='1:2 population (1/3; encoding dependent)',
+    )
+    a2.axhline(
+        2 / 3,
+        color=CLR['up'],
+        ls=':',
+        alpha=0.5,
+        label='2:1 population (2/3; reversed encoding)',
+    )
+    a2.axhline(
+        0.5,
+        color=CLR['down'],
+        ls='--',
+        alpha=0.5,
+        label='Equal populations (1/2; order not established)',
+    )
+    a2.set(
+        xlabel=_time_label(data),
+        ylabel='Fe_up / (Fe_up + Fe_down)',
+        title='(b) Spin Up Fraction',
+        ylim=(0, 1),
+    )
     a2.legend()
 
     plt.tight_layout()
@@ -1285,19 +1590,33 @@ def plot_performance(stage_times, output_dir, dpi=150, figsize=None):
     times_hr = [stage_times[s] / 3600 for s in labels]
     colors = WONG_PALETTE[1:6]  # Wong palette (orange, sky blue, green, yellow, blue)
 
-    bars = a1.bar(labels, times_hr, color=colors[:len(labels)], edgecolor='black', lw=0.5)
+    bars = a1.bar(
+        labels, times_hr, color=colors[: len(labels)], edgecolor='black', lw=0.5
+    )
     for bar, t in zip(bars, times_hr):
-        a1.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.05,
-                f'{t:.2f} hr', ha='center', fontsize=9, fontweight='bold')
+        a1.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + 0.05,
+            f'{t:.2f} hr',
+            ha='center',
+            fontsize=9,
+            fontweight='bold',
+        )
     a1.set_ylabel('Wall Time (hours)')
     a1.set_title('Stage-wise Wall Time')
 
     if len(times_hr) > 1:
-        a2.bar(labels, times_hr, color=colors[:len(labels)], edgecolor='black', lw=0.5)
+        a2.bar(labels, times_hr, color=colors[: len(labels)], edgecolor='black', lw=0.5)
         total = sum(times_hr)
         for bar, t in zip(a2.patches, times_hr):
-            a2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() / 2,
-                    f'{t / total * 100:.1f}%', ha='center', va='center', fontsize=10)
+            a2.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() / 2,
+                f'{t / total * 100:.1f}%',
+                ha='center',
+                va='center',
+                fontsize=10,
+            )
         a2.set_ylabel('Wall Time (hours)')
         a2.set_title(f'Time Distribution (Total: {total:.1f} hr)')
 
@@ -1305,9 +1624,17 @@ def plot_performance(stage_times, output_dir, dpi=150, figsize=None):
     _save_fig(fig, os.path.join(output_dir, 'performance.png'), dpi)
 
 
-def plot_structure(atoms_array, atom_types, output_dir, dpi=150,
-                   z_fixed=None, z_surface=None, z_focus=None, figsize=None,
-                   species=None):
+def plot_structure(
+    atoms_array,
+    atom_types,
+    output_dir,
+    dpi=150,
+    z_fixed=None,
+    z_surface=None,
+    z_focus=None,
+    figsize=None,
+    species=None,
+):
     """
     Plot the final structure analysis from a LAMMPS data file.
     Left: z-resolved atom type distribution (horizontal bar chart, binned
@@ -1346,14 +1673,27 @@ def plot_structure(atoms_array, atom_types, output_dir, dpi=150,
     k_hi = int(np.ceil((z.max() + 5) / bin_size))
     bins = np.arange(k_lo, k_hi) * bin_size
     bin_centers = bins + bin_size / 2
-    colors_map = {1: WONG_PALETTE[6], 2: WONG_PALETTE[5], 3: WONG_PALETTE[3], 4: WONG_PALETTE[7]}
+    colors_map = {
+        1: WONG_PALETTE[6],
+        2: WONG_PALETTE[5],
+        3: WONG_PALETTE[3],
+        4: WONG_PALETTE[7],
+    }
 
     for t_val in sorted(set(types)):
         t_mask = types == t_val
-        counts = np.array([np.sum(t_mask & (z >= b) & (z < b + bin_size)) for b in bins])
+        counts = np.array(
+            [np.sum(t_mask & (z >= b) & (z < b + bin_size)) for b in bins]
+        )
         name = type_names.get(t_val, f'Type {t_val}')
-        a1.barh(bin_centers[:len(counts)], counts, height=bin_size * 0.9,
-                color=colors_map.get(t_val, 'gray'), alpha=0.8, label=name)
+        a1.barh(
+            bin_centers[: len(counts)],
+            counts,
+            height=bin_size * 0.9,
+            color=colors_map.get(t_val, 'gray'),
+            alpha=0.8,
+            label=name,
+        )
 
     if z_fixed:
         a1.axhline(z_fixed, color='gray', ls='--', lw=1.5)
@@ -1368,12 +1708,29 @@ def plot_structure(atoms_array, atom_types, output_dir, dpi=150,
     if o_types:
         o_z = z[np.isin(types, o_types)]
         if len(o_z) > 0:
-            a2.hist(o_z, bins=30, color='#2ECC71', edgecolor='black', alpha=0.8,
-                    orientation='horizontal')
+            a2.hist(
+                o_z,
+                bins=30,
+                color='#2ECC71',
+                edgecolor='black',
+                alpha=0.8,
+                orientation='horizontal',
+            )
     else:
-        print(C.warn("  No O species in the atom type map; the O histogram is left empty."))
-        a2.text(0.5, 0.5, 'no O species in the atom type map', transform=a2.transAxes,
-                ha='center', va='center', color='gray')
+        print(
+            C.warn(
+                "  No O species in the atom type map; the O histogram is left empty."
+            )
+        )
+        a2.text(
+            0.5,
+            0.5,
+            'no O species in the atom type map',
+            transform=a2.transAxes,
+            ha='center',
+            va='center',
+            color='gray',
+        )
     fe_z = z[np.isin(types, fe_types)] if fe_types else z[:0]
     guide = None
     if len(fe_z) > 0:
@@ -1392,8 +1749,17 @@ def plot_structure(atoms_array, atom_types, output_dir, dpi=150,
     _save_fig(fig, os.path.join(output_dir, 'structure.png'), dpi)
 
 
-def plot_snapshot(frames, col_idx, atom_types, output_dir, indices=None,
-                  dpi=150, z_focus=None, figsize=None, species=None):
+def plot_snapshot(
+    frames,
+    col_idx,
+    atom_types,
+    output_dir,
+    indices=None,
+    dpi=150,
+    z_focus=None,
+    figsize=None,
+    species=None,
+):
     """
     Plot side-view (z-x plane) snapshots at selected trajectory frames.
     Fe atoms are shown in blue, O atoms in red. Default: 5 evenly-spaced
@@ -1418,6 +1784,7 @@ def plot_snapshot(frames, col_idx, atom_types, output_dir, indices=None,
         indices = sorted(set(i for i in indices if 0 <= i < n))
 
     from lammps_post.analysis import _orthogonal_box
+
     for idx in indices:
         _orthogonal_box(frames[idx], 'Snapshot plotting')
     _require_matplotlib()
@@ -1431,7 +1798,11 @@ def plot_snapshot(frames, col_idx, atom_types, output_dir, indices=None,
     # atoms array carries int type IDs that match the resolved tuples.
     o_types, fe_types, type_names = resolve_plot_species(atom_types, species)
     if not fe_types and not o_types:
-        print(C.warn("  No Fe or O species in the atom type map; snapshots show atoms by type only."))
+        print(
+            C.warn(
+                "  No Fe or O species in the atom type map; snapshots show atoms by type only."
+            )
+        )
 
     for ax, idx in zip(axes, indices):
         fr = frames[idx]
@@ -1444,17 +1815,37 @@ def plot_snapshot(frames, col_idx, atom_types, output_dir, indices=None,
 
         drawn = False
         if fe_types:
-            ax.scatter(atoms[fe_mask, xi], atoms[fe_mask, zi_col],
-                       c=CLR['Fe'], s=3, alpha=0.6, label='Fe')
+            ax.scatter(
+                atoms[fe_mask, xi],
+                atoms[fe_mask, zi_col],
+                c=CLR['Fe'],
+                s=3,
+                alpha=0.6,
+                label='Fe',
+            )
             drawn = True
         if o_types:
-            ax.scatter(atoms[o_mask, xi], atoms[o_mask, zi_col],
-                       c=CLR['O'], s=5, alpha=0.8, label='O')
+            ax.scatter(
+                atoms[o_mask, xi],
+                atoms[o_mask, zi_col],
+                c=CLR['O'],
+                s=5,
+                alpha=0.8,
+                label='O',
+            )
             drawn = True
         if other.any():
-            names = ', '.join(type_names.get(int(t), f'Type {t}') for t in sorted(set(types[other])))
-            ax.scatter(atoms[other, xi], atoms[other, zi_col],
-                       c='gray', s=3, alpha=0.5, label=f'other: {names}')
+            names = ', '.join(
+                type_names.get(int(t), f'Type {t}') for t in sorted(set(types[other]))
+            )
+            ax.scatter(
+                atoms[other, xi],
+                atoms[other, zi_col],
+                c='gray',
+                s=3,
+                alpha=0.5,
+                label=f'other: {names}',
+            )
             drawn = True
         ax.set_xlabel(r'$x$ (Å)')
         ax.set_title(f'Frame {idx}\n(step {fr["timestep"]})')
@@ -1469,8 +1860,9 @@ def plot_snapshot(frames, col_idx, atom_types, output_dir, indices=None,
     _save_fig(fig, os.path.join(output_dir, 'snapshots.png'), dpi)
 
 
-def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
-                              z_focus=None, n_snapshots=8):
+def plot_penetration_profile(
+    data, output_dir, dpi=150, figsize=None, z_focus=None, n_snapshots=8
+):
     """
     Comprehensive O penetration profiling — generates 6 plots from
     analyze_penetration_profile() output:
@@ -1518,7 +1910,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         return
 
     time = data['time']
-    o_z = np.asarray(data['o_z_traj'])   # (n_frames, ID-union size); absent IDs are NaN
+    o_z = np.asarray(data['o_z_traj'])  # (n_frames, ID-union size); absent IDs are NaN
     surface = data['surface_z']
     min_z = data['min_o_z']
     cross_times = np.sort(data['cross_times'])
@@ -1540,11 +1932,15 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     if z_focus is None:
         all_z = o_z[np.isfinite(o_z)]
         if not len(all_z):
-            raise ValueError('Cannot plot penetration profile without any finite O positions')
+            raise ValueError(
+                'Cannot plot penetration profile without any finite O positions'
+            )
         z_lo = np.min(all_z) - 5
         finite_surface = np.asarray(surface)[np.isfinite(surface)]
-        z_hi = max(np.max(all_z) + 5,
-                   np.max(finite_surface) if len(finite_surface) else -np.inf)
+        z_hi = max(
+            np.max(all_z) + 5,
+            np.max(finite_surface) if len(finite_surface) else -np.inf,
+        )
     else:
         z_lo, z_hi = z_focus
 
@@ -1556,8 +1952,11 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         ax.plot(time, o_z[:, j], lw=0.5, alpha=0.4, color=CLR['O'])
     ax.plot(time, surface, color=CLR['Fe'], lw=2, ls='--', label='Fe surface')
     ax.plot(time, min_z, color=CLR['smooth'], lw=1.5, label='Deepest O')
-    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)',
-           title='Individual O Atom Trajectories')
+    ax.set(
+        xlabel=_time_label(data),
+        ylabel=r'$z$ (Å)',
+        title='Individual O Atom Trajectories',
+    )
     ax.set_ylim(z_lo, z_hi)
     ax.legend()
     plt.tight_layout()
@@ -1578,8 +1977,9 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     fig, ax = plt.subplots(figsize=figsize or (12, 6))
     im = ax.pcolormesh(time, z_centers, heatmap.T, cmap='hot_r', shading='auto')
     ax.plot(time, surface, color=CLR['Fe'], lw=1.5, ls='--', label='Fe surface')
-    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)',
-           title='O Atom Density Kymograph')
+    ax.set(
+        xlabel=_time_label(data), ylabel=r'$z$ (Å)', title='O Atom Density Kymograph'
+    )
     ax.legend(loc='upper right')
     plt.colorbar(im, ax=ax, label='O count per bin')
     plt.tight_layout()
@@ -1597,23 +1997,41 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     for k, idx in enumerate(snap_indices):
         hist, _ = np.histogram(o_z[idx, np.isfinite(o_z[idx])], bins=z_hist_edges)
         offset = k * offset_step
-        ax.fill_between(z_hist_centers, offset, hist + offset, alpha=0.3, color=colors[k])
+        ax.fill_between(
+            z_hist_centers, offset, hist + offset, alpha=0.3, color=colors[k]
+        )
         ax.plot(z_hist_centers, hist + offset, color=colors[k], lw=1.5)
-        ax.text(z_hi - 0.5, offset + offset_step * 0.5, f'{time[idx]:.0f} ps',
-                fontsize=9, fontweight='bold', color=colors[k], ha='right', va='center',
-                bbox=dict(facecolor='white', alpha=0.8, edgecolor='none', pad=1))
+        ax.text(
+            z_hi - 0.5,
+            offset + offset_step * 0.5,
+            f'{time[idx]:.0f} ps',
+            fontsize=9,
+            fontweight='bold',
+            color=colors[k],
+            ha='right',
+            va='center',
+            bbox=dict(facecolor='white', alpha=0.8, edgecolor='none', pad=1),
+        )
 
     # Surface marker
     finite_surface = np.asarray(surface)[np.isfinite(surface)]
     if len(finite_surface):
         mean_surf = np.mean(finite_surface)
         ax.axvline(mean_surf, color=CLR['Fe'], ls='--', lw=1, alpha=0.6)
-        ax.text(mean_surf + 0.3, n_snapshots * offset_step * 0.95, 'Fe surface',
-                color=CLR['Fe'], fontsize=8, rotation=90, va='top')
+        ax.text(
+            mean_surf + 0.3,
+            n_snapshots * offset_step * 0.95,
+            'Fe surface',
+            color=CLR['Fe'],
+            fontsize=8,
+            rotation=90,
+            va='top',
+        )
 
     ax.set_yticks([])
-    ax.set(xlabel=r'$z$ (Å)', ylabel='O count (offset)',
-           title='O z-Distribution Evolution')
+    ax.set(
+        xlabel=r'$z$ (Å)', ylabel='O count (offset)', title='O z-Distribution Evolution'
+    )
     ax.set_xlim(z_lo, z_hi)
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'o_zdist_evolution.png'), dpi)
@@ -1630,17 +2048,34 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         if half_count > 0 and len(cross_times) >= half_count:
             ax.axhline(cumulative[half_idx], color='grey', ls=':', alpha=0.5)
             ax.axvline(cross_times[half_idx], color='grey', ls=':', alpha=0.5)
-            ax.text(cross_times[half_idx], cumulative[half_idx] + 1,
-                    f' t₅₀ = {cross_times[half_idx]:.0f} ps', fontsize=9)
-        ax.set(xlabel=_time_label(data), ylabel='Cumulative O atoms adsorbed',
-               title=f'O Adsorption Timeline — {len(cross_times)}/{timeline_population} '
-                     'initial O adsorbed')
+            ax.text(
+                cross_times[half_idx],
+                cumulative[half_idx] + 1,
+                f' t₅₀ = {cross_times[half_idx]:.0f} ps',
+                fontsize=9,
+            )
+        ax.set(
+            xlabel=_time_label(data),
+            ylabel='Cumulative O atoms adsorbed',
+            title=f'O Adsorption Timeline — {len(cross_times)}/{timeline_population} '
+            'initial O adsorbed',
+        )
         ax.set_ylim(bottom=0, top=max(timeline_population, len(cross_times)) + 2)
     else:
-        ax.text(0.5, 0.5, 'No O atoms crossed the surface', transform=ax.transAxes,
-                ha='center', va='center', fontsize=12)
-        ax.set(xlabel=_time_label(data), ylabel='Cumulative O atoms adsorbed',
-               title='O Adsorption Timeline')
+        ax.text(
+            0.5,
+            0.5,
+            'No O atoms crossed the surface',
+            transform=ax.transAxes,
+            ha='center',
+            va='center',
+            fontsize=12,
+        )
+        ax.set(
+            xlabel=_time_label(data),
+            ylabel='Cumulative O atoms adsorbed',
+            title='O Adsorption Timeline',
+        )
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'o_adsorption_timeline.png'), dpi)
 
@@ -1656,12 +2091,29 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     T_grid, Z_grid = np.meshgrid(time[t_idx], z_centers)
     D_grid = heatmap[t_idx].T  # (n_zbins, n_time_samples)
 
-    ax.plot_surface(T_grid, Z_grid, D_grid, cmap='viridis', alpha=0.85,
-                    rstride=1, cstride=1, linewidth=0, antialiased=True)
+    ax.plot_surface(
+        T_grid,
+        Z_grid,
+        D_grid,
+        cmap='viridis',
+        alpha=0.85,
+        rstride=1,
+        cstride=1,
+        linewidth=0,
+        antialiased=True,
+    )
 
     # Surface line on the floor
-    ax.plot(time[t_idx], surface[t_idx], zs=0, zdir='z',
-            color=CLR['Fe'], lw=1.5, ls='--', alpha=0.6)
+    ax.plot(
+        time[t_idx],
+        surface[t_idx],
+        zs=0,
+        zdir='z',
+        color=CLR['Fe'],
+        lw=1.5,
+        ls='--',
+        alpha=0.6,
+    )
 
     ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)', zlabel='O count')
     ax.set_title('O Penetration Profile (3D)')
@@ -1684,7 +2136,9 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         Unequal time spacing does not change the equal-sample kernel.
         """
         if len(arr) > w:
-            return np.convolve(arr, np.ones(w) / w, mode='valid'), time[w // 2:w // 2 + len(arr) - w + 1]
+            return np.convolve(arr, np.ones(w) / w, mode='valid'), time[
+                w // 2 : w // 2 + len(arr) - w + 1
+            ]
         return arr, time
 
     # (a) Mean O z-position + std band
@@ -1692,11 +2146,21 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     # population standard deviation is a spatial spread, not a mean uncertainty.
     present = np.isfinite(o_z)
     present_count = np.sum(present, axis=1)
-    mean_z = np.divide(np.sum(np.where(present, o_z, 0.), axis=1), present_count,
-                       out=np.full(n_frames, np.nan), where=present_count > 0)
-    squared = np.where(present, (o_z - mean_z[:, None])**2, 0.)
-    std_z = np.sqrt(np.divide(np.sum(squared, axis=1), present_count,
-                            out=np.full(n_frames, np.nan), where=present_count > 0))
+    mean_z = np.divide(
+        np.sum(np.where(present, o_z, 0.0), axis=1),
+        present_count,
+        out=np.full(n_frames, np.nan),
+        where=present_count > 0,
+    )
+    squared = np.where(present, (o_z - mean_z[:, None]) ** 2, 0.0)
+    std_z = np.sqrt(
+        np.divide(
+            np.sum(squared, axis=1),
+            present_count,
+            out=np.full(n_frames, np.nan),
+            where=present_count > 0,
+        )
+    )
     sm_mean, t_sm = _smooth(mean_z)
     sm_std, _ = _smooth(std_z)
 
@@ -1710,15 +2174,23 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
 
     # (b) Fraction of O below surface (adsorption ratio)
     below_count = np.sum(present & (o_z < np.asarray(surface)[:, None]), axis=1)
-    frac_below = np.divide(below_count, present_count, out=np.full(n_frames, np.nan),
-                           where=(present_count > 0) & np.isfinite(surface))
+    frac_below = np.divide(
+        below_count,
+        present_count,
+        out=np.full(n_frames, np.nan),
+        where=(present_count > 0) & np.isfinite(surface),
+    )
     sm_frac, t_sm2 = _smooth(frac_below)
 
     ax = axes[0, 1]
     ax.plot(time, frac_below * 100, color=CLR['oar'], lw=0.5, alpha=0.4)
     ax.plot(t_sm2, sm_frac * 100, color=CLR['smooth'], lw=1.5, label='Adsorption ratio')
-    ax.set(xlabel=_time_label(data), ylabel='Present O below surface (%)',
-           title='(b) Adsorption Ratio', ylim=(-2, None))
+    ax.set(
+        xlabel=_time_label(data),
+        ylabel='Present O below surface (%)',
+        title='(b) Adsorption Ratio',
+        ylim=(-2, None),
+    )
     ax.legend()
 
     # (c) O z-spread (std) — measures how dispersed O is
@@ -1726,8 +2198,9 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     ax.plot(time, std_z, color=CLR['press'], lw=0.5, alpha=0.4)
     sm_spread, t_sm3 = _smooth(std_z)
     ax.plot(t_sm3, sm_spread, color=CLR['smooth'], lw=1.5, label='O $z$ spread (σ)')
-    ax.set(xlabel=_time_label(data), ylabel=r'σ$_z$ (Å)',
-           title='(c) O Distribution Width')
+    ax.set(
+        xlabel=_time_label(data), ylabel=r'σ$_z$ (Å)', title='(c) O Distribution Width'
+    )
     ax.legend()
 
     # (d) Penetration depth (surface - deepest O), zero-clipped, with a
@@ -1752,10 +2225,17 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         if np.sum(valid) > 5:
             A = np.median(d_rel[valid] / np.sqrt(t_rel[valid]))
             t_model = np.linspace(0, t_rel[-1], 200)
-            ax.plot(t_model + t_onset, A * np.sqrt(t_model), color=CLR['press'],
-                    ls=':', lw=1.5, label=f'√t guide: d={A:.1f}√t')
-    ax.set(xlabel=_time_label(data), ylabel='Depth (Å)',
-           title='(d) Max Penetration Depth')
+            ax.plot(
+                t_model + t_onset,
+                A * np.sqrt(t_model),
+                color=CLR['press'],
+                ls=':',
+                lw=1.5,
+                label=f'√t guide: d={A:.1f}√t',
+            )
+    ax.set(
+        xlabel=_time_label(data), ylabel='Depth (Å)', title='(d) Max Penetration Depth'
+    )
     ax.legend()
 
     plt.tight_layout()
@@ -1793,10 +2273,14 @@ def plot_penetration_trend(data, output_dir, dpi=150, figsize=None):
 
     # ── (a) Adsorption ratio ──
     ax = axes[0]
-    ax.plot(t, data['adsorption_ratio_raw'] * 100,
-            color=CLR['oar'], lw=0.5, alpha=0.3)
-    ax.plot(t, data['adsorption_ratio'] * 100,
-            color=CLR['oar'], lw=2, label='O below surface (%)')
+    ax.plot(t, data['adsorption_ratio_raw'] * 100, color=CLR['oar'], lw=0.5, alpha=0.3)
+    ax.plot(
+        t,
+        data['adsorption_ratio'] * 100,
+        color=CLR['oar'],
+        lw=2,
+        label='O below surface (%)',
+    )
     ax.set_ylabel('Adsorption ratio (%)')
     ax.set_title('(a) O Adsorption Ratio', fontsize=11)
     ax.set_ylim(bottom=-2)
@@ -1806,12 +2290,19 @@ def plot_penetration_trend(data, output_dir, dpi=150, figsize=None):
     ax = axes[1]
     mean_raw = data['mean_o_z_raw']
     std_raw = data['std_o_z_raw']
-    ax.fill_between(t, mean_raw - std_raw, mean_raw + std_raw,
-                    alpha=0.12, color=CLR['O'])
+    ax.fill_between(
+        t, mean_raw - std_raw, mean_raw + std_raw, alpha=0.12, color=CLR['O']
+    )
     ax.plot(t, mean_raw, color=CLR['O'], lw=0.5, alpha=0.3)
     ax.plot(t, data['mean_o_z'], color=CLR['O'], lw=2, label='Mean O $z$')
-    ax.axhline(surface_z, color=CLR['Fe'], ls='--', lw=1.2,
-               alpha=0.7, label=f'Fe surface ({surface_z:.1f} Å)')
+    ax.axhline(
+        surface_z,
+        color=CLR['Fe'],
+        ls='--',
+        lw=1.2,
+        alpha=0.7,
+        label=f'Fe surface ({surface_z:.1f} Å)',
+    )
     ax.set_ylabel(r'$z$ (Å)')
     ax.set_title('(b) Mean O Position (±σ)', fontsize=11)
     ax.legend(loc='upper right')

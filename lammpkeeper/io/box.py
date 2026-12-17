@@ -22,8 +22,9 @@ def _triple(values, name):
         raise ValueError(f'Box {name} must contain three finite real numbers')
     try:
         items = tuple(values)
-        if len(items) != 3 or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
-                                 for v in items):
+        if len(items) != 3 or any(
+            isinstance(v, (bool, np.bool_)) or not isinstance(v, Real) for v in items
+        ):
             raise ValueError
         result = tuple(float(v) for v in items)
     except (TypeError, ValueError, OverflowError):
@@ -58,8 +59,12 @@ def _volume(lengths):
     with np.errstate(over='ignore', under='ignore', invalid='ignore'):
         volume = float(np.prod(lengths))
         intermediates = np.cumprod(lengths)
-    if (np.isfinite(volume) and volume > 0 and np.all(np.isfinite(intermediates))
-            and np.all(intermediates >= np.finfo(np.float64).tiny)):
+    if (
+        np.isfinite(volume)
+        and volume > 0
+        and np.all(np.isfinite(intermediates))
+        and np.all(intermediates >= np.finfo(np.float64).tiny)
+    ):
         return volume
     # Three normalized mantissas cannot overflow/underflow; accumulate powers
     # separately so a representable final product survives extreme aspect ratios.
@@ -95,8 +100,10 @@ class Box:
 
     def __post_init__(self):
         """Validate physical geometry before publishing a usable metadata object."""
-        lo, hi, tilt = (_triple(values, name) for values, name in
-                        ((self.lo, 'lo'), (self.hi, 'hi'), (self.tilt, 'tilt')))
+        lo, hi, tilt = (
+            _triple(values, name)
+            for values, name in ((self.lo, 'lo'), (self.hi, 'hi'), (self.tilt, 'tilt'))
+        )
         with np.errstate(over='ignore', under='ignore', invalid='ignore'):
             lengths = np.asarray(hi) - np.asarray(lo)
         if not np.all(np.isfinite(lengths)) or np.any(lengths <= 0):
@@ -152,13 +159,21 @@ class Box:
         """
         try:
             rows = tuple(tuple(row) for row in bounds)
-            if (len(rows) != 3 or any(len(row) != 2 for row in rows)
-                    or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
-                           for row in rows for v in row)):
+            if (
+                len(rows) != 3
+                or any(len(row) != 2 for row in rows)
+                or any(
+                    isinstance(v, (bool, np.bool_)) or not isinstance(v, Real)
+                    for row in rows
+                    for v in row
+                )
+            ):
                 raise ValueError
             raw = np.asarray(rows, dtype=np.float64)
         except (TypeError, ValueError, OverflowError):
-            raise ValueError('Dump bounds must be a finite numeric (3,2) array') from None
+            raise ValueError(
+                'Dump bounds must be a finite numeric (3,2) array'
+            ) from None
         if not np.all(np.isfinite(raw)):
             raise ValueError('Dump bounds must be a finite numeric (3,2) array')
         xy, xz, yz = tilt = _triple(tilt, 'tilt')

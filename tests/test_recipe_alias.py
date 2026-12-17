@@ -5,6 +5,7 @@ Interactive plots store recipes under normalized titles (`plot charge` saves
 the user typed. Before the fix `plot redo charge` said "No saved recipe". The
 stored keys must stay unchanged, and old key names must keep working.
 """
+
 import contextlib
 import io
 from pathlib import Path
@@ -31,6 +32,7 @@ IDENTITY = ('thermo', 'thermostat', 'pressure', 'rdf', 'penetration_profile')
 def _shell():
     """A bare noninteractive shell with its handlers replaced by recorders."""
     from lammps_post.shell import LammpsPostShell
+
     shell = LammpsPostShell()
     shell.noninteractive = True
     shell.calls = []
@@ -40,9 +42,11 @@ def _shell():
 
 def _record(shell, name):
     """Replace _iplot_<name> with a recorder of (name, _batch, _edit_mode)."""
+
     def handler(opts, _batch=False, _edit_mode=False):
         """Record the call instead of plotting."""
         shell.calls.append((name, _batch, _edit_mode))
+
     setattr(shell, '_iplot_' + name, handler)
 
 
@@ -69,8 +73,9 @@ def test_redo_and_edit_accept_every_dispatch_name():
             shell.calls.clear()
             text = _run(shell, 'plot edit %s' % name)
             assert shell.last_command_ok is True, (name, text)
-            assert shell.calls == [(name, False, True)] or \
-                shell.calls == [(name, True, True)], (name, shell.calls)
+            assert shell.calls == [(name, False, True)] or shell.calls == [
+                (name, True, True)
+            ], (name, shell.calls)
 
 
 def test_stored_key_names_still_work():
@@ -131,15 +136,18 @@ def test_charge_end_to_end_save_then_redo_writes_figure():
         _util.skip('matplotlib missing: charge figure not exercised')
         return
     from lammps_post.shell import LammpsPostShell
+
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         dump = root / 'q.dump'
         text = ''
         for step in (0, 10):
-            text += ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n2\n'
-                     'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
-                     'ITEM: ATOMS id type element x y z q\n'
-                     '1 1 Fe 1 1 1 0.5\n2 2 O 2 2 2 -0.5\n' % step)
+            text += (
+                'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n2\n'
+                'ITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\n'
+                'ITEM: ATOMS id type element x y z q\n'
+                '1 1 Fe 1 1 1 0.5\n2 2 O 2 2 2 -0.5\n' % step
+            )
         dump.write_text(text)
         shell = LammpsPostShell()
         shell.noninteractive = True
@@ -152,10 +160,12 @@ def test_charge_end_to_end_save_then_redo_writes_figure():
         assert shell.last_command_ok and shell.state.cache.get('charge')
         # Save the recipe the way an interactive session does: prompts answered
         # with their defaults.
-        with patch.object(LammpsPostShell, '_no_prompt',
-                          new_callable=PropertyMock, return_value=False):
-            with patch.object(LammpsPostShell, '_ask',
-                              lambda self, prompt, default=None: default):
+        with patch.object(
+            LammpsPostShell, '_no_prompt', new_callable=PropertyMock, return_value=False
+        ):
+            with patch.object(
+                LammpsPostShell, '_ask', lambda self, prompt, default=None: default
+            ):
                 _run(shell, 'plot charge')
         assert shell.last_command_ok is True
         assert 'charge_evolution' in shell.state.plot_recipes
@@ -165,4 +175,7 @@ def test_charge_end_to_end_save_then_redo_writes_figure():
         text = _run(shell, 'plot redo charge')
         assert shell.last_command_ok is True, text
         assert 'No saved recipe' not in text, text
-        assert any(p.suffix == '.png' for p in out.glob('*')), (list(out.glob('*')), text)
+        assert any(p.suffix == '.png' for p in out.glob('*')), (
+            list(out.glob('*')),
+            text,
+        )

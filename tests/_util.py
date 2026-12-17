@@ -4,6 +4,7 @@ Works both under pytest (`pytest tests/`) and with the dependency-free runner
 (`python tests/run.py`). Importing this module puts the repo root on sys.path
 so `lammpkeeper`, `lammps_pre`, `lammps_post` import cleanly.
 """
+
 import io
 import os
 import sys
@@ -19,7 +20,8 @@ if REPO_ROOT not in sys.path:
     # Git-tracked ACE example trajectory (element column: Fe/Mn/O, bulk pp pp pp).
     # Shipped under tests/fixtures/ from the ACE Fe-O potential's own examples.
 FIXTURE = os.path.join(
-   REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD', 'traj.dump')
+    REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD', 'traj.dump'
+)
 
 
 def have_numpy():
@@ -54,6 +56,7 @@ def skip(reason):
     """
     if os.environ.get('PYTEST_CURRENT_TEST'):
         import pytest
+
         pytest.skip(reason)
     raise Skip(reason)
 
@@ -91,8 +94,10 @@ def noninteractive():
 def scratch_dir():
     with tempfile.TemporaryDirectory() as tmp:
         if os.statvfs(tmp).f_flag & getattr(os, 'ST_NOEXEC', 0):
-            raise AssertionError(tmp + ' is on a noexec mount; point TMPDIR at a '
-                                 'directory that allows executing test interpreters')
+            raise AssertionError(
+                tmp + ' is on a noexec mount; point TMPDIR at a '
+                'directory that allows executing test interpreters'
+            )
         yield tmp
 
 
@@ -106,13 +111,17 @@ def canon(o):
     existing fingerprint format and must not change during annotation.
     """
     import numpy as np
+
     if isinstance(o, dict):
         return {str(k): canon(v) for k, v in sorted(o.items(), key=lambda x: str(x[0]))}
     if isinstance(o, (list, tuple)):
         return [canon(x) for x in o]
     if isinstance(o, np.ndarray):
-        return ['ndarray', list(o.shape),
-                [round(float(v), 8) for v in np.asarray(o, float).ravel()]]
+        return [
+            'ndarray',
+            list(o.shape),
+            [round(float(v), 8) for v in np.asarray(o, float).ravel()],
+        ]
     if isinstance(o, (np.floating, float)):
         return round(float(o), 8)
     if isinstance(o, (np.integer, int)):
@@ -124,7 +133,9 @@ def canon(o):
 
 def section_hash(obj):
     """Fingerprint canonical JSON for change detection, not a correctness oracle."""
-    return hashlib.sha256(json.dumps(canon(obj), sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha256(json.dumps(canon(obj), sort_keys=True).encode()).hexdigest()[
+        :16
+    ]
 
 
 def dump_backends():
@@ -135,6 +146,7 @@ def dump_backends():
     ...)` itself so its absence is a named SKIP, not a pass over NumPy alone.
     """
     from lammps_post import parsers
+
     yield 'numpy', True
     if parsers._native is not None:
         yield 'native', False
@@ -142,6 +154,20 @@ def dump_backends():
 
 def dump_frame(rows, columns, step=0, bounds='pp pp ff'):
     """Serialize one dump frame (10 Å cube) with the given atom rows and column names."""
-    return '\n'.join(['ITEM: TIMESTEP', str(step), 'ITEM: NUMBER OF ATOMS', str(len(rows)),
-                      'ITEM: BOX BOUNDS ' + bounds, '0 10', '0 10', '0 10',
-                      'ITEM: ATOMS ' + columns, *rows]) + '\n'
+    return (
+        '\n'.join(
+            [
+                'ITEM: TIMESTEP',
+                str(step),
+                'ITEM: NUMBER OF ATOMS',
+                str(len(rows)),
+                'ITEM: BOX BOUNDS ' + bounds,
+                '0 10',
+                '0 10',
+                '0 10',
+                'ITEM: ATOMS ' + columns,
+                *rows,
+            ]
+        )
+        + '\n'
+    )

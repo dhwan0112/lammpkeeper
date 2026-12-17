@@ -56,7 +56,16 @@ if not os.environ.get('LKPR_NO_NATIVE'):
     except ImportError:
         pass
 
-def parse_dump(filepath, max_frames=None, stride=1, columns=None, dtype=np.float64, *, box_model=False):
+
+def parse_dump(
+    filepath,
+    max_frames=None,
+    stride=1,
+    columns=None,
+    dtype=np.float64,
+    *,
+    box_model=False,
+):
     """
     Universal LAMMPS dump / lammpstrj trajectory file parser.
 
@@ -122,8 +131,14 @@ def parse_dump(filepath, max_frames=None, stride=1, columns=None, dtype=np.float
         col_idx: dict[str, int] — Mapping from column name to index in the atoms array.
                    Example: col_idx['z'] = 4 means atoms[:, 4] gives z-coordinates.
     """
-    reader = DumpReader(filepath, columns=columns, dtype=dtype,
-                        stride=stride, max_frames=max_frames, box_model=box_model)
+    reader = DumpReader(
+        filepath,
+        columns=columns,
+        dtype=dtype,
+        stride=stride,
+        max_frames=max_frames,
+        box_model=box_model,
+    )
     frames = list(reader)
     col_idx = dict(reader.col_idx) if reader.raw_columns else None
     return frames, list(reader.columns), col_idx
@@ -145,16 +160,19 @@ def _validate_frame_limits(stride, max_frames):
         try:
             max_frames = operator.index(max_frames)
         except TypeError:
-            raise ValueError(f"max_frames must be an integer >= 0 or None, got {max_frames!r}") from None
+            raise ValueError(
+                f"max_frames must be an integer >= 0 or None, got {max_frames!r}"
+            ) from None
         if max_frames < 0:
             raise ValueError(f"max_frames must be >= 0, got {max_frames}")
     return stride, max_frames
+
 
 # Every column the analysis and plotting code reads, for DumpReader(columns=...).
 ANALYSIS_COLUMNS = ('id', 'type', 'element', 'x', 'y', 'z', 'q')
 
 # DumpReader.index() returns scanned mmap pages to the OS every this many bytes.
-_INDEX_RELEASE_BYTES = 32 * 1024 ** 2
+_INDEX_RELEASE_BYTES = 32 * 1024**2
 
 
 # Whitespace the atom-row pre-check lets through (REV-IO-10): space and tab
@@ -169,8 +187,9 @@ _SEPARATORS = ' \t\n\r\x0c'
 # `str.isspace` characters below U+0080 outside _SEPARATORS (VT, FS, GS, RS,
 # US): the all-ASCII fast path tests for these by substring; the regex matches
 # any `str.isspace` character outside _SEPARATORS on suspect blocks.
-_ODD_ASCII_SPACE = ''.join(chr(c) for c in range(128)
-                           if chr(c).isspace() and chr(c) not in _SEPARATORS)
+_ODD_ASCII_SPACE = ''.join(
+    chr(c) for c in range(128) if chr(c).isspace() and chr(c) not in _SEPARATORS
+)
 _FOREIGN_SPACE = re.compile('[^\\S%s]' % re.escape(_SEPARATORS))
 
 
@@ -189,7 +208,7 @@ def _foreign_separator(text):
         return None
     # The sentinel makes the count the line holding the match whether or not
     # the prefix ends in a line break ('a\n' + '.' is two lines, 'a' + '.' one).
-    row = len((text[:match.start()] + '.').splitlines())
+    row = len((text[: match.start()] + '.').splitlines())
     return row, match.group()
 
 
@@ -202,7 +221,9 @@ _INPUT_BOUNDARY_WORD = re.compile(r'^[pfsm]{1,2}$')
 def _check_face_pair(token, what):
     """Raise ValueError unless a face pair keeps 'p' on both faces or neither."""
     if ('p' in token) and token != 'pp' and token != 'p':
-        raise ValueError(f"{what} {token!r}: periodic 'p' cannot be mixed with a non-periodic face")
+        raise ValueError(
+            f"{what} {token!r}: periodic 'p' cannot be mixed with a non-periodic face"
+        )
 
 
 def parse_boundary_flags(line):
@@ -228,10 +249,14 @@ def parse_boundary_flags(line):
     if not tokens:
         return None
     if len(tokens) != 3:
-        raise ValueError(f"invalid BOX BOUNDS boundary flags {tokens!r}: expected three tokens")
+        raise ValueError(
+            f"invalid BOX BOUNDS boundary flags {tokens!r}: expected three tokens"
+        )
     for t in tokens:
         if not _BOUNDARY_TOKEN.match(t):
-            raise ValueError(f"invalid BOX BOUNDS boundary token {t!r}: expected two letters from p, f, s, m")
+            raise ValueError(
+                f"invalid BOX BOUNDS boundary token {t!r}: expected two letters from p, f, s, m"
+            )
         _check_face_pair(t, "invalid BOX BOUNDS boundary token")
     return tuple(tokens)
 
@@ -249,10 +274,14 @@ def parse_input_boundary(words, where='boundary'):
     """
     words = list(words)
     if len(words) != 3:
-        raise ValueError(f"{where}: boundary needs exactly three style words, got {words!r}")
+        raise ValueError(
+            f"{where}: boundary needs exactly three style words, got {words!r}"
+        )
     for w in words:
         if not _INPUT_BOUNDARY_WORD.match(w):
-            raise ValueError(f"{where}: invalid boundary word {w!r}: expected p, f, s, m or a two-letter pair")
+            raise ValueError(
+                f"{where}: invalid boundary word {w!r}: expected p, f, s, m or a two-letter pair"
+            )
         try:
             _check_face_pair(w, "boundary word")
         except ValueError as exc:
@@ -281,9 +310,9 @@ def _find_frame_marker(mm, marker, start):
     """
     pos = mm.find(marker, start)
     while pos != -1:
-        if pos == 0 or mm[pos - 1:pos] == b'\n':
+        if pos == 0 or mm[pos - 1 : pos] == b'\n':
             end = mm.find(b'\n', pos)
-            line = mm[pos:end if end != -1 else mm.size()]
+            line = mm[pos : end if end != -1 else mm.size()]
             if line.strip() == marker:
                 return pos
         pos = mm.find(marker, pos + 1)
@@ -373,12 +402,23 @@ class DumpReader:
     # Snapshot source identity and fix the retained column layout for this reader.
     # Selection follows file order, not the caller's requested order; unknown
     # requested names are ignored. Only float32/float64 use the native backend.
-    def __init__(self, filepath, columns=None, dtype=np.float64, stride=1, max_frames=None, *, box_model=False):
+    def __init__(
+        self,
+        filepath,
+        columns=None,
+        dtype=np.float64,
+        stride=1,
+        max_frames=None,
+        *,
+        box_model=False,
+    ):
         """Bind an unchanged source to fixed columns, dtype and validated limits."""
         stride, max_frames = _validate_frame_limits(stride, max_frames)
         self.filepath = filepath
         self._source_signature = self._signature()
-        self._racy_signature = self._source_signature if self._source_signature[-1] is not None else None
+        self._racy_signature = (
+            self._source_signature if self._source_signature[-1] is not None else None
+        )
         self.dtype = np.dtype(dtype)
         self.stride = stride
         self.max_frames = max_frames
@@ -391,7 +431,9 @@ class DumpReader:
         self._has_type_labels = self._has_type_ids and 'element' in self.raw_columns
 
         keep = None if columns is None else set(columns)
-        self._usecols = [i for i, c in enumerate(self.raw_columns) if keep is None or c in keep]
+        self._usecols = [
+            i for i, c in enumerate(self.raw_columns) if keep is None or c in keep
+        ]
         kept = [self.raw_columns[i] for i in self._usecols]
         self.columns = [c for c in kept if c not in STRING_COLUMNS]
         self.col_idx = {c: i for i, c in enumerate(self.columns)}
@@ -400,7 +442,9 @@ class DumpReader:
         # Positions within `kept`, used to split the structured record array.
         self._numeric_pos = [k for k, c in enumerate(kept) if c not in STRING_COLUMNS]
         self._element_pos = kept.index('element') if self.has_elements else None
-        self._element_col = self._usecols[self._element_pos] if self.has_elements else None
+        self._element_col = (
+            self._usecols[self._element_pos] if self.has_elements else None
+        )
         self._native = _native if self.dtype in (np.float64, np.float32) else None
 
     @property
@@ -420,7 +464,9 @@ class DumpReader:
         if not self._has_type_ids:
             return
         type_col = self.raw_columns.index('type')
-        element_col = self.raw_columns.index('element') if self._has_type_labels else None
+        element_col = (
+            self.raw_columns.index('element') if self._has_type_labels else None
+        )
         pending_ids = set()
         pending = {}
         with self._type_labels_lock:
@@ -428,18 +474,24 @@ class DumpReader:
                 try:
                     tid = int(row[type_col])
                 except ValueError:
-                    raise ValueError(f"{self.filepath}: invalid explicit type at step {timestep}: "
-                                     f"{row[type_col]!r}") from None
+                    raise ValueError(
+                        f"{self.filepath}: invalid explicit type at step {timestep}: "
+                        f"{row[type_col]!r}"
+                    ) from None
                 if tid <= 0:
-                    raise ValueError(f"{self.filepath}: explicit type must be positive at step {timestep}: {tid}")
+                    raise ValueError(
+                        f"{self.filepath}: explicit type must be positive at step {timestep}: {tid}"
+                    )
                 pending_ids.add(tid)
                 if not self._has_type_labels:
                     continue
                 label = row[element_col]
                 previous = pending.get(tid, self._type_labels.get(tid))
                 if previous is not None and previous != label:
-                    message = (f"{self.filepath}: inconsistent explicit label for type {tid} at step "
-                               f"{timestep}: {previous!r} != {label!r}")
+                    message = (
+                        f"{self.filepath}: inconsistent explicit label for type {tid} at step "
+                        f"{timestep}: {previous!r} != {label!r}"
+                    )
                     warnings.warn(message, RuntimeWarning, stacklevel=3)
                     raise ValueError(message)
                 pending[tid] = label
@@ -462,7 +514,9 @@ class DumpReader:
                     continue
                 _, key = self._read_preamble(f, line, 0)
                 if key != 'ITEM: TIMESTEP':
-                    raise ValueError(f"{self.filepath}: invalid dump header: {key or 'end of file'}")
+                    raise ValueError(
+                        f"{self.filepath}: invalid dump header: {key or 'end of file'}"
+                    )
                 _, _, _, header, _ = self._read_header(f, first=True)
                 return header
         return []
@@ -477,6 +531,7 @@ class DumpReader:
         ordinal for messages. The unit style is checked against the file's
         first declaration; the time is returned as a float, or None.
         """
+
         def text(value):
             """Strip one line read from a text or binary stream."""
             return value.decode().strip() if isinstance(value, bytes) else value.strip()
@@ -488,7 +543,9 @@ class DumpReader:
             if key not in _PREAMBLE_ITEMS:
                 return time, key
             if key in seen:
-                raise ValueError(f"{self.filepath}: duplicate {key} item before frame {frame}")
+                raise ValueError(
+                    f"{self.filepath}: duplicate {key} item before frame {frame}"
+                )
             seen.add(key)
             value = text(stream.readline())
             if key == _UNITS_ITEM:
@@ -515,7 +572,7 @@ class DumpReader:
         seen = set()
         while True:
             probe = end
-            while True:                         # blank lines between items
+            while True:  # blank lines between items
                 line = _line_before(mm, floor, probe)
                 if line is None or line[1].strip():
                     break
@@ -543,7 +600,9 @@ class DumpReader:
             if name not in _PREAMBLE_ITEMS:
                 break
             if name in seen:
-                raise ValueError(f"{self.filepath}: duplicate {name} item before frame {frame}")
+                raise ValueError(
+                    f"{self.filepath}: duplicate {name} item before frame {frame}"
+                )
             seen.add(name)
             if name == _UNITS_ITEM:
                 self._accept_units(value[1].decode().strip(), frame)
@@ -564,27 +623,36 @@ class DumpReader:
         if previous is False:
             return False
         if previous is not None and timestep <= previous:
-            warnings.warn(f"{self.filepath}: dump timesteps are not strictly increasing: "
-                          f"step {timestep} follows step {previous} (frame {frame}); "
-                          "time axes built from step numbers will repeat or run backwards. "
-                          "Remove duplicated or overlapping frames (e.g. from restarts) "
-                          "before time-dependent analyses",
-                          RuntimeWarning, stacklevel=3)
+            warnings.warn(
+                f"{self.filepath}: dump timesteps are not strictly increasing: "
+                f"step {timestep} follows step {previous} (frame {frame}); "
+                "time axes built from step numbers will repeat or run backwards. "
+                "Remove duplicated or overlapping frames (e.g. from restarts) "
+                "before time-dependent analyses",
+                RuntimeWarning,
+                stacklevel=3,
+            )
             return False
         return timestep
 
     def _accept_units(self, value, frame):
         """Record the first 'ITEM: UNITS' style; every later item must repeat it."""
         if not value or len(value.split()) != 1:
-            raise ValueError(f"{self.filepath}: invalid ITEM: UNITS value {value!r} before frame {frame}")
+            raise ValueError(
+                f"{self.filepath}: invalid ITEM: UNITS value {value!r} before frame {frame}"
+            )
         if self.units is None:
             if frame:
-                raise ValueError(f"{self.filepath}: ITEM: UNITS {value!r} declared before frame {frame} "
-                                 "but not before the first frame")
+                raise ValueError(
+                    f"{self.filepath}: ITEM: UNITS {value!r} declared before frame {frame} "
+                    "but not before the first frame"
+                )
             self.units = value
         elif value != self.units:
-            raise ValueError(f"{self.filepath}: ITEM: UNITS changes before frame {frame}: "
-                             f"{value!r} != {self.units!r}")
+            raise ValueError(
+                f"{self.filepath}: ITEM: UNITS changes before frame {frame}: "
+                f"{value!r} != {self.units!r}"
+            )
 
     def _parse_time(self, value, frame):
         """Return the finite float of an 'ITEM: TIME' value line."""
@@ -593,7 +661,9 @@ class DumpReader:
         except ValueError:
             time = math.nan
         if not math.isfinite(time):
-            raise ValueError(f"{self.filepath}: invalid ITEM: TIME value {value!r} before frame {frame}")
+            raise ValueError(
+                f"{self.filepath}: invalid ITEM: TIME value {value!r} before frame {frame}"
+            )
         return time
 
     def _signature(self, stored=None):
@@ -617,7 +687,9 @@ class DumpReader:
     def _check_source(self):
         """Raise if source metadata no longer matches this reader's snapshot."""
         if self._source_changed():
-            raise ValueError(f"{self.filepath}: dump source changed; create a new DumpReader/index/cache")
+            raise ValueError(
+                f"{self.filepath}: dump source changed; create a new DumpReader/index/cache"
+            )
 
     def _index_contract(self):
         """Snapshot header interpretation, excluding atom projection and view limits."""
@@ -629,16 +701,23 @@ class DumpReader:
         source = getattr(index, '_source_signature', None)
         contract = getattr(index, '_header_contract', None)
         if source is None or contract is None:
-            raise ValueError(f"{self.filepath}: unbound index; create an index with DumpReader.index()")
+            raise ValueError(
+                f"{self.filepath}: unbound index; create an index with DumpReader.index()"
+            )
         if source != self._source_signature and source != self._racy_signature:
-            raise ValueError(f"{self.filepath}: dump index source does not match this reader "
-                             "(foreign or stale index); create a new index")
+            raise ValueError(
+                f"{self.filepath}: dump index source does not match this reader "
+                "(foreign or stale index); create a new index"
+            )
         if contract != self._index_contract():
-            raise ValueError(f"{self.filepath}: dump index contract does not match this reader's "
-                             "box_model, raw column layout or boundary flags; create a compatible index")
+            raise ValueError(
+                f"{self.filepath}: dump index contract does not match this reader's "
+                "box_model, raw column layout or boundary flags; create a compatible index"
+            )
 
     def _read_header(self, stream, first=False):
         """Shared structural/geometry preflight for streaming and indexed paths."""
+
         # Adapt both text streams and binary mmap streams to stripped header text.
         def line():
             """Read one stripped header line from either text or binary streams."""
@@ -647,7 +726,9 @@ class DumpReader:
 
         timestep = int(line())
         if line() != 'ITEM: NUMBER OF ATOMS':
-            raise ValueError(f"{self.filepath}: invalid atom-count header at step {timestep}")
+            raise ValueError(
+                f"{self.filepath}: invalid atom-count header at step {timestep}"
+            )
         natoms = int(line())
         if natoms < 0:
             raise ValueError(f"{self.filepath}: negative atom count at step {timestep}")
@@ -659,60 +740,97 @@ class DumpReader:
         tokens = bounds_header.split()[3:]
         restricted = tokens[:3] == ['xy', 'xz', 'yz']
         if any(t in tokens for t in ('abc', 'origin', 'avec', 'bvec', 'cvec')):
-            raise ValueError(f"{self.filepath}: triclinic dump boxes are not supported (step {timestep})")
-        if any(t in tokens for t in ('xy', 'xz', 'yz')) and (not self.box_model or not restricted):
-            raise ValueError(f"{self.filepath}: triclinic dump boxes require box_model=True and "
-                             f"the complete xy xz yz header (step {timestep})")
+            raise ValueError(
+                f"{self.filepath}: triclinic dump boxes are not supported (step {timestep})"
+            )
+        if any(t in tokens for t in ('xy', 'xz', 'yz')) and (
+            not self.box_model or not restricted
+        ):
+            raise ValueError(
+                f"{self.filepath}: triclinic dump boxes require box_model=True and "
+                f"the complete xy xz yz header (step {timestep})"
+            )
         flag_tokens = tokens[3:] if restricted else tokens
         try:
             boundary = parse_boundary_flags(bounds_header)
         except ValueError as exc:
-            raise ValueError(f"{self.filepath}: malformed boundary flags at step {timestep}: {exc}") from None
+            raise ValueError(
+                f"{self.filepath}: malformed boundary flags at step {timestep}: {exc}"
+            ) from None
         if flag_tokens and boundary is None:
-            raise ValueError(f"{self.filepath}: malformed boundary flags at step {timestep}")
+            raise ValueError(
+                f"{self.filepath}: malformed boundary flags at step {timestep}"
+            )
         if first:
             self.boundary = boundary
         elif boundary != self.boundary:
-            raise ValueError(f"{self.filepath}: boundary flags change at step {timestep}: "
-                             f"{boundary} != {self.boundary}")
+            raise ValueError(
+                f"{self.filepath}: boundary flags change at step {timestep}: "
+                f"{boundary} != {self.boundary}"
+            )
         box = []
         tilt = []
         for _ in range(3):
             parts = line().split()
             expected = 3 if restricted else 2
             if len(parts) > expected:
-                raise ValueError(f"{self.filepath}: triclinic/extra box values at step {timestep}")
+                raise ValueError(
+                    f"{self.filepath}: triclinic/extra box values at step {timestep}"
+                )
             if len(parts) != expected:
-                raise ValueError(f"{self.filepath}: malformed box bounds at step {timestep}")
+                raise ValueError(
+                    f"{self.filepath}: malformed box bounds at step {timestep}"
+                )
             try:
                 values = list(map(float, parts))
             except ValueError:
-                raise ValueError(f"{self.filepath}: invalid box bounds at step {timestep}") from None
+                raise ValueError(
+                    f"{self.filepath}: invalid box bounds at step {timestep}"
+                ) from None
             lo, hi = values[:2]
             if not np.isfinite(values).all() or hi <= lo:
-                raise ValueError(f"{self.filepath}: invalid box bounds at step {timestep}")
+                raise ValueError(
+                    f"{self.filepath}: invalid box bounds at step {timestep}"
+                )
             box.append([lo, hi])
             tilt.append(values[2] if restricted else 0.0)
         cell = None
         if self.box_model:
             from lammpkeeper.io import Box
+
             try:
-                cell = Box.from_dump_bounds(box, tilt=tilt, pbc=pbc_from_boundary(boundary))
+                cell = Box.from_dump_bounds(
+                    box, tilt=tilt, pbc=pbc_from_boundary(boundary)
+                )
             except ValueError as exc:
-                raise ValueError(f"{self.filepath}: invalid box at step {timestep}: {exc}") from None
+                raise ValueError(
+                    f"{self.filepath}: invalid box at step {timestep}: {exc}"
+                ) from None
             box = cell.bounds
         header = line().split()
         if header[:2] != ['ITEM:', 'ATOMS'] or len(header) < 3:
-            raise ValueError(f"{self.filepath}: invalid ATOMS header at step {timestep}")
+            raise ValueError(
+                f"{self.filepath}: invalid ATOMS header at step {timestep}"
+            )
         header = header[2:]
         if len(set(header)) != len(header):
-            raise ValueError(f"{self.filepath}: duplicate atom column header at step {timestep}")
-        if cell is not None and not cell.is_orthogonal and not {'x', 'y', 'z'}.issubset(header):
-            raise ValueError(f"{self.filepath}: nonorthogonal box requires literal Cartesian x, y, z "
-                             f"columns; scaled/unwrapped/image reconstruction is unsupported (step {timestep})")
+            raise ValueError(
+                f"{self.filepath}: duplicate atom column header at step {timestep}"
+            )
+        if (
+            cell is not None
+            and not cell.is_orthogonal
+            and not {'x', 'y', 'z'}.issubset(header)
+        ):
+            raise ValueError(
+                f"{self.filepath}: nonorthogonal box requires literal Cartesian x, y, z "
+                f"columns; scaled/unwrapped/image reconstruction is unsupported (step {timestep})"
+            )
         if not first and header != self.raw_columns:
-            raise ValueError(f"{self.filepath}: column layout changes at step {timestep}: "
-                             f"{header} != {self.raw_columns}")
+            raise ValueError(
+                f"{self.filepath}: column layout changes at step {timestep}: "
+                f"{header} != {self.raw_columns}"
+            )
         return timestep, natoms, np.array(box), header, cell
 
     def index(self):
@@ -733,15 +851,19 @@ class DumpReader:
         # This validates headers, not atom payloads: malformed rows fail on load.
         # Only offsets/metadata survive the mmap context; no borrowed mmap views do.
         self._check_source()
-        idx = DumpIndex(source_signature=self._source_signature,
-                        header_contract=self._index_contract())
+        idx = DumpIndex(
+            source_signature=self._source_signature,
+            header_contract=self._index_contract(),
+        )
         if os.path.getsize(self.filepath) == 0:
             self._check_source()
             return idx.finalize()
         marker = b'ITEM: TIMESTEP'
         can_release = hasattr(mmap, 'MADV_DONTNEED')
-        with open(self.filepath, 'rb') as f, \
-                mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
+        with (
+            open(self.filepath, 'rb') as f,
+            mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm,
+        ):
             size = mm.size()
             released = 0
             pos = _find_frame_marker(mm, marker, 0)
@@ -756,7 +878,7 @@ class DumpReader:
                     mm.madvise(mmap.MADV_DONTNEED, released, upto - released)
                     released = upto
                 mm.seek(pos)
-                mm.readline()                   # ITEM: TIMESTEP
+                mm.readline()  # ITEM: TIMESTEP
                 timestep, natoms, box, _, cell = self._read_header(mm)
                 previous = self._check_step_order(previous, timestep, k)
                 start = mm.tell()
@@ -767,10 +889,15 @@ class DumpReader:
                     # Items after the last frame would fail the stream path.
                     tail, _ = self._preamble_before(mm, start, size, k + 1)
                     if tail != size:
-                        raise ValueError(f"{self.filepath}: unexpected atom lines or frame header: "
-                                         "end of file")
-                end, next_time = ((size, None) if pos == -1
-                                  else self._preamble_before(mm, start, pos, k + 1))
+                        raise ValueError(
+                            f"{self.filepath}: unexpected atom lines or frame header: "
+                            "end of file"
+                        )
+                end, next_time = (
+                    (size, None)
+                    if pos == -1
+                    else self._preamble_before(mm, start, pos, k + 1)
+                )
                 idx.add(timestep, natoms, box, start, end, cell=cell, time=time)
                 time = next_time
                 k += 1
@@ -795,8 +922,10 @@ class DumpReader:
         if self.box_model:
             cell = index.cells[k] if index.cells is not None else None
             if cell is None or not np.array_equal(box, cell.bounds):
-                raise ValueError(f"{self.filepath}: indexed box/cell metadata disagree at step {timestep}; "
-                                 "create a Box-aware index with this reader")
+                raise ValueError(
+                    f"{self.filepath}: indexed box/cell metadata disagree at step {timestep}; "
+                    "create a Box-aware index with this reader"
+                )
         with open(self.filepath, 'rb') as f:
             f.seek(start)
             block = f.read(end - start)
@@ -821,7 +950,9 @@ class DumpReader:
         """Estimated memory of one parsed frame (atoms + 2-letter elements)."""
         # Excludes dict/box overhead and underestimates longer element strings;
         # cache insertion below also measures the actual parsed array sizes.
-        per_atom = len(self.columns) * self.dtype.itemsize + (8 if self.has_elements else 0)
+        per_atom = len(self.columns) * self.dtype.itemsize + (
+            8 if self.has_elements else 0
+        )
         return natoms * per_atom
 
     def _check_stream_source(self):
@@ -831,8 +962,10 @@ class DumpReader:
         except OSError:
             changed = True
         if changed:
-            raise ValueError(f"{self.filepath}: dump source changed during reading; "
-                             "create a new DumpReader/index/cache")
+            raise ValueError(
+                f"{self.filepath}: dump source changed during reading; "
+                "create a new DumpReader/index/cache"
+            )
 
     # Reopen for each pass, apply stride to source-frame positions, and stop after
     # the requested number of yielded frames. None/0 means unlimited, not empty.
@@ -847,7 +980,7 @@ class DumpReader:
         self._check_source()
         n_seen = 0
         n_yielded = 0
-        previous = None                 # timestep order check (every frame, stride or not)
+        previous = None  # timestep order check (every frame, stride or not)
         with open(self.filepath, 'r', encoding='utf-8') as f:  # UTF-8 as _read_layout
             while True:
                 try:
@@ -861,8 +994,10 @@ class DumpReader:
                         continue
                     time, key = self._read_preamble(f, line, n_seen)
                     if key != 'ITEM: TIMESTEP':
-                        raise ValueError(f"{self.filepath}: unexpected atom lines or frame header: "
-                                         f"{key or 'end of file'}")
+                        raise ValueError(
+                            f"{self.filepath}: unexpected atom lines or frame header: "
+                            f"{key or 'end of file'}"
+                        )
                     timestep, natoms, box, _, cell = self._read_header(f)
                     previous = self._check_step_order(previous, timestep, n_seen)
 
@@ -912,13 +1047,17 @@ class DumpReader:
         foreign = _foreign_separator(text)
         if foreign is not None:
             number, char = foreign
-            raise ValueError(f"{self.filepath}: malformed atom block at step {timestep}: "
-                             f"row {number} contains U+{ord(char):04X} as a separator; dump "
-                             f"columns are separated by spaces or tabs only")
+            raise ValueError(
+                f"{self.filepath}: malformed atom block at step {timestep}: "
+                f"row {number} contains U+{ord(char):04X} as a separator; dump "
+                f"columns are separated by spaces or tabs only"
+            )
         lines = text.splitlines()
         if len(lines) != natoms or any(not row.strip() for row in lines):
-            raise ValueError(f"{self.filepath}: frame at step {timestep} has invalid atom lines, "
-                             f"expected {natoms} (truncated or surplus dump?)")
+            raise ValueError(
+                f"{self.filepath}: frame at step {timestep} has invalid atom lines, "
+                f"expected {natoms} (truncated or surplus dump?)"
+            )
         fields = None
         n_raw = len(self.raw_columns)
         if self._has_type_ids or self.has_elements or 'id' in self.col_idx:
@@ -931,8 +1070,10 @@ class DumpReader:
         # One shared check keeps the native and NumPy decisions identical.
         for number, width in enumerate(widths, 1):
             if width != n_raw:
-                raise ValueError(f"{self.filepath}: malformed atom block at step {timestep}: "
-                                 f"row {number} has {width} columns, expected {n_raw}")
+                raise ValueError(
+                    f"{self.filepath}: malformed atom block at step {timestep}: "
+                    f"row {number} has {width} columns, expected {n_raw}"
+                )
         if fields is not None:
             # Integer identity must survive the homogeneous numeric array exactly.
             for name in ('id', 'type'):
@@ -947,8 +1088,10 @@ class DumpReader:
                     except (ValueError, OverflowError):
                         exact = False
                     if not exact:
-                        raise ValueError(f"{self.filepath}: {name} precision/integer error "
-                                         f"at step {timestep}: {row[col]} cannot be stored as {self.dtype}")
+                        raise ValueError(
+                            f"{self.filepath}: {name} precision/integer error "
+                            f"at step {timestep}: {row[col]} cannot be stored as {self.dtype}"
+                        )
         if natoms == 0:
             empty_elements = np.empty(0, dtype='U1') if self.has_elements else None
             return np.empty((0, n_numeric), dtype=self.dtype), empty_elements
@@ -960,14 +1103,20 @@ class DumpReader:
         if self._native is not None:
             try:
                 values, elements, rows = self._native.parse_block(
-                    block, natoms, self._usecols, self._element_col,
-                    self.dtype == np.float32)
+                    block,
+                    natoms,
+                    self._usecols,
+                    self._element_col,
+                    self.dtype == np.float32,
+                )
             except ValueError:
                 rows = -1
             if rows == natoms:
                 # NumPy retains the returned bytearray as backing storage; it does
                 # not borrow the temporary input block or copy numeric values here.
-                atoms = np.frombuffer(values, dtype=self.dtype).reshape(natoms, n_numeric)
+                atoms = np.frombuffer(values, dtype=self.dtype).reshape(
+                    natoms, n_numeric
+                )
                 if elements is not None:
                     elements = np.array(elements)
                 self._observe_type_labels(fields, timestep)
@@ -981,15 +1130,32 @@ class DumpReader:
                 elements = None
             elif not self.has_elements:
                 # comments=None: '#' is ordinary text in dump atom rows (REV-IO-4).
-                atoms = np.loadtxt(lines, dtype=self.dtype, usecols=self._usecols, ndmin=2,
-                                   comments=None)
+                atoms = np.loadtxt(
+                    lines,
+                    dtype=self.dtype,
+                    usecols=self._usecols,
+                    ndmin=2,
+                    comments=None,
+                )
                 elements = None
             else:
                 width = max(1, max(len(row[self._element_col]) for row in fields))
-                row_dtype = [(f'c{k}', f'U{width}' if self.raw_columns[i] in STRING_COLUMNS else self.dtype)
-                             for k, i in enumerate(self._usecols)]
-                rec = np.loadtxt(lines, dtype=row_dtype, usecols=self._usecols, ndmin=1,
-                                 comments=None)
+                row_dtype = [
+                    (
+                        f'c{k}',
+                        f'U{width}'
+                        if self.raw_columns[i] in STRING_COLUMNS
+                        else self.dtype,
+                    )
+                    for k, i in enumerate(self._usecols)
+                ]
+                rec = np.loadtxt(
+                    lines,
+                    dtype=row_dtype,
+                    usecols=self._usecols,
+                    ndmin=1,
+                    comments=None,
+                )
                 names = rec.dtype.names
                 elements = rec[names[self._element_pos]]
                 # Fixed-width str array: ~8 bytes/atom for 2-letter symbols,
@@ -1001,12 +1167,14 @@ class DumpReader:
                     atoms[:, j] = rec[names[k]]
         except ValueError as e:
             raise ValueError(
-                f"{self.filepath}: malformed atom block at step {timestep}: {e}") from None
+                f"{self.filepath}: malformed atom block at step {timestep}: {e}"
+            ) from None
 
         if len(atoms) != natoms:
             raise ValueError(
                 f"{self.filepath}: frame at step {timestep} has {len(atoms)} atom lines, "
-                f"expected {natoms} (truncated dump?)")
+                f"expected {natoms} (truncated dump?)"
+            )
         self._observe_type_labels(fields, timestep)
         return atoms, elements
 
@@ -1029,7 +1197,9 @@ class DumpIndex:
         self._header_contract = header_contract
 
     # Append one frame's metadata and half-open atom-payload byte interval.
-    def add(self, timestep, natoms, box, block_start, block_end, *, cell=None, time=None):
+    def add(
+        self, timestep, natoms, box, block_start, block_end, *, cell=None, time=None
+    ):
         """Append source metadata and the half-open byte span of one atom block."""
         self._rows.append((timestep, natoms, box, block_start, block_end, cell, time))
 
@@ -1044,8 +1214,12 @@ class DumpIndex:
         self.block_start = np.array([r[3] for r in rows], dtype=np.int64)
         self.block_end = np.array([r[4] for r in rows], dtype=np.int64)
         # Retain the authoritative cell, never reconstruct it from bare bounds.
-        self.cells = tuple(r[5] for r in rows) if rows and rows[0][5] is not None else None
-        self.times = np.array([np.nan if r[6] is None else r[6] for r in rows], dtype=np.float64)
+        self.cells = (
+            tuple(r[5] for r in rows) if rows and rows[0][5] is not None else None
+        )
+        self.times = np.array(
+            [np.nan if r[6] is None else r[6] for r in rows], dtype=np.float64
+        )
         del self._rows
         return self
 
@@ -1056,7 +1230,7 @@ class DumpIndex:
 
 
 # Default memory budget for LazyFrames' parsed-frame cache.
-DEFAULT_CACHE_BYTES = 128 * 1024 ** 2
+DEFAULT_CACHE_BYTES = 128 * 1024**2
 
 # Distinguish omitted view limits from explicit overrides (including None/0).
 _INHERIT_READER_LIMIT = object()
@@ -1096,9 +1270,15 @@ class _FrameStore:
         fr = self.reader.read_frame(self.index, k)
         if self.transform is not None:
             fr = self.transform(fr)
-        nbytes = fr['atoms'].nbytes + (fr['elements'].nbytes if fr['elements'] is not None else 0)
+        nbytes = fr['atoms'].nbytes + (
+            fr['elements'].nbytes if fr['elements'] is not None else 0
+        )
         with self._lock:
-            if self.keep and k not in self.cache and self.cached_bytes + nbytes <= self.cache_bytes:
+            if (
+                self.keep
+                and k not in self.cache
+                and self.cached_bytes + nbytes <= self.cache_bytes
+            ):
                 self.cache[k] = fr
                 self.cached_bytes += nbytes
         return fr
@@ -1137,9 +1317,17 @@ class LazyFrames(Sequence):
 
     # Root views choose source positions and all-or-nothing cache policy. Slices
     # inherit the store rather than allocating a second budget or reindexing.
-    def __init__(self, reader, index=None, cache_bytes=DEFAULT_CACHE_BYTES,
-                 stride=_INHERIT_READER_LIMIT, max_frames=_INHERIT_READER_LIMIT,
-                 transform=None, _store=None, _positions=None):
+    def __init__(
+        self,
+        reader,
+        index=None,
+        cache_bytes=DEFAULT_CACHE_BYTES,
+        stride=_INHERIT_READER_LIMIT,
+        max_frames=_INHERIT_READER_LIMIT,
+        transform=None,
+        _store=None,
+        _positions=None,
+    ):
         """Build a limited root view or reuse an existing store for a lazy slice."""
         new_store = _store is None
         if new_store:
@@ -1269,6 +1457,7 @@ _END = object()
 # Queue envelope preserves a producer exception for re-raising by each consumer.
 class _Failure:
     """Carry a producer exception through subscriber queues for re-raising."""
+
     # Keep the original exception rather than replacing it with a success marker.
     def __init__(self, exc):
         """Retain the original exception rather than a successful end marker."""
@@ -1278,6 +1467,7 @@ class _Failure:
 # One bounded delivery queue per active iterator provides producer backpressure.
 class _Subscriber:
     """Bound one iterator's queued frames and expose cooperative cancellation."""
+
     # Closed is a cancellation signal checked during timed producer queue writes.
     def __init__(self, depth):
         """Create an open subscription with at most depth queued deliveries."""
@@ -1320,7 +1510,7 @@ class _SharedPass:
         self._depth = depth
         self._lock = threading.Lock()
         self._subs = []
-        self._next = 0              # position the producer parses next
+        self._next = 0  # position the producer parses next
         self._producer = None
         self._stop = threading.Event()
         self.frames_parsed = 0
@@ -1382,7 +1572,7 @@ class _SharedPass:
                     self._subs = [s for s in self._subs if not s.closed]
                     i = self._next
                     if self._stop.is_set() or not self._subs:
-                        self._producer = None   # a later subscriber restarts from _next
+                        self._producer = None  # a later subscriber restarts from _next
                         return
                     if i >= n:
                         finished, self._subs, self._producer = self._subs, [], None
@@ -1419,14 +1609,23 @@ def parse_log(filepath):
     # on thermo_style settings and unit system. This maps all variants to
     # consistent short keys used throughout the analysis functions.
     NORM = {
-        'step': 'step', 'temp': 'temp', 'temperature': 'temp',
-        'c_temp_mobile': 'temp',       # Custom compute for mobile atoms (NVT)
-        'poteng': 'pe', 'pe': 'pe',
-        'kineng': 'ke', 'ke': 'ke',
-        'toteng': 'etotal', 'etotal': 'etotal',
-        'press': 'press', 'pressure': 'press',
-        'pxx': 'pxx', 'pyy': 'pyy', 'pzz': 'pzz',  # Stress tensor components
-        'volume': 'vol', 'vol': 'vol',
+        'step': 'step',
+        'temp': 'temp',
+        'temperature': 'temp',
+        'c_temp_mobile': 'temp',  # Custom compute for mobile atoms (NVT)
+        'poteng': 'pe',
+        'pe': 'pe',
+        'kineng': 'ke',
+        'ke': 'ke',
+        'toteng': 'etotal',
+        'etotal': 'etotal',
+        'press': 'press',
+        'pressure': 'press',
+        'pxx': 'pxx',
+        'pyy': 'pyy',
+        'pzz': 'pzz',  # Stress tensor components
+        'volume': 'vol',
+        'vol': 'vol',
         'density': 'density',
     }
 
@@ -1440,13 +1639,13 @@ def parse_log(filepath):
         block_kinds.append(block_kind)
         return (headers, np.array(rows, dtype=np.float64), stages)
 
-    blocks = []              # Accumulated thermo blocks: [(headers, ndarray, stages), ...]
-    current_headers = None   # Column names for the current thermo block
-    current_data = []        # Rows of numeric data for the current block
-    current_stages = []      # Stage label for each row in the current block
-    reading = False          # True when inside a thermo data block
-    stage = "init"           # Current simulation stage label
-    stage_times = {}         # Accumulated wall time per stage (seconds)
+    blocks = []  # Accumulated thermo blocks: [(headers, ndarray, stages), ...]
+    current_headers = None  # Column names for the current thermo block
+    current_data = []  # Rows of numeric data for the current block
+    current_stages = []  # Stage label for each row in the current block
+    reading = False  # True when inside a thermo data block
+    stage = "init"  # Current simulation stage label
+    stage_times = {}  # Accumulated wall time per stage (seconds)
     kind = 'md'
     block_kind = 'md'
     unit_system = None
@@ -1463,9 +1662,13 @@ def parse_log(filepath):
             if low.startswith('units '):
                 unit = line.split()[1]
                 if unit not in ('metal', 'real'):
-                    raise ValueError(f"{filepath}: unsupported units style {unit!r}; supported: metal, real")
+                    raise ValueError(
+                        f"{filepath}: unsupported units style {unit!r}; supported: metal, real"
+                    )
                 if unit_system is not None and unit_system != unit:
-                    raise ValueError(f"{filepath}: mixed units styles require separate thermo histories")
+                    raise ValueError(
+                        f"{filepath}: mixed units styles require separate thermo histories"
+                    )
                 unit_system = unit
             if low.startswith('timestep '):
                 try:
@@ -1475,9 +1678,13 @@ def parse_log(filepath):
                     unresolved_timestep = True
                 else:
                     if not np.isfinite(value) or value <= 0:
-                        raise ValueError(f"{filepath}: timestep must be finite and positive")
+                        raise ValueError(
+                            f"{filepath}: timestep must be finite and positive"
+                        )
                     if timestep is not None and timestep != value:
-                        raise ValueError(f"{filepath}: changing timestep requires separate thermo timelines")
+                        raise ValueError(
+                            f"{filepath}: changing timestep requires separate thermo timelines"
+                        )
                     timestep = value
                     unresolved_timestep = False
 
@@ -1498,24 +1705,34 @@ def parse_log(filepath):
                 except ValueError:
                     pass  # Text diagnostics retain the legacy handling below.
                 else:
-                    context = (f"{filepath}:{lineno}: malformed thermo row for header "
-                               f"{' '.join(current_headers)!r}; expected "
-                               f"{len(current_headers)} numeric columns")
+                    context = (
+                        f"{filepath}:{lineno}: malformed thermo row for header "
+                        f"{' '.join(current_headers)!r}; expected "
+                        f"{len(current_headers)} numeric columns"
+                    )
                     if len(fields) != len(current_headers):
                         raise ValueError(f"{context}, got {len(fields)}; row={line!r}")
                     try:
                         values = [float(field) for field in fields]
                     except ValueError as exc:
-                        raise ValueError(f"{context}; nonnumeric value; row={line!r}") from exc
+                        raise ValueError(
+                            f"{context}; nonnumeric value; row={line!r}"
+                        ) from exc
                     # Rows are float64; from 2**53 on, adjacent signed-64-bit
                     # counters collapse to one value and elapsed steps become
                     # wrong. Same rule as the execution layer (application._steps):
                     # finite, integral, abs < 2**53, or reject (REV-IO-5).
-                    step = values[0]   # a thermo header always starts with Step
-                    if not (np.isfinite(step) and step == np.trunc(step) and abs(step) < 2**53):
-                        raise ValueError(f"{filepath}:{lineno}: thermo Step {fields[0]!r} is not an "
-                                         "integral counter with abs(Step) < 2**53; float64 cannot "
-                                         f"represent it exactly; row={line!r}")
+                    step = values[0]  # a thermo header always starts with Step
+                    if not (
+                        np.isfinite(step)
+                        and step == np.trunc(step)
+                        and abs(step) < 2**53
+                    ):
+                        raise ValueError(
+                            f"{filepath}:{lineno}: thermo Step {fields[0]!r} is not an "
+                            "integral counter with abs(Step) < 2**53; float64 cannot "
+                            f"represent it exactly; row={line!r}"
+                        )
                     current_data.append(values)
                     current_stages.append(stage)
                     continue
@@ -1523,20 +1740,28 @@ def parse_log(filepath):
             # --- Stage detection ---
             # LAMMPS input scripts often print stage markers via 'print' commands.
             # We look for keywords to classify the current simulation phase.
-            if low.startswith('minimize ') or low.startswith('setting up ') and 'minimization' in low:
+            if (
+                low.startswith('minimize ')
+                or low.startswith('setting up ')
+                and 'minimization' in low
+            ):
                 kind, stage = 'minimize', 'minimize'
-            elif low.startswith('run ') or low.startswith('setting up ') and 'run' in low:
+            elif (
+                low.startswith('run ') or low.startswith('setting up ') and 'run' in low
+            ):
                 kind = 'md'
                 if stage == 'minimize':
                     stage = 'md'
-            if 'stage 0' in low or ('spin' in low and ('equil' in low or 'stage' in low)):
-                stage = 'spin_eq'         # MC spin equilibration phase
+            if 'stage 0' in low or (
+                'spin' in low and ('equil' in low or 'stage' in low)
+            ):
+                stage = 'spin_eq'  # MC spin equilibration phase
             elif 'stage 1' in low or 'minimiz' in low:
-                stage = 'minimize'        # Energy minimization (CG, FIRE, etc.)
+                stage = 'minimize'  # Energy minimization (CG, FIRE, etc.)
             elif 'stage 2' in low or 'equilibrat' in low:
-                stage = 'equilibrate'     # NVT/NPT equilibration
+                stage = 'equilibrate'  # NVT/NPT equilibration
             elif 'stage 3' in low or 'oxidat' in low:
-                stage = 'oxidation'       # Production oxidation run
+                stage = 'oxidation'  # Production oxidation run
 
             # --- Loop time extraction ---
             # After each 'run' command, LAMMPS prints: "Loop time of X.XX on N procs..."
@@ -1555,7 +1780,9 @@ def parse_log(filepath):
             if line.split() and line.split()[0] == 'Step' and len(line.split()) > 1:
                 if reading and current_data:
                     # Save the previous thermo block before starting a new one
-                    blocks.append(_as_block(current_headers, current_data, current_stages))
+                    blocks.append(
+                        _as_block(current_headers, current_data, current_stages)
+                    )
                 # Start a new thermo block with the detected column headers
                 current_headers = line.split()
                 current_data = []
@@ -1567,11 +1794,16 @@ def parse_log(filepath):
             # --- End of thermo block ---
             # Thermo blocks end when LAMMPS prints a summary line, error,
             # or starts a new command (minimize, etc.).
-            if reading and ('Loop time' in line or line.startswith('ERROR') or
-                            'cg style' in low or
-                            'minimize' in low):
+            if reading and (
+                'Loop time' in line
+                or line.startswith('ERROR')
+                or 'cg style' in low
+                or 'minimize' in low
+            ):
                 if current_data:
-                    blocks.append(_as_block(current_headers, current_data, current_stages))
+                    blocks.append(
+                        _as_block(current_headers, current_data, current_stages)
+                    )
                 reading = False
                 current_headers = None
                 continue
@@ -1579,9 +1811,15 @@ def parse_log(filepath):
             # Numeric-leading rows were consumed or rejected above. Preserve
             # the legacy same-width text terminator; other text/blank lines are
             # not assumed to be thermo observations or new supported formats.
-            if reading and current_headers and len(line.split()) == len(current_headers):
+            if (
+                reading
+                and current_headers
+                and len(line.split()) == len(current_headers)
+            ):
                 if current_data:
-                    blocks.append(_as_block(current_headers, current_data, current_stages))
+                    blocks.append(
+                        _as_block(current_headers, current_data, current_stages)
+                    )
                 reading = False
                 current_headers = None
 
@@ -1603,7 +1841,7 @@ def parse_log(filepath):
     selected = [(i, b) for i, b in candidates if b[0] == headers]
     merged_data, stages, block_ids, elapsed = [], [], [], []
     timeline_valid = bool(md_blocks)
-    if any(kind == 'minimize' for kind in block_kinds[:selected[-1][0]]):
+    if any(kind == 'minimize' for kind in block_kinds[: selected[-1][0]]):
         # Even after optimizer rows are excluded, the absolute Step counter can
         # contain optimizer iterations. Only elapsed_md_steps removes that gap.
         timeline_valid = False
@@ -1613,7 +1851,9 @@ def parse_log(filepath):
     for bi, (hdr, data, _) in md_blocks:
         step_column = hdr.index('Step')
         steps = data[:, step_column]
-        if np.any(np.diff(steps) < 0) or (previous_md_end is not None and steps[0] < previous_md_end):
+        if np.any(np.diff(steps) < 0) or (
+            previous_md_end is not None and steps[0] < previous_md_end
+        ):
             timeline_valid = False
         elapsed_offsets[bi] = elapsed_step
         elapsed_step += float(steps[-1] - steps[0])
@@ -1641,28 +1881,46 @@ def parse_log(filepath):
         previous = data[-1]
     arr = np.concatenate(merged_data)
     if not timeline_valid:
-        warnings.warn(f"{filepath}: ambiguous/reset or non-MD thermo step timeline; "
-                      "source rows retained, do not interpret step as elapsed MD time", RuntimeWarning)
+        warnings.warn(
+            f"{filepath}: ambiguous/reset or non-MD thermo step timeline; "
+            "source rows retained, do not interpret step as elapsed MD time",
+            RuntimeWarning,
+        )
     omitted = len(blocks) - len(selected)
     if omitted:
-        warnings.warn(f"{filepath}: excluded {omitted} minimization/incompatible thermo block(s) "
-                      "from MD arrays; all source data remain in raw_blocks", RuntimeWarning)
+        warnings.warn(
+            f"{filepath}: excluded {omitted} minimization/incompatible thermo block(s) "
+            "from MD arrays; all source data remain in raw_blocks",
+            RuntimeWarning,
+        )
 
     # Build the result dict with normalized column keys
-    result = {'headers': headers, 'stages': stages, 'stage_times': stage_times,
-              'raw_blocks': blocks, 'block_kinds': block_kinds,
-              'block_ids': np.array(block_ids, dtype=np.int64),
-              'timeline_valid': timeline_valid,
-              'elapsed_md_steps': np.array(elapsed) if md_blocks else None,
-              'unit_system': unit_system,
-              'timestep': (timestep if timestep is not None and not unresolved_timestep
-                           else None),
-              'dt_fs': (timestep * (1000.0 if unit_system == 'metal' else 1.0)
-                        if timestep is not None and unit_system is not None
-                        and not unresolved_timestep else None)}
+    result = {
+        'headers': headers,
+        'stages': stages,
+        'stage_times': stage_times,
+        'raw_blocks': blocks,
+        'block_kinds': block_kinds,
+        'block_ids': np.array(block_ids, dtype=np.int64),
+        'timeline_valid': timeline_valid,
+        'elapsed_md_steps': np.array(elapsed) if md_blocks else None,
+        'unit_system': unit_system,
+        'timestep': (
+            timestep if timestep is not None and not unresolved_timestep else None
+        ),
+        'dt_fs': (
+            timestep * (1000.0 if unit_system == 'metal' else 1.0)
+            if timestep is not None
+            and unit_system is not None
+            and not unresolved_timestep
+            else None
+        ),
+    }
     if unresolved_timestep:
-        warnings.warn(f"{filepath}: unresolved timestep command in log; supply confirmed input metadata",
-                      RuntimeWarning)
+        warnings.warn(
+            f"{filepath}: unresolved timestep command in log; supply confirmed input metadata",
+            RuntimeWarning,
+        )
 
     # Two columns sharing one normalized key would overwrite each other and the
     # last would win silently. Raising keeps every valid log's keys unchanged.
@@ -1671,9 +1929,11 @@ def parse_log(filepath):
         # Normalize: 'PotEng' -> 'pe', 'TotEng' -> 'etotal', etc.
         key = NORM.get(h.lower(), h.lower())
         if key in owners:
-            raise ValueError(f"{filepath}: thermo block {selected[0][0]}: alias collision: columns "
-                             f"{headers[owners[key]]!r} and {h!r} both normalize to {key!r}; "
-                             "use distinct thermo columns")
+            raise ValueError(
+                f"{filepath}: thermo block {selected[0][0]}: alias collision: columns "
+                f"{headers[owners[key]]!r} and {h!r} both normalize to {key!r}; "
+                "use distinct thermo columns"
+            )
         owners[key] = i
         result[key] = arr[:, i]
 
@@ -1719,8 +1979,9 @@ def read_data_file(filepath, *, pbc=None):
     physical, unlike enclosing dump bounds; image flags are validated but do
     not unwrap coordinates. PBC remains unknown unless explicitly supplied.
     """
-    atoms, cell, masses, species = _parse_data_file(filepath, box_model=True,
-                                                  pbc=pbc, collect_species=True)
+    atoms, cell, masses, species = _parse_data_file(
+        filepath, box_model=True, pbc=pbc, collect_species=True
+    )
     return {'atoms': atoms, 'cell': cell, 'masses': masses, 'species': species}
 
 
@@ -1737,9 +1998,14 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
     seen_ids = set()
     saw_masses = False
     # style -> (required fields, type column, xyz start)
-    styles = {'atomic': (5, 1, 2), 'charge': (6, 1, 3),
-              'full': (7, 2, 4), 'molecular': (6, 2, 3),
-              'bond': (6, 2, 3), 'angle': (6, 2, 3)}
+    styles = {
+        'atomic': (5, 1, 2),
+        'charge': (6, 1, 3),
+        'full': (7, 2, 4),
+        'molecular': (6, 2, 3),
+        'bond': (6, 2, 3),
+        'angle': (6, 2, 3),
+    }
     with open(filepath, 'r') as f:
         next(f, None)  # LAMMPS always reserves the first line for a title.
         for lineno, line in enumerate(f, 2):
@@ -1748,13 +2014,25 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
             if not stripped:
                 continue
             parts = stripped.split()
-            if any(token in parts for token in ('avec', 'bvec', 'cvec', 'abc', 'origin')):
-                raise ValueError(f"{filepath}:{lineno}: triclinic data boxes are not supported")
+            if any(
+                token in parts for token in ('avec', 'bvec', 'cvec', 'abc', 'origin')
+            ):
+                raise ValueError(
+                    f"{filepath}:{lineno}: triclinic data boxes are not supported"
+                )
             if any(token in parts for token in ('xy', 'xz', 'yz')):
                 if not box_model:
-                    raise ValueError(f"{filepath}:{lineno}: triclinic data boxes are not supported")
-                if len(parts) != 6 or parts[-3:] != ['xy', 'xz', 'yz'] or section is not None:
-                    raise ValueError(f"{filepath}:{lineno}: malformed restricted triclinic tilt line")
+                    raise ValueError(
+                        f"{filepath}:{lineno}: triclinic data boxes are not supported"
+                    )
+                if (
+                    len(parts) != 6
+                    or parts[-3:] != ['xy', 'xz', 'yz']
+                    or section is not None
+                ):
+                    raise ValueError(
+                        f"{filepath}:{lineno}: malformed restricted triclinic tilt line"
+                    )
                 try:
                     values = tuple(map(float, parts[:3]))
                 except ValueError:
@@ -1774,28 +2052,49 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                     raise ValueError(f"{filepath}:{lineno}: negative atom type count")
                 continue
             bound_names = ('xlo', 'xhi', 'ylo', 'yhi', 'zlo', 'zhi')
-            if (box_model and any(token in bound_names for token in parts) and
-                    not (len(parts) == 4 and parts[-2:] in
-                         (['xlo', 'xhi'], ['ylo', 'yhi'], ['zlo', 'zhi']))):
+            if (
+                box_model
+                and any(token in bound_names for token in parts)
+                and not (
+                    len(parts) == 4
+                    and parts[-2:] in (['xlo', 'xhi'], ['ylo', 'yhi'], ['zlo', 'zhi'])
+                )
+            ):
                 raise ValueError(f"{filepath}:{lineno}: malformed box bounds")
-            if len(parts) == 4 and parts[-2:] in (['xlo', 'xhi'], ['ylo', 'yhi'], ['zlo', 'zhi']):
+            if len(parts) == 4 and parts[-2:] in (
+                ['xlo', 'xhi'],
+                ['ylo', 'yhi'],
+                ['zlo', 'zhi'],
+            ):
                 axis = parts[-2][0]
                 values = list(map(float, parts[:2]))
-                if axis in bounds or not np.isfinite(values).all() or values[1] <= values[0]:
-                    raise ValueError(f"{filepath}:{lineno}: invalid/duplicate box bounds")
+                if (
+                    axis in bounds
+                    or not np.isfinite(values).all()
+                    or values[1] <= values[0]
+                ):
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid/duplicate box bounds"
+                    )
                 bounds[axis] = values
                 continue
             if stripped[0].isalpha():
                 # Every section header ends the previous section, including
                 # coefficient/topology sections that this API does not return.
-                if re.fullmatch(r'[A-Za-z][A-Za-z0-9]*(?: [A-Za-z][A-Za-z0-9]*)*', stripped):
+                if re.fullmatch(
+                    r'[A-Za-z][A-Za-z0-9]*(?: [A-Za-z][A-Za-z0-9]*)*', stripped
+                ):
                     section = stripped
                     if section == 'Masses':
                         saw_masses = True
                     if section == 'Atoms':
-                        atom_style = comment.strip().split()[0] if comment.strip() else None
+                        atom_style = (
+                            comment.strip().split()[0] if comment.strip() else None
+                        )
                         if atom_style is not None and atom_style not in styles:
-                            raise ValueError(f"{filepath}:{lineno}: unsupported atom style {atom_style!r}")
+                            raise ValueError(
+                                f"{filepath}:{lineno}: unsupported atom style {atom_style!r}"
+                            )
                     continue
             try:
                 if section == 'Masses':
@@ -1815,20 +2114,35 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                             atom_style = 'atomic'
                         elif len(parts) in (6, 9):
                             atom_style = 'charge'
-                            warnings.warn(f"{filepath}:{lineno}: unlabelled six-field Atoms layout "
-                                          "guessed as charge; specify Atoms # charge to disambiguate molecular style",
-                                          RuntimeWarning)
+                            warnings.warn(
+                                f"{filepath}:{lineno}: unlabelled six-field Atoms layout "
+                                "guessed as charge; specify Atoms # charge to disambiguate molecular style",
+                                RuntimeWarning,
+                            )
                         else:
-                            raise ValueError('ambiguous Atoms layout; specify an atom style')
+                            raise ValueError(
+                                'ambiguous Atoms layout; specify an atom style'
+                            )
                     required, type_col, xyz_col = styles[atom_style]
                     if len(parts) not in (required, required + 3):
-                        raise ValueError(f'wrong field count for atom style {atom_style}')
+                        raise ValueError(
+                            f'wrong field count for atom style {atom_style}'
+                        )
                     aid, tid = int(parts[0]), int(parts[type_col])
-                    xyz = list(map(float, parts[xyz_col:xyz_col + 3]))
-                    if aid <= 0 or aid in seen_ids or tid <= 0 or not np.isfinite(xyz).all():
-                        raise ValueError('invalid/duplicate atom ID, type or coordinates')
+                    xyz = list(map(float, parts[xyz_col : xyz_col + 3]))
+                    if (
+                        aid <= 0
+                        or aid in seen_ids
+                        or tid <= 0
+                        or not np.isfinite(xyz).all()
+                    ):
+                        raise ValueError(
+                            'invalid/duplicate atom ID, type or coordinates'
+                        )
                     if int(float(aid)) != aid or int(float(tid)) != tid:
-                        raise ValueError('atom ID/type precision loss in float64 output')
+                        raise ValueError(
+                            'atom ID/type precision loss in float64 output'
+                        )
                     if declared_types is not None and tid > declared_types:
                         raise ValueError('atom type exceeds declared atom types')
                     if len(parts) == required + 3:
@@ -1844,27 +2158,38 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                     seen_ids.add(aid)
                     atoms.append([aid, tid, *xyz])
             except (ValueError, OverflowError) as exc:
-                raise ValueError(f"{filepath}:{lineno}: malformed {section} row: {exc}") from None
+                raise ValueError(
+                    f"{filepath}:{lineno}: malformed {section} row: {exc}"
+                ) from None
     if declared_atoms is not None and len(atoms) != declared_atoms:
-        raise ValueError(f"{filepath}: atom count mismatch: read {len(atoms)}, declared {declared_atoms}")
+        raise ValueError(
+            f"{filepath}: atom count mismatch: read {len(atoms)}, declared {declared_atoms}"
+        )
     if saw_masses and declared_types is not None and len(masses) != declared_types:
-        raise ValueError(f"{filepath}: Masses count mismatch: read {len(masses)}, declared {declared_types}")
+        raise ValueError(
+            f"{filepath}: Masses count mismatch: read {len(masses)}, declared {declared_types}"
+        )
     if bounds and len(bounds) != 3:
         raise ValueError(f"{filepath}: incomplete box bounds")
     box = [bounds[axis] for axis in 'xyz'] if bounds else []
     box = np.array(box, dtype=float).reshape(-1, 2)
     if box_model:
         from lammpkeeper.io import Box
+
         if box.shape != (3, 2):
             raise ValueError(f"{filepath}: complete physical box bounds are required")
-        box = Box(box[:, 0], box[:, 1], tilt=(0.0, 0.0, 0.0) if tilt is None else tilt, pbc=pbc)
+        box = Box(
+            box[:, 0],
+            box[:, 1],
+            tilt=(0.0, 0.0, 0.0) if tilt is None else tilt,
+            pbc=pbc,
+        )
     labels = {}
     for tid, comment, lineno in mass_comments:
         label = _mass_species_label(comment, filepath, lineno)
         if label is not None:
             labels[tid] = label
-    return (np.array(atoms, dtype=float).reshape(-1, 5),
-            box, masses, labels)
+    return (np.array(atoms, dtype=float).reshape(-1, 5), box, masses, labels)
 
 
 def _mass_species_label(comment, filepath, lineno):
@@ -1875,10 +2200,18 @@ def _mass_species_label(comment, filepath, lineno):
     label = None
     if len(tokens) == 1:
         token = tokens[0]
-        label = (token[len('species='):] or None) if token.startswith('species=') else token
+        label = (
+            (token[len('species=') :] or None)
+            if token.startswith('species=')
+            else token
+        )
     if label is None:
-        warnings.warn(f"{filepath}:{lineno}: ambiguous Masses species comment "
-                      f"{comment.strip()!r}; ignoring label", RuntimeWarning, stacklevel=3)
+        warnings.warn(
+            f"{filepath}:{lineno}: ambiguous Masses species comment "
+            f"{comment.strip()!r}; ignoring label",
+            RuntimeWarning,
+            stacklevel=3,
+        )
     return label
 
 
@@ -1917,8 +2250,9 @@ def parse_run_manifest(filepath):
 
     with path.open('r', encoding='utf-8') as stream:
         try:
-            payload = json.load(stream, object_pairs_hook=unique_object,
-                                parse_constant=reject_constant)
+            payload = json.load(
+                stream, object_pairs_hook=unique_object, parse_constant=reject_constant
+            )
         except json.JSONDecodeError as exc:
             raise ValueError(f"{path}: malformed manifest JSON: {exc}") from None
     if not isinstance(payload, dict):
@@ -1926,7 +2260,9 @@ def parse_run_manifest(filepath):
     allowed = {'schema_version', 'species_groups', 'domain', 'system', 'provenance'}
     unknown = set(payload) - allowed
     if unknown:
-        raise ValueError(f"{path}: manifest unknown/duplicated LAMMPS fields: {sorted(unknown)}")
+        raise ValueError(
+            f"{path}: manifest unknown/duplicated LAMMPS fields: {sorted(unknown)}"
+        )
     version = payload.get('schema_version')
     if type(version) is not int or version != 1:
         raise ValueError(f"{path}: manifest schema_version must be integer 1")
@@ -1936,9 +2272,14 @@ def parse_run_manifest(filepath):
     for name, members in groups.items():
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{path}: manifest group names must be nonblank strings")
-        if (not isinstance(members, list) or not members or
-                any(type(tid) is not int or tid <= 0 for tid in members)):
-            raise ValueError(f"{path}: manifest group {name!r} requires a nonempty list of positive integer IDs")
+        if (
+            not isinstance(members, list)
+            or not members
+            or any(type(tid) is not int or tid <= 0 for tid in members)
+        ):
+            raise ValueError(
+                f"{path}: manifest group {name!r} requires a nonempty list of positive integer IDs"
+            )
     if 'domain' in payload and not isinstance(payload['domain'], str):
         raise ValueError(f"{path}: manifest domain must be a string")
     for field in ('system', 'provenance'):
@@ -1948,13 +2289,24 @@ def parse_run_manifest(filepath):
     if 'file_hashes' in provenance:
         hashes = provenance['file_hashes']
         if not isinstance(hashes, dict):
-            raise ValueError(f"{path}: manifest provenance.file_hashes must be an object")
+            raise ValueError(
+                f"{path}: manifest provenance.file_hashes must be an object"
+            )
         for reference, expected in hashes.items():
-            if (not isinstance(reference, str) or not reference.strip() or
-                    Path(reference).is_absolute()):
-                raise ValueError(f"{path}: manifest hash paths must be nonempty relative paths")
-            if not isinstance(expected, str) or not re.fullmatch(r'[0-9a-fA-F]{64}', expected):
-                raise ValueError(f"{path}: manifest SHA-256 digest for {reference!r} must be 64 hex characters")
+            if (
+                not isinstance(reference, str)
+                or not reference.strip()
+                or Path(reference).is_absolute()
+            ):
+                raise ValueError(
+                    f"{path}: manifest hash paths must be nonempty relative paths"
+                )
+            if not isinstance(expected, str) or not re.fullmatch(
+                r'[0-9a-fA-F]{64}', expected
+            ):
+                raise ValueError(
+                    f"{path}: manifest SHA-256 digest for {reference!r} must be 64 hex characters"
+                )
             source = (path.parent / reference).resolve()
             digest = hashlib.sha256()
             with source.open('rb') as stream:
@@ -1976,13 +2328,30 @@ def parse_run_manifest(filepath):
 # lists. 'ace' and 'n2p2' are deliberately absent: neither is a LAMMPS pair
 # style name (n2p2 is the library behind hdnnp).
 _PAIR_STYLE_FAMILIES = {
-    'ace': ('pace', 'pace/kk', 'pace/extrapolation', 'pace/extrapolation/kk',
-            'pace/apip', 'pace/fast/apip', 'pace/precise/apip'),
-    'reaxff': ('reaxff', 'reaxff/kk', 'reaxff/omp', 'reax/c', 'reax/c/kk', 'reax/c/omp'),
+    'ace': (
+        'pace',
+        'pace/kk',
+        'pace/extrapolation',
+        'pace/extrapolation/kk',
+        'pace/apip',
+        'pace/fast/apip',
+        'pace/precise/apip',
+    ),
+    'reaxff': (
+        'reaxff',
+        'reaxff/kk',
+        'reaxff/omp',
+        'reax/c',
+        'reax/c/kk',
+        'reax/c/omp',
+    ),
     'hdnnp': ('hdnnp',),
 }
-_PAIR_STYLE_ALIASES = {alias: family for family, aliases in _PAIR_STYLE_FAMILIES.items()
-                       for alias in aliases}
+_PAIR_STYLE_ALIASES = {
+    alias: family
+    for family, aliases in _PAIR_STYLE_FAMILIES.items()
+    for alias in aliases
+}
 
 
 def classify_pair_style(text):
@@ -2059,15 +2428,31 @@ def parse_input(filepath):
     # Some descriptive fields retain unresolved tokens; values required for
     # includes, species mapping and timestep use the strict resolvers below.
     config = {
-        'units': None, 'atom_style': None, 'boundary': [],
-        'pair_style': None, 'pair_coeff': None, 'element_map': {},
-        'forcefield': 'unknown', 'timestep': None, 'dt_fs': None,
-        'read_data': None, 'groups': {}, 'type_groups': {},
-        'variables': {}, 'fixes': [], 'dumps': [],
-        'log_file': None, 'write_data': None, 'write_restart': None,
-        'thermo_style': [], 'thermo_every': None,
-        'temperature': None, 'stages': [], 'runs': [],
-        'reaction_type': 'unknown', 'z_variables': {},
+        'units': None,
+        'atom_style': None,
+        'boundary': [],
+        'pair_style': None,
+        'pair_coeff': None,
+        'element_map': {},
+        'forcefield': 'unknown',
+        'timestep': None,
+        'dt_fs': None,
+        'read_data': None,
+        'groups': {},
+        'type_groups': {},
+        'variables': {},
+        'fixes': [],
+        'dumps': [],
+        'log_file': None,
+        'write_data': None,
+        'write_restart': None,
+        'thermo_style': [],
+        'thermo_every': None,
+        'temperature': None,
+        'stages': [],
+        'runs': [],
+        'reaction_type': 'unknown',
+        'z_variables': {},
     }
 
     # Includes are expanded lazily so definitions before an include can resolve
@@ -2109,13 +2494,19 @@ def parse_input(filepath):
                 try:
                     parts = shlex.split(text, comments=True, posix=True)
                 except ValueError as exc:
-                    raise ValueError(f"{fpath}:{lineno}: quote/lexing error: {exc}") from None
+                    raise ValueError(
+                        f"{fpath}:{lineno}: quote/lexing error: {exc}"
+                    ) from None
                 if not parts:
                     continue
                 if parts[0].lower() == 'include':
                     if len(parts) != 2:
-                        raise ValueError(f"{fpath}:{lineno}: include requires one filename")
-                    inc_path = os.path.join(os.path.dirname(fpath), _resolve_string(parts[1]))
+                        raise ValueError(
+                            f"{fpath}:{lineno}: include requires one filename"
+                        )
+                    inc_path = os.path.join(
+                        os.path.dirname(fpath), _resolve_string(parts[1])
+                    )
                     yield from _read_lines(inc_path, parents + (fpath,))
                 else:
                     yield parts
@@ -2127,15 +2518,32 @@ def parse_input(filepath):
     mappings = {}
     reference = re.compile(r'\$\{(\w+)\}|\$(\w)')
     # LAMMPS `%` is C fmod (sign of the dividend), not Python's floor modulo.
-    arithmetic = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-                  ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: math.fmod}
-    comparisons = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt,
-                   ast.GtE: operator.ge, ast.Eq: operator.eq, ast.NotEq: operator.ne}
+    arithmetic = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.Pow: operator.pow,
+        ast.Mod: math.fmod,
+    }
+    comparisons = {
+        ast.Lt: operator.lt,
+        ast.LtE: operator.le,
+        ast.Gt: operator.gt,
+        ast.GtE: operator.ge,
+        ast.Eq: operator.eq,
+        ast.NotEq: operator.ne,
+    }
     # Scalar LAMMPS math functions (docs.lammps.org/variable.html) with their
     # arity; `round` is LAMMPS MYROUND (half up), not Python's half-even.
     math_functions = {
-        'round': (1, lambda x: math.ceil(x) if x - math.floor(x) >= 0.5 else math.floor(x)),
-        'floor': (1, math.floor), 'ceil': (1, math.ceil), 'abs': (1, abs),
+        'round': (
+            1,
+            lambda x: math.ceil(x) if x - math.floor(x) >= 0.5 else math.floor(x),
+        ),
+        'floor': (1, math.floor),
+        'ceil': (1, math.ceil),
+        'abs': (1, abs),
         'ternary': (3, None),  # evaluated lazily below, as LAMMPS does
     }
     # LAMMPS special functions reduce ONE global vector (c_ID, f_ID, v_name);
@@ -2147,21 +2555,33 @@ def parse_input(filepath):
     def _variable(name, stack):
         """Resolve supported static variable styles, rejecting cycles and unknowns."""
         if name in stack or len(stack) > 32 or name not in config['variables']:
-            raise ValueError(f"{filepath}: cannot resolve variable {name!r} (unknown/cyclic)")
+            raise ValueError(
+                f"{filepath}: cannot resolve variable {name!r} (unknown/cyclic)"
+            )
         style, _, value = config['variables'][name].partition(' ')
         if style == 'equal':
             return format(_resolve_numeric(value, stack + (name,)), '.15g')
-        if style in ('string', 'index') and value and (style != 'index' or len(value.split()) == 1):
+        if (
+            style in ('string', 'index')
+            and value
+            and (style != 'index' or len(value.split()) == 1)
+        ):
             return _resolve_string(value, stack + (name,))
-        raise ValueError(f"{filepath}: cannot resolve variable {name!r} with style {style}")
+        raise ValueError(
+            f"{filepath}: cannot resolve variable {name!r} with style {style}"
+        )
 
     # Substitute ${name}/single-character $X via the callback's current dependency
     # stack. Leftover dollar syntax (including runtime substitutions) is rejected.
     def _resolve_string(value, stack=()):
         """Expand named static substitutions and reject remaining dollar syntax."""
-        value = reference.sub(lambda m: _variable(m.group(1) or m.group(2), stack), value)
+        value = reference.sub(
+            lambda m: _variable(m.group(1) or m.group(2), stack), value
+        )
         if '$' in value:
-            raise ValueError(f"{filepath}: cannot resolve LAMMPS substitution {value!r}")
+            raise ValueError(
+                f"{filepath}: cannot resolve LAMMPS substitution {value!r}"
+            )
         return value
 
     def _resolve_numeric(value, stack=()):
@@ -2188,7 +2608,7 @@ def parse_input(filepath):
                 """True if `node` starts right after '(' in the source text."""
                 # ast drops parentheses; a parenthesized subexpression starts
                 # just after its '(' (single-line source, so col offsets suffice).
-                return source[:node.col_offset].rstrip().endswith('(')
+                return source[: node.col_offset].rstrip().endswith('(')
 
             # Recursively evaluate only numeric constants, v_name references and
             # whitelisted operators; every intermediate must stay finite/bounded.
@@ -2198,17 +2618,32 @@ def parse_input(filepath):
                     result = float(node.value)
                 elif isinstance(node, ast.Name) and node.id.startswith('v_'):
                     result = float(_variable(node.id[2:], stack))
-                elif isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                elif isinstance(node, ast.UnaryOp) and isinstance(
+                    node.op, (ast.UAdd, ast.USub)
+                ):
                     # LAMMPS binds unary minus tighter than ^, Python looser.
-                    if (isinstance(node.operand, ast.BinOp) and isinstance(node.operand.op, ast.Pow)
-                            and not parenthesized(node.operand)):
-                        raise ValueError('ambiguous -a^b: LAMMPS reads (-a)^b; add parentheses')
-                    result = calculate(node.operand) * (-1 if isinstance(node.op, ast.USub) else 1)
+                    if (
+                        isinstance(node.operand, ast.BinOp)
+                        and isinstance(node.operand.op, ast.Pow)
+                        and not parenthesized(node.operand)
+                    ):
+                        raise ValueError(
+                            'ambiguous -a^b: LAMMPS reads (-a)^b; add parentheses'
+                        )
+                    result = calculate(node.operand) * (
+                        -1 if isinstance(node.op, ast.USub) else 1
+                    )
                 elif isinstance(node, ast.BinOp) and type(node.op) in arithmetic:
                     # LAMMPS evaluates ^ left to right, Python right to left.
-                    if (isinstance(node.op, ast.Pow) and isinstance(node.right, ast.BinOp)
-                            and isinstance(node.right.op, ast.Pow) and not parenthesized(node.right)):
-                        raise ValueError('ambiguous a^b^c: LAMMPS reads (a^b)^c; add parentheses')
+                    if (
+                        isinstance(node.op, ast.Pow)
+                        and isinstance(node.right, ast.BinOp)
+                        and isinstance(node.right.op, ast.Pow)
+                        and not parenthesized(node.right)
+                    ):
+                        raise ValueError(
+                            'ambiguous a^b^c: LAMMPS reads (a^b)^c; add parentheses'
+                        )
                     left, right = calculate(node.left), calculate(node.right)
                     if isinstance(node.op, ast.Pow) and abs(right) > 100:
                         raise ValueError('exponent too large')
@@ -2217,37 +2652,57 @@ def parse_input(filepath):
                     # Python chains a<b<c; LAMMPS evaluates pairwise with ==/!=
                     # below </>. Accept a single comparison only.
                     if len(node.ops) != 1:
-                        raise ValueError('chained comparison is ambiguous; add parentheses')
+                        raise ValueError(
+                            'chained comparison is ambiguous; add parentheses'
+                        )
                     op = comparisons[type(node.ops[0])]
-                    result = 1.0 if op(calculate(node.left), calculate(node.comparators[0])) else 0.0
+                    result = (
+                        1.0
+                        if op(calculate(node.left), calculate(node.comparators[0]))
+                        else 0.0
+                    )
                 elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     name = node.func.id
                     if name in special_functions:
-                        raise ValueError(f'{name}() is a LAMMPS special function of one vector '
-                                         'argument (c_ID, f_ID or v_name), not scalar math; '
-                                         'use ternary() for a scalar clamp')
+                        raise ValueError(
+                            f'{name}() is a LAMMPS special function of one vector '
+                            'argument (c_ID, f_ID or v_name), not scalar math; '
+                            'use ternary() for a scalar clamp'
+                        )
                     if name not in math_functions:
-                        raise ValueError(f'unsupported function {name}(); supported: '
-                                         + ', '.join(sorted(math_functions)))
+                        raise ValueError(
+                            f'unsupported function {name}(); supported: '
+                            + ', '.join(sorted(math_functions))
+                        )
                     arity, function = math_functions[name]
                     if node.keywords or len(node.args) != arity:
-                        raise ValueError(f'{name}() takes exactly {arity} positional argument(s)')
+                        raise ValueError(
+                            f'{name}() takes exactly {arity} positional argument(s)'
+                        )
                     if name == 'ternary':
                         # Only the selected branch is evaluated, so the other
                         # may be invalid (e.g. ternary(v_n>0,1/v_n,0) with n=0).
                         condition = calculate(node.args[0])
-                        result = calculate(node.args[1] if condition != 0.0 else node.args[2])
+                        result = calculate(
+                            node.args[1] if condition != 0.0 else node.args[2]
+                        )
                     else:
                         result = float(function(*[calculate(arg) for arg in node.args]))
                 else:
                     raise ValueError('unsupported expression')
-                if isinstance(result, complex) or not np.isfinite(result) or abs(result) > 1e100:
+                if (
+                    isinstance(result, complex)
+                    or not np.isfinite(result)
+                    or abs(result) > 1e100
+                ):
                     raise ValueError('nonfinite/excessive expression')
                 return result
 
             return calculate(tree.body)
         except (ValueError, TypeError, SyntaxError, ArithmeticError) as exc:
-            raise ValueError(f"{filepath}: cannot resolve numeric expression {value!r}: {exc}") from None
+            raise ValueError(
+                f"{filepath}: cannot resolve numeric expression {value!r}: {exc}"
+            ) from None
 
     for parts in _read_lines(filepath):
         cmd = parts[0].lower()
@@ -2259,28 +2714,40 @@ def parse_input(filepath):
 
         if cmd == 'units' and len(parts) >= 2:
             if config['units'] is not None and config['units'] != parts[1]:
-                raise ValueError(f"{filepath}: changing units requires separate configurations")
+                raise ValueError(
+                    f"{filepath}: changing units requires separate configurations"
+                )
             config['units'] = parts[1]
             if config['units'] not in ('metal', 'real'):
-                raise ValueError(f"{filepath}: unsupported units style {config['units']!r}; supported: metal, real")
+                raise ValueError(
+                    f"{filepath}: unsupported units style {config['units']!r}; supported: metal, real"
+                )
         elif cmd == 'atom_style' and len(parts) >= 2:
             # A contradictory repeat would make one trajectory-wide atom style a
             # guess (ADR-0005); equal repeats are harmless.
             if config['atom_style'] is not None and config['atom_style'] != parts[1]:
-                raise ValueError(f"{filepath}: atom_style declared twice with different values "
-                                 f"{config['atom_style']!r} and {parts[1]!r}; one input must use one atom_style")
+                raise ValueError(
+                    f"{filepath}: atom_style declared twice with different values "
+                    f"{config['atom_style']!r} and {parts[1]!r}; one input must use one atom_style"
+                )
             config['atom_style'] = parts[1]
         elif cmd == 'boundary':
-            words = parse_input_boundary(parts[1:], where=f"{filepath}: boundary command")
+            words = parse_input_boundary(
+                parts[1:], where=f"{filepath}: boundary command"
+            )
             if config['boundary'] and config['boundary'] != words:
-                raise ValueError(f"{filepath}: changing boundary requires separate trajectories/configuration")
+                raise ValueError(
+                    f"{filepath}: changing boundary requires separate trajectories/configuration"
+                )
             config['boundary'] = words
         elif cmd == 'pair_style':
             declared = ' '.join(parts[1:])
             # Same rule as timestep/atom_style: one input, one pair style.
             if config['pair_style'] is not None and config['pair_style'] != declared:
-                raise ValueError(f"{filepath}: pair_style declared twice with different values "
-                                 f"{config['pair_style']!r} and {declared!r}; one input must use one pair_style")
+                raise ValueError(
+                    f"{filepath}: pair_style declared twice with different values "
+                    f"{config['pair_style']!r} and {declared!r}; one input must use one pair_style"
+                )
             config['pair_style'] = declared
             mappings.clear()
             config['element_map'] = {}
@@ -2318,18 +2785,31 @@ def parse_input(filepath):
                     potential_file, elements = None, args
                 else:
                     potential_file, elements = args[0], args[1:]
-                if any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_+.-]*', e) for e in elements):
-                    raise ValueError(f"{filepath}: unsupported/unresolved pair_coeff species mapping {elements}")
+                if any(
+                    not re.fullmatch(r'[A-Za-z][A-Za-z0-9_+.-]*', e) for e in elements
+                ):
+                    raise ValueError(
+                        f"{filepath}: unsupported/unresolved pair_coeff species mapping {elements}"
+                    )
                 config['pair_coeff'] = {
                     'potential_file': potential_file,
                     'elements': elements,
                 }
-                mappings[substyle] = {i + 1: elem for i, elem in enumerate(elements) if elem.upper() != 'NULL'}
+                mappings[substyle] = {
+                    i + 1: elem
+                    for i, elem in enumerate(elements)
+                    if elem.upper() != 'NULL'
+                }
                 config['element_map'] = {}
                 for mapping in mappings.values():
                     for tid, elem in mapping.items():
-                        if tid in config['element_map'] and config['element_map'][tid] != elem:
-                            raise ValueError(f"{filepath}: conflicting hybrid species for type {tid}")
+                        if (
+                            tid in config['element_map']
+                            and config['element_map'][tid] != elem
+                        ):
+                            raise ValueError(
+                                f"{filepath}: conflicting hybrid species for type {tid}"
+                            )
                         config['element_map'][tid] = elem
         elif cmd == 'timestep' and len(parts) >= 2:
             step = _resolve_numeric(parts[1])
@@ -2338,8 +2818,10 @@ def parse_input(filepath):
             # Differing repeats would make one trajectory-wide interval a guess
             # (ADR-0005); equal repeats are harmless.
             if config['timestep'] is not None and step != config['timestep']:
-                raise ValueError(f"{filepath}: timestep declared twice with different values "
-                                 f"{config['timestep']!r} and {step!r}; one input must use one timestep")
+                raise ValueError(
+                    f"{filepath}: timestep declared twice with different values "
+                    f"{config['timestep']!r} and {step!r}; one input must use one timestep"
+                )
             config['timestep'] = step
             timestep_raw = parts[1]
         elif cmd == 'read_data' and len(parts) >= 2:
@@ -2353,7 +2835,7 @@ def parse_input(filepath):
                 try:
                     tidx = parts.index('type', 2)
                     type_nums = []
-                    for tp in parts[tidx + 1:]:
+                    for tp in parts[tidx + 1 :]:
                         try:
                             type_nums.append(int(tp))
                         except ValueError:
@@ -2369,7 +2851,9 @@ def parse_input(filepath):
                 config['z_variables'].pop(vname, None)
                 continue
             if len(parts) < 4:
-                raise ValueError(f"{filepath}: incomplete variable definition for {vname!r}")
+                raise ValueError(
+                    f"{filepath}: incomplete variable definition for {vname!r}"
+                )
             # ${name}/$X are immediate substitutions, unlike dynamic v_name
             # references in equal expressions. Resolve before replacing the old
             # definition so `variable dt equal ${dt}*2` reads the previous value.
@@ -2378,7 +2862,9 @@ def parse_input(filepath):
             config['z_variables'].pop(vname, None)
             if parts[2] == 'equal':
                 try:
-                    config['z_variables'][vname] = _resolve_numeric(definition, (vname,))
+                    config['z_variables'][vname] = _resolve_numeric(
+                        definition, (vname,)
+                    )
                 except ValueError:
                     pass
         elif cmd == 'fix':
@@ -2468,7 +2954,10 @@ def parse_input(filepath):
             # real: timestep is already in fs
             config['dt_fs'] = config['timestep']
         else:
-            warnings.warn(f"{filepath}: timestep present without explicit units; dt_fs remains unknown", RuntimeWarning)
+            warnings.warn(
+                f"{filepath}: timestep present without explicit units; dt_fs remains unknown",
+                RuntimeWarning,
+            )
 
     # Additive explicit-evidence record. Only commands the input declared fill
     # fields; dt_fs is derived only when both `units` and `timestep` are
@@ -2548,10 +3037,14 @@ def detect_forcefield(columns, col_idx, frames):
     explicit_map = {}
     labels = set(frames[0]['elements']) if has_element else set()
     if has_element and 'type' in col_idx:
-        for value, label in zip(frames[0]['atoms'][:, col_idx['type']], frames[0]['elements']):
+        for value, label in zip(
+            frames[0]['atoms'][:, col_idx['type']], frames[0]['elements']
+        ):
             tid = int(value)
             if tid in explicit_map and explicit_map[tid] != str(label):
-                raise ValueError(f"type {tid} has inconsistent explicit dump element labels")
+                raise ValueError(
+                    f"type {tid} has inconsistent explicit dump element labels"
+                )
             explicit_map[tid] = str(label)
 
     # Finalize each heuristic branch: preserve authoritative explicit labels
@@ -2562,19 +3055,29 @@ def detect_forcefield(columns, col_idx, frames):
         # agree with their canonical slots. The same element set in another
         # order (or under different type IDs) is authoritative, not a proxy map.
         canonical = FORCE_FIELDS.get(info['forcefield'], {})
-        alias_elements = {element for element, label in canonical.values() if element != label}
+        alias_elements = {
+            element for element, label in canonical.values() if element != label
+        }
         canonical_elements = {element for element, _label in canonical.values()}
-        matching_slots = all(tid in canonical and canonical[tid][0] == element
-                             for tid, element in explicit_map.items())
-        legacy_proxy = (bool(alias_elements & labels) and labels <= canonical_elements
-                        and matching_slots)
+        matching_slots = all(
+            tid in canonical and canonical[tid][0] == element
+            for tid, element in explicit_map.items()
+        )
+        legacy_proxy = (
+            bool(alias_elements & labels)
+            and labels <= canonical_elements
+            and matching_slots
+        )
         if has_element and not legacy_proxy:
             info['atom_types'] = explicit_map
         info['has_element'] = has_element
-        warnings.warn("Dump forcefield/units/timestep are heuristic guesses: "
-                      f"{info['forcefield']}, {info['unit_system']}, dt_fs={info['dt_fs']}; "
-                      f"atom labels={info['atom_types']}. Supply input metadata to confirm.", RuntimeWarning,
-                      stacklevel=3)
+        warnings.warn(
+            "Dump forcefield/units/timestep are heuristic guesses: "
+            f"{info['forcefield']}, {info['unit_system']}, dt_fs={info['dt_fs']}; "
+            f"atom labels={info['atom_types']}. Supply input metadata to confirm.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
         return info
 
     # --- Detection Rule 1: Charge column → ReaxFF ---
@@ -2588,26 +3091,34 @@ def detect_forcefield(columns, col_idx, frames):
                 type_map = {unique_types[0]: 'Fe', unique_types[1]: 'O'}
             elif len(unique_types) == 3:
                 # Fe-Cr-O system (e.g., stainless steel oxidation)
-                type_map = {unique_types[0]: 'Fe', unique_types[1]: 'Cr', unique_types[2]: 'O'}
+                type_map = {
+                    unique_types[0]: 'Fe',
+                    unique_types[1]: 'Cr',
+                    unique_types[2]: 'O',
+                }
             else:
                 type_map = {int(t): f'Type{t}' for t in unique_types}
         else:
             type_map = type_to_label('reaxff')  # Fallback default: {1:'Fe', 2:'O'}
 
-        return _metadata({
-            'forcefield': 'reaxff',
-            'unit_system': 'real',       # kcal/mol, Angstrom, fs
-            'dt_fs': 0.25,               # Typical ReaxFF timestep: 0.25 fs
-            'has_charge': True,
-            'has_velocity': 'vx' in cols_set,
-            'has_element': False,
-            'atom_types': type_map,
-        })
+        return _metadata(
+            {
+                'forcefield': 'reaxff',
+                'unit_system': 'real',  # kcal/mol, Angstrom, fs
+                'dt_fs': 0.25,  # Typical ReaxFF timestep: 0.25 fs
+                'has_charge': True,
+                'has_velocity': 'vx' in cols_set,
+                'has_element': False,
+                'atom_types': type_map,
+            }
+        )
 
     # --- Detection Rule 2: registry proxy elements imply an alias convention ---
     if has_element:
         for ff, canonical in FORCE_FIELDS.items():
-            alias_elements = {element for element, label in canonical.values() if element != label}
+            alias_elements = {
+                element for element, label in canonical.values() if element != label
+            }
             canonical_elements = {element for element, _label in canonical.values()}
             if not (alias_elements & labels and labels <= canonical_elements):
                 continue
@@ -2618,15 +3129,17 @@ def detect_forcefield(columns, col_idx, frames):
             # index it with the numeric type column. Element-keyed entries used to
             # slip past their `isinstance(t, int)` guards and silently degrade to
             # a "Fe is type 1 only" fallback, which drops Fe_down.
-            return _metadata({
-                'forcefield': ff,
-                'unit_system': 'metal',   # eV, Angstrom, ps
-                'dt_fs': 0.25,            # ACE Fe-O potential uses 0.00025 ps = 0.25 fs
-                'has_charge': False,
-                'has_velocity': 'vx' in cols_set,
-                'has_element': True,
-                'atom_types': type_to_label(ff),
-            })
+            return _metadata(
+                {
+                    'forcefield': ff,
+                    'unit_system': 'metal',  # eV, Angstrom, ps
+                    'dt_fs': 0.25,  # ACE Fe-O potential uses 0.00025 ps = 0.25 fs
+                    'has_charge': False,
+                    'has_velocity': 'vx' in cols_set,
+                    'has_element': True,
+                    'atom_types': type_to_label(ff),
+                }
+            )
 
     # --- Detection Rule 3: maximum numeric type >= 3 -> assume ACE ---
     if frames and 'type' in col_idx:
@@ -2683,24 +3196,28 @@ def detect_forcefield(columns, col_idx, frames):
                     type_map[ft] = f'Fe_type{ft}'
                 type_map[o_type] = 'O'
 
-            return _metadata({
-                'forcefield': 'ace',
-                'unit_system': 'metal',
-                'dt_fs': 0.25,            # ACE Fe-O potential uses 0.00025 ps = 0.25 fs
-                'has_charge': False,
-                'has_velocity': 'vx' in cols_set,
-                'has_element': has_element,
-                'atom_types': type_map,
-            })
+            return _metadata(
+                {
+                    'forcefield': 'ace',
+                    'unit_system': 'metal',
+                    'dt_fs': 0.25,  # ACE Fe-O potential uses 0.00025 ps = 0.25 fs
+                    'has_charge': False,
+                    'has_velocity': 'vx' in cols_set,
+                    'has_element': has_element,
+                    'atom_types': type_map,
+                }
+            )
 
     # --- Detection Rule 4: Default → HDNNP ---
     # Two types without charge = 4G-HDNNP (or any simple 2-type potential)
-    return _metadata({
-        'forcefield': 'hdnnp',
-        'unit_system': 'metal',
-        'dt_fs': 1.0,
-        'has_charge': False,
-        'has_velocity': 'vx' in cols_set,
-        'has_element': has_element,
-        'atom_types': type_to_label('hdnnp'),
-    })
+    return _metadata(
+        {
+            'forcefield': 'hdnnp',
+            'unit_system': 'metal',
+            'dt_fs': 1.0,
+            'has_charge': False,
+            'has_velocity': 'vx' in cols_set,
+            'has_element': has_element,
+            'atom_types': type_to_label('hdnnp'),
+        }
+    )

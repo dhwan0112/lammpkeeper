@@ -25,35 +25,46 @@ def main(argv=None):
     Batch quit/EOF stops command consumption rather than executing later lines.
     """
     parser = argparse.ArgumentParser(
-        description='LAMMPS-PRE: Pre-Processing Interactive CLI')
+        description='LAMMPS-PRE: Pre-Processing Interactive CLI'
+    )
 
     # ── Quick setup flags ──
-    parser.add_argument('--ff', choices=['ace', 'reaxff2010', 'reaxff2015'],
-                        help='Force field selection')
+    parser.add_argument(
+        '--ff',
+        choices=['ace', 'reaxff2010', 'reaxff2015'],
+        help='Force field selection',
+    )
     parser.add_argument('--temp', type=int, help='Temperature (K)')
     parser.add_argument('--o2', type=int, help='Number of O2 molecules')
     parser.add_argument('--slab', help='Supercell size (e.g., 10x10x20)')
-    parser.add_argument('--surface', choices=['100', '110', '111'],
-                        help='Miller index')
+    parser.add_argument('--surface', choices=['100', '110', '111'], help='Miller index')
     parser.add_argument('--boundary', help='Boundary conditions (e.g., "p p f")')
     parser.add_argument('--seed', type=int, help='Structure generation seed')
 
     # ── Action flags ──
-    parser.add_argument('--build', action='store_true',
-                        help='Build structure from settings')
-    parser.add_argument('--write', nargs='?', const='.', default=None,
-                        help='Write output files to directory')
-    parser.add_argument('--preview', action='store_true',
-                        help='Show configuration summary')
+    parser.add_argument(
+        '--build', action='store_true', help='Build structure from settings'
+    )
+    parser.add_argument(
+        '--write',
+        nargs='?',
+        const='.',
+        default=None,
+        help='Write output files to directory',
+    )
+    parser.add_argument(
+        '--preview', action='store_true', help='Show configuration summary'
+    )
 
     # ── Batch & Matrix ──
     parser.add_argument('--batch', help='Execute commands from script file')
-    parser.add_argument('--matrix', help='Generate temp/O2 matrix '
-                        '(e.g., "temps=300,500,800 o2=40,100,200")')
+    parser.add_argument(
+        '--matrix',
+        help='Generate temp/O2 matrix (e.g., "temps=300,500,800 o2=40,100,200")',
+    )
 
     # ── Meta ──
-    parser.add_argument('--version', action='version',
-                        version=f'lammps-pre {VERSION}')
+    parser.add_argument('--version', action='version', version=f'lammps-pre {VERSION}')
 
     args = parser.parse_args(argv)
 
@@ -61,8 +72,13 @@ def main(argv=None):
     from lammps_pre.shell import LammpsPreShell
 
     shell = LammpsPreShell()
-    shell.noninteractive = bool(args.batch or args.matrix or args.build or
-                                args.write is not None or args.preview)
+    shell.noninteractive = bool(
+        args.batch
+        or args.matrix
+        or args.build
+        or args.write is not None
+        or args.preview
+    )
 
     def run(command):
         """Execute one shell command, preserving stop signals and failing fast.

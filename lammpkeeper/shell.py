@@ -16,8 +16,11 @@ import os
 
 from lammpkeeper import VERSION
 from lammpkeeper.common.display import C, banner
-from lammpkeeper.common.hosted import (HISTORY_LENGTH, history_enabled,
-                                       load_history_bounded)
+from lammpkeeper.common.hosted import (
+    HISTORY_LENGTH,
+    history_enabled,
+    load_history_bounded,
+)
 
 try:
     import readline
@@ -42,11 +45,19 @@ class LkprShell(cmd.Cmd):
     Child cmdloops communicate their next destination through ``_next``;
     changing modes is not a reset of loaded trajectories or build settings.
     """
+
     prompt = f"\x01{C.MAGENTA}\x02lkpr>\x01{C.RESET}\x02 "
-    intro = '\n' + banner([
-        f"{C.BOLD}LammpKeeper (lkpr){C.RESET}  v{VERSION}",
-        "LAMMPS pre/post-processing for Fe-O MLFF / ReaxFF studies",
-    ]) + '\n' + _MENU
+    intro = (
+        '\n'
+        + banner(
+            [
+                f"{C.BOLD}LammpKeeper (lkpr){C.RESET}  v{VERSION}",
+                "LAMMPS pre/post-processing for Fe-O MLFF / ReaxFF studies",
+            ]
+        )
+        + '\n'
+        + _MENU
+    )
 
     def __init__(self):
         """Start with lazy child shells and restore only the menu's own history."""
@@ -86,8 +97,10 @@ class LkprShell(cmd.Cmd):
         """Copy the in-memory readline buffer (oldest first); [] if history is off."""
         if readline is None or not history_enabled():
             return []
-        return [readline.get_history_item(i + 1)
-                for i in range(readline.get_current_history_length())]
+        return [
+            readline.get_history_item(i + 1)
+            for i in range(readline.get_current_history_length())
+        ]
 
     def _restore_history(self, entries):
         """Replace the readline buffer with `entries` from _snapshot_history."""
@@ -127,10 +140,16 @@ class LkprShell(cmd.Cmd):
             while name in ('prep', 'post'):
                 sh = self._shell(name)
                 if name in self._entered:
-                    intro = C.dim(f"  [{name}] back: menu | "
-                                  f"{'post' if name == 'prep' else 'prep'}: switch | quit: exit")
+                    intro = C.dim(
+                        f"  [{name}] back: menu | "
+                        f"{'post' if name == 'prep' else 'prep'}: switch | quit: exit"
+                    )
                 else:
-                    intro = sh.intro + C.dim("  Inside lkpr: 'back' returns to the menu.") + '\n'
+                    intro = (
+                        sh.intro
+                        + C.dim("  Inside lkpr: 'back' returns to the menu.")
+                        + '\n'
+                    )
                     self._entered.add(name)
                 self._load_history(sh.histfile)
                 sh._next = None

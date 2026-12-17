@@ -8,7 +8,9 @@ import _util
 
 from test_dt_provenance import _run, _shell
 
-REGULAR = os.path.join(_util.REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD')
+REGULAR = os.path.join(
+    _util.REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD'
+)
 LOG = os.path.join(REGULAR, 'log.lammps')
 INPUT = os.path.join(REGULAR, 'run_md.lammps')
 
@@ -20,8 +22,13 @@ def _write_log(tmp, name, units='metal', timestep='0.002', extra=''):
     if timestep is not None:
         lines.append(f'timestep {timestep}')
     lines.append('run 20')
-    lines += ['Step Temp PotEng', '0 300 -10', '10 301 -11', '20 302 -12',
-              'Loop time of 1 on 1 procs for 20 steps with 4 atoms']
+    lines += [
+        'Step Temp PotEng',
+        '0 300 -10',
+        '10 301 -11',
+        '20 302 -12',
+        'Loop time of 1 on 1 procs for 20 steps with 4 atoms',
+    ]
     path = Path(tmp) / name
     path.write_text('\n'.join(lines) + '\n' + extra)
     return str(path)
@@ -95,8 +102,12 @@ def test_conflicting_input_and_log_timesteps_reject_the_log_load():
         _load(shell, 'input', _write_input(tmp, '0.002'))
         shell.state.cache['marker'] = {'x': 1}
         before = (shell.state.dt_fs, _basis(shell))
-        _raises(lambda: shell.do_load(f'log {LOG}'),
-                'Conflicting explicit timesteps', LOG, 'load matching run metadata')
+        _raises(
+            lambda: shell.do_load(f'log {LOG}'),
+            'Conflicting explicit timesteps',
+            LOG,
+            'load matching run metadata',
+        )
         assert shell.state.log_data is None and shell.state.log_path is None
         assert (shell.state.dt_fs, _basis(shell)) == before == (2.0, before[1])
         assert 'marker' in shell.state.cache
@@ -108,8 +119,10 @@ def test_conflicting_input_load_is_rejected_when_the_log_is_loaded_first():
         shell = _dump_shell()
         _load(shell, 'log', LOG)
         before = _basis(shell)
-        _raises(lambda: shell.do_load(f'input {_write_input(tmp, "0.002")}'),
-                'Conflicting explicit timesteps')
+        _raises(
+            lambda: shell.do_load(f'input {_write_input(tmp, "0.002")}'),
+            'Conflicting explicit timesteps',
+        )
         assert shell.state.input_config is None
         assert shell.state.log_data is not None
         assert _basis(shell) == before and before['dt_fs'] == 1.0
@@ -151,7 +164,10 @@ def test_unresolved_log_timestep_contributes_nothing_and_says_why():
             shell = _dump_shell()
             out = _load(shell, 'log', path)
             basis = _basis(shell)
-            assert basis['dt_fs'] == 0.25 and basis['source'] == 'guessed', (name, basis)
+            assert basis['dt_fs'] == 0.25 and basis['source'] == 'guessed', (
+                name,
+                basis,
+            )
             assert shell.state.log_data is not None, name
             assert 'not used' in out and 'dt_fs' in out, (name, out)
 
@@ -159,8 +175,12 @@ def test_unresolved_log_timestep_contributes_nothing_and_says_why():
 def test_changing_log_timestep_rejects_the_load_and_keeps_the_session():
     _util.require_numpy()
     with tempfile.TemporaryDirectory() as tmp:
-        path = _write_log(tmp, 'log.change', timestep='0.001',
-                          extra='timestep 0.002\nrun 20\nStep Temp PotEng\n0 1 1\n')
+        path = _write_log(
+            tmp,
+            'log.change',
+            timestep='0.001',
+            extra='timestep 0.002\nrun 20\nStep Temp PotEng\n0 1 1\n',
+        )
         shell = _dump_shell()
         before = _basis(shell)
         _raises(lambda: shell.do_load(f'log {path}'), 'changing timestep')

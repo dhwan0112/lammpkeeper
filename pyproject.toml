@@ -43,6 +43,10 @@ extend-exclude = ["tests/fixtures", "Claude outputs"]
 [tool.ruff.lint]
 select = ["E9", "F"]
 
+[tool.ruff.format]
+quote-style = "preserve"
+exclude = ["*.md"]
+
 # Stage 1 keeps the original packages in place (no file moves). The legacy
 # entry points remain available unchanged:
 #   python -m lammps_pre ...   / python lammps-pre.py ...

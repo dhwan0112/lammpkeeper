@@ -3,6 +3,7 @@
 Plot backends are mocked: these test dispatch, provenance, and numerical
 selection, not rendering or real LAMMPS/HPC execution.
 """
+
 import contextlib
 import io
 import os
@@ -37,18 +38,22 @@ def _dump(path, zs=(10, 30, 50)):
             moved[0][2] += 1
             if len(moved) > 1:
                 moved[1][2] += 3
-        text += ('ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n%d\n'
-                 'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
-                 'ITEM: ATOMS id type x y z\n%s\n' %
-                 (step, len(moved), '\n'.join(' '.join(map(str, r)) for r in moved)))
+        text += (
+            'ITEM: TIMESTEP\n%d\nITEM: NUMBER OF ATOMS\n%d\n'
+            'ITEM: BOX BOUNDS pp pp ff\n0 100\n0 100\n0 100\n'
+            'ITEM: ATOMS id type x y z\n%s\n'
+            % (step, len(moved), '\n'.join(' '.join(map(str, r)) for r in moved))
+        )
     path.write_text(text)
 
 
 def _input(path, elements='Fe Mn O'):
     """Supply explicit metal-unit timing and a configurable ordered species map."""
-    path.write_text('units metal\nboundary p p f\natom_style atomic\n'
-                    'pair_style pace\npair_coeff * * test.yace %s\n'
-                    'timestep 0.002\n' % elements)
+    path.write_text(
+        'units metal\nboundary p p f\natom_style atomic\n'
+        'pair_style pace\npair_coeff * * test.yace %s\n'
+        'timestep 0.002\n' % elements
+    )
 
 
 def _shell(directory):
@@ -65,10 +70,14 @@ def _load(shell, kind, path, extra=''):
 
 def _cli(args):
     """Run CLI entry points with closed stdin and disabled persistent history."""
-    return subprocess.run([sys.executable, *args], input='', text=True,
-                          capture_output=True, timeout=30,
-                          env=dict(os.environ, LKPR_NO_HISTORY='1',
-                                   PYTHONDONTWRITEBYTECODE='1'))
+    return subprocess.run(
+        [sys.executable, *args],
+        input='',
+        text=True,
+        capture_output=True,
+        timeout=30,
+        env=dict(os.environ, LKPR_NO_HISTORY='1', PYTHONDONTWRITEBYTECODE='1'),
+    )
 
 
 def test_audit_input_preserves_canonical_spin_union_and_invalidates_time():
@@ -101,7 +110,9 @@ def test_audit_surface_mapping_applies_in_both_load_orders():
         for order in (('input', 'dump'), ('dump', 'input')):
             shell = _shell(root)
             for kind in order:
-                _load(shell, kind, root / ('run.in' if kind == 'input' else 'traj.dump'))
+                _load(
+                    shell, kind, root / ('run.in' if kind == 'input' else 'traj.dump')
+                )
             assert np.isclose(shell.state.surface_z, 48.6)
             _quiet(lambda: shell.do_set('types 1=Fe 2=O 3=O'))
             assert np.isclose(shell.state.surface_z, 8.6)
@@ -140,8 +151,12 @@ def test_audit_density_union_and_malformed_flags():
         # this verifies selection independently of the histogram's shape.
         count = np.sum(density['density']) * np.diff(density['z'])[0] * 100 * 100
         assert np.isclose(count, 2), count
-        for opts in (['--species'], ['--speceis', 'A'],
-                     ['--species', 'A', '--typo'], ['--species', 'missing']):
+        for opts in (
+            ['--species'],
+            ['--speceis', 'A'],
+            ['--species', 'A', '--typo'],
+            ['--species', 'missing'],
+        ):
             shell.state.clear_cache()
             try:
                 _quiet(lambda: shell._analyze_density(opts, _batch=True))
@@ -163,14 +178,18 @@ def test_audit_oxygen_union_reaches_all_dependent_calls():
         _quiet(lambda: shell.do_set('surface_z 90'))
         _quiet(lambda: shell._analyze_oar([]))
         np.testing.assert_allclose(shell.state.cache['oar']['n_absorbed'], [2, 2])
-        calls = [('_analyze_penetration', 'analyze_penetration'),
-                 ('_analyze_penetration_trend', 'analyze_penetration_trend'),
-                 ('_analyze_dissociation', 'detect_o2_dissociation'),
-                 ('_iplot_penetration_profile', 'analyze_penetration_profile')]
+        calls = [
+            ('_analyze_penetration', 'analyze_penetration'),
+            ('_analyze_penetration_trend', 'analyze_penetration_trend'),
+            ('_analyze_dissociation', 'detect_o2_dissociation'),
+            ('_iplot_penetration_profile', 'analyze_penetration_profile'),
+        ]
         for method, function in calls:
             # The sentinel stops numerical work after capturing dispatch; real
             # analysis correctness is checked separately by analytic tests.
-            with patch.object(shell_module, function, side_effect=ValueError('sentinel')) as calc:
+            with patch.object(
+                shell_module, function, side_effect=ValueError('sentinel')
+            ) as calc:
                 try:
                     _quiet(lambda: getattr(shell, method)([]))
                 except ValueError as exc:
@@ -187,11 +206,14 @@ def test_audit_surface_species_union_reaches_charge_and_profile_calls():
         _load(shell, 'dump', root / 'traj.dump')
         shell.state.ff_info['has_charge'] = True
         for method, function, args in (
-                ('_analyze_charge', 'analyze_charge_evolution', []),
-                ('_analyze_charge_z', 'analyze_charge_z', ['0']),
-                ('_analyze_or', 'compute_or', []),
-                ('_iplot_penetration_profile', 'analyze_penetration_profile', [])):
-            with patch.object(shell_module, function, side_effect=ValueError('sentinel')) as calc:
+            ('_analyze_charge', 'analyze_charge_evolution', []),
+            ('_analyze_charge_z', 'analyze_charge_z', ['0']),
+            ('_analyze_or', 'compute_or', []),
+            ('_iplot_penetration_profile', 'analyze_penetration_profile', []),
+        ):
+            with patch.object(
+                shell_module, function, side_effect=ValueError('sentinel')
+            ) as calc:
                 try:
                     _quiet(lambda: getattr(shell, method)(args))
                 except ValueError as exc:
@@ -204,13 +226,32 @@ def test_audit_cli_errors_spaces_and_batch_quit():
     with tempfile.TemporaryDirectory(prefix='lk workflow ') as temp:
         root = Path(temp)
         _dump(root / 'with space.dump')
-        for args in (['-m', 'lammps_post', '--dump', str(root / 'absent.dump'), '--analyze', 'all'],
-                     ['-m', 'lammpkeeper', 'post', '--analyze', 'nonsense'],
-                     ['-m', 'lammps_post', '--plot', 'nonsense']):
+        for args in (
+            [
+                '-m',
+                'lammps_post',
+                '--dump',
+                str(root / 'absent.dump'),
+                '--analyze',
+                'all',
+            ],
+            ['-m', 'lammpkeeper', 'post', '--analyze', 'nonsense'],
+            ['-m', 'lammps_post', '--plot', 'nonsense'],
+        ):
             proc = _cli(args)
             assert proc.returncode != 0, proc.stdout
-        proc = _cli(['-m', 'lammps_post', '--dump', str(root / 'with space.dump'),
-                     '--analyze', 'structure', '--output', str(root / 'output')])
+        proc = _cli(
+            [
+                '-m',
+                'lammps_post',
+                '--dump',
+                str(root / 'with space.dump'),
+                '--analyze',
+                'structure',
+                '--output',
+                str(root / 'output'),
+            ]
+        )
         assert proc.returncode == 0, proc.stdout + proc.stderr
         assert 'File not found' not in proc.stdout
         batch = root / 'commands.txt'
@@ -232,9 +273,13 @@ def test_audit_shared_failures_do_not_claim_complete():
         out = io.StringIO()
         # Fault injection exercises orchestration/error propagation, not a real
         # RDF numerical failure or an exhaustive shared-reader scheduling proof.
-        with patch.object(shell, '_analyze_rdf', side_effect=RuntimeError('synthetic failure')), \
-                patch.object(shell, '_dump_jobs_after_rdf', return_value=[]), \
-                contextlib.redirect_stdout(out):
+        with (
+            patch.object(
+                shell, '_analyze_rdf', side_effect=RuntimeError('synthetic failure')
+            ),
+            patch.object(shell, '_dump_jobs_after_rdf', return_value=[]),
+            contextlib.redirect_stdout(out),
+        ):
             try:
                 shell._analyze_all()
             except RuntimeError:
@@ -253,8 +298,10 @@ def test_audit_noninteractive_plot_uses_defaults_without_input():
         shell.noninteractive = True
         _load(shell, 'dump', root / 'traj.dump')
         _quiet(lambda: shell._analyze_msd(['--species', 'Fe'], _batch=True))
-        with patch.object(shell_module, 'plot_msd') as plot, \
-                patch('builtins.input', side_effect=AssertionError('prompted')):
+        with (
+            patch.object(shell_module, 'plot_msd') as plot,
+            patch('builtins.input', side_effect=AssertionError('prompted')),
+        ):
             _quiet(lambda: shell.do_plot('msd'))
             assert plot.called
 
@@ -262,14 +309,27 @@ def test_audit_noninteractive_plot_uses_defaults_without_input():
 def test_audit_one_shot_plot_runs_without_prompts_even_on_a_tty():
     """One-shot CLI intent suppresses prompts even when stdin advertises a terminal."""
     from lammps_post.cli import main
+
     with tempfile.TemporaryDirectory(prefix='lk-workflow-') as temp:
         root = Path(temp)
         _dump(root / 'with space.dump')
-        with patch('sys.stdin.isatty', return_value=True), \
-                patch('builtins.input', side_effect=AssertionError('prompted')), \
-                patch.object(shell_module, 'plot_msd') as plot:
-            _quiet(lambda: main(['--dump', str(root / 'with space.dump'),
-                                 '--plot', 'msd', '--output', str(root / 'output')]))
+        with (
+            patch('sys.stdin.isatty', return_value=True),
+            patch('builtins.input', side_effect=AssertionError('prompted')),
+            patch.object(shell_module, 'plot_msd') as plot,
+        ):
+            _quiet(
+                lambda: main(
+                    [
+                        '--dump',
+                        str(root / 'with space.dump'),
+                        '--plot',
+                        'msd',
+                        '--output',
+                        str(root / 'output'),
+                    ]
+                )
+            )
             assert plot.called
 
 
@@ -280,12 +340,14 @@ def test_audit_pressure_dispatch_uses_units_and_box_height():
         _dump(root / 'traj.dump')
         shell = _shell(root)
         _load(shell, 'dump', root / 'traj.dump')
-        shell.state.log_data = {'step': np.array([0]), 'press': np.array([1.])}
+        shell.state.log_data = {'step': np.array([0]), 'press': np.array([1.0])}
         shell.state.ff_info['unit_system'] = 'real'
         shell.state.plot_recipes['pressure'] = {'slab_z_range': (0, 50)}
-        for name, backend in (('thermo', 'plot_thermo'),
-                              ('thermostat', 'plot_thermostat_summary'),
-                              ('pressure', 'plot_pressure')):
+        for name, backend in (
+            ('thermo', 'plot_thermo'),
+            ('thermostat', 'plot_thermostat_summary'),
+            ('pressure', 'plot_pressure'),
+        ):
             # Backend mocks check routing only; real pressure artist conversion
             # is covered in test_audit_references_plots, not inferred here.
             with patch.object(shell_module, backend) as plot:
@@ -324,20 +386,24 @@ def test_audit_log_data_provenance_invalidates_performance_mass_and_box():
         shell = _shell(root)
         for name, seconds in (('a', 10), ('b', 90)):
             path = root / f'{name}.log'
-            path.write_text('LAMMPS (test)\nStep Temp PotEng\n0 300 -1\n100 300 -2\n'
-                            f'Loop time of {seconds} on 1 procs for 100 steps with 2 atoms\n')
+            path.write_text(
+                'LAMMPS (test)\nStep Temp PotEng\n0 300 -1\n100 300 -2\n'
+                f'Loop time of {seconds} on 1 procs for 100 steps with 2 atoms\n'
+            )
             _load(shell, 'log', path)
             assert 'performance' not in shell.state.cache
             _quiet(lambda: shell._analyze_performance([]))
             assert sum(shell.state.cache['performance'].values()) == seconds
         _quiet(lambda: shell.do_unload('log'))
         assert 'performance' not in shell.state.cache
-        for name, masses, z in (('a', 'Masses\n\n1 10\n2 20\n\n', 10),
-                                ('b', '', 80)):
+        for name, masses, z in (('a', 'Masses\n\n1 10\n2 20\n\n', 10), ('b', '', 80)):
             path = root / f'{name}.data'
-            path.write_text('LAMMPS data\n\n2 atoms\n2 atom types\n\n'
-                            '0 100 xlo xhi\n0 100 ylo yhi\n0 100 zlo zhi\n\n' + masses +
-                            f'Atoms # atomic\n\n1 1 1 1 {z}\n2 2 2 2 {z+1}\n')
+            path.write_text(
+                'LAMMPS data\n\n2 atoms\n2 atom types\n\n'
+                '0 100 xlo xhi\n0 100 ylo yhi\n0 100 zlo zhi\n\n'
+                + masses
+                + f'Atoms # atomic\n\n1 1 1 1 {z}\n2 2 2 2 {z + 1}\n'
+            )
             _load(shell, 'data', path)
             assert shell.state.total_mass_amu == (30 if masses else None)
             _quiet(lambda: shell._analyze_structure([]))
@@ -352,9 +418,16 @@ def test_audit_rdf_export_headers_record_frame_window():
     """Summary/CSV/LaTeX exports of an RDF name the averaged frames."""
     from lammps_post.shell import LammpsPostShell
     from lammps_post.analysis import compute_rdf
-    frames = [{'timestep': step, 'natoms': 2,
-               'atoms': np.array([[1, 1, 4., 5., 5.], [2, 2, 5., 5., 5.]]),
-               'box': np.array([(0., 10.)] * 3)} for step in (100, 200, 300)]
+
+    frames = [
+        {
+            'timestep': step,
+            'natoms': 2,
+            'atoms': np.array([[1, 1, 4.0, 5.0, 5.0], [2, 2, 5.0, 5.0, 5.0]]),
+            'box': np.array([(0.0, 10.0)] * 3),
+        }
+        for step in (100, 200, 300)
+    ]
     col = {'id': 0, 'type': 1, 'x': 2, 'y': 3, 'z': 4}
     result = compute_rdf(frames, col, 1, 2, r_max=2, n_bins=2, max_frames=2, z_pbc=True)
     shell = LammpsPostShell()

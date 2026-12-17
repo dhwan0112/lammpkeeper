@@ -5,6 +5,7 @@ with no element column, 1- and 0-atom frames, column selection, float32, and
 the failure modes (truncated block, layout change) that must raise instead of
 silently returning wrong data. Skips cleanly without numpy.
 """
+
 import os
 import tempfile
 
@@ -14,11 +15,17 @@ from _util import have_numpy, skip
 
 def _frame(step, rows, cols='id type q x y z', box=((0, 10), (0, 10), (0, 20))):
     """Serialize explicit rows without relying on the production dump writer."""
-    head = [
-       'ITEM: TIMESTEP', str(step),
-       'ITEM: NUMBER OF ATOMS', str(len(rows)),
-       'ITEM: BOX BOUNDS pp pp ff',
-    ] + [f'{lo} {hi}' for lo, hi in box] + [f'ITEM: ATOMS {cols}']
+    head = (
+        [
+            'ITEM: TIMESTEP',
+            str(step),
+            'ITEM: NUMBER OF ATOMS',
+            str(len(rows)),
+            'ITEM: BOX BOUNDS pp pp ff',
+        ]
+        + [f'{lo} {hi}' for lo, hi in box]
+        + [f'ITEM: ATOMS {cols}']
+    )
     return '\n'.join(head + [' '.join(str(v) for v in r) for r in rows]) + '\n'
 
 
@@ -31,9 +38,9 @@ def _write(text):
 
 
 REAX_ROWS = [
-   (1, 1, 0.12, 1.0, 2.0, 3.0),
-   (2, 2, -0.55, 4.0, 5.0, 6.0),
-   (3, 1, 0.40, 7.0, 8.0, 9.5),
+    (1, 1, 0.12, 1.0, 2.0, 3.0),
+    (2, 2, -0.55, 4.0, 5.0, 6.0),
+    (3, 1, 0.40, 7.0, 8.0, 9.5),
 ]
 
 
@@ -53,6 +60,7 @@ def test_type_charge_layout_without_elements():
         skip('numpy not installed')
     import numpy as np
     from lammps_post.parsers import parse_dump
+
     path = _write(_frame(0, REAX_ROWS) + _frame(100, REAX_ROWS))
     try:
         frames, columns, col_idx = parse_dump(path)
@@ -72,6 +80,7 @@ def test_single_and_zero_atom_frames_keep_2d_shape():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import parse_dump
+
     path = _write(_frame(0, REAX_ROWS[:1]) + _frame(1, []))
     try:
         frames, _, _ = parse_dump(path)
@@ -87,10 +96,13 @@ def test_column_selection_and_float32():
         skip('numpy not installed')
     import numpy as np
     from lammps_post.parsers import DumpReader
+
     rows = [(7, 'Fe', 1.5, 2.5, 3.5, 0.1), (9, 'O', 4.5, 5.5, 6.5, 0.2)]
     path = _write(_frame(0, rows, cols='id element x y z vx'))
     try:
-        r = DumpReader(path, columns=('element', 'x', 'z', 'no_such_col'), dtype=np.float32)
+        r = DumpReader(
+            path, columns=('element', 'x', 'z', 'no_such_col'), dtype=np.float32
+        )
         frames = list(r)
     finally:
         os.remove(path)
@@ -108,10 +120,14 @@ def test_stride_and_max_frames():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import DumpReader
+
     path = _write(''.join(_frame(s, REAX_ROWS) for s in range(10)))
     try:
         assert [f['timestep'] for f in DumpReader(path, stride=3)] == [0, 3, 6, 9]
-        assert [f['timestep'] for f in DumpReader(path, stride=3, max_frames=2)] == [0, 3]
+        assert [f['timestep'] for f in DumpReader(path, stride=3, max_frames=2)] == [
+            0,
+            3,
+        ]
         assert len(list(DumpReader(path, max_frames=0))) == 10
     finally:
         os.remove(path)
@@ -122,6 +138,7 @@ def test_empty_file_matches_legacy_return():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import parse_dump
+
     path = _write('')
     try:
         assert parse_dump(path) == ([], [], None)
@@ -134,8 +151,9 @@ def test_truncated_final_frame_raises():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import parse_dump
+
     text = _frame(0, REAX_ROWS) + _frame(100, REAX_ROWS)
-    path = _write(text.rsplit('\n', 2)[0] + '\n')   # drop the last atom line
+    path = _write(text.rsplit('\n', 2)[0] + '\n')  # drop the last atom line
     try:
         _expect_value_error(lambda: parse_dump(path), 'step 100')
     finally:
@@ -147,6 +165,7 @@ def test_partial_last_line_raises():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import parse_dump
+
     path = _write((_frame(0, REAX_ROWS)).rstrip('\n')[:-4])  # cut mid-line
     try:
         _expect_value_error(lambda: parse_dump(path), 'step 0')
@@ -157,9 +176,12 @@ def test_partial_last_line_raises():
 def _frames_equal(a, b):
     """Compare frame metadata, numeric dtype and values across reader paths."""
     import numpy as np
+
     assert a['timestep'] == b['timestep'] and a['natoms'] == b['natoms']
     assert np.array_equal(a['box'], b['box'])
-    assert a['atoms'].dtype == b['atoms'].dtype and np.array_equal(a['atoms'], b['atoms'])
+    assert a['atoms'].dtype == b['atoms'].dtype and np.array_equal(
+        a['atoms'], b['atoms']
+    )
     if a['elements'] is None:
         assert b['elements'] is None
     else:
@@ -172,12 +194,18 @@ def test_lazy_frames_match_parse_dump_at_any_cache_size():
         skip('numpy not installed')
     import numpy as np
     from lammps_post.parsers import parse_dump, DumpReader, LazyFrames
+
     path = _write(''.join(_frame(s, REAX_ROWS[: 1 + s % 3]) for s in range(9)))
     try:
-        for kw in ({}, {'stride': 2}, {'max_frames': 4}, {'stride': 3, 'max_frames': 2}):
+        for kw in (
+            {},
+            {'stride': 2},
+            {'max_frames': 4},
+            {'stride': 3, 'max_frames': 2},
+        ):
             ref, _, _ = parse_dump(path, **kw)
             # The small budget disables caching by estimate; no LRU eviction is tested.
-            for cache_bytes in (0, 200, 10 ** 9):   # stream / budget-disabled / cached
+            for cache_bytes in (0, 200, 10**9):  # stream / budget-disabled / cached
                 lf = LazyFrames(DumpReader(path), cache_bytes=cache_bytes, **kw)
                 assert len(lf) == len(ref) and bool(lf)
                 for a, b in zip(ref, lf):
@@ -199,6 +227,7 @@ def test_lazy_frames_transform_survives_eviction():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import DumpReader, LazyFrames
+
     path = _write(''.join(_frame(s, REAX_ROWS) for s in range(4)))
     try:
         lf = LazyFrames(DumpReader(path), cache_bytes=0)
@@ -214,6 +243,7 @@ def test_lazy_frames_raise_on_truncated_frame_access():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import DumpReader, LazyFrames
+
     text = _frame(0, REAX_ROWS) + _frame(100, REAX_ROWS)
     path = _write(text.rsplit('\n', 2)[0] + '\n')
     try:
@@ -229,12 +259,15 @@ def test_shell_streaming_load_matches_golden():
     if not have_numpy():
         skip('numpy not installed')
     from _util import FIXTURE, noninteractive, section_hash
+
     if not os.path.exists(FIXTURE):
         skip(f'fixture not found: {FIXTURE}')
     from test_regression_numeric import GOLDEN_FAST
+
     # Fingerprints catch cache-policy drift; they are not independent physics oracles.
     from lammps_post import analysis as A
     from lammps_post.shell import LammpsPostShell
+
     sh = LammpsPostShell()
     with noninteractive():
         sh.do_load(f'dump {FIXTURE} --cache-mb 0')
@@ -256,23 +289,31 @@ def test_native_parser_matches_loadtxt():
         skip('numpy not installed')
     import numpy as np
     from lammps_post import parsers
+
     if parsers._native is None:
         # Without the extension, NumPy-only equality would falsely imply native coverage.
         skip('native parser not built (run native/build.sh)')
     from _util import FIXTURE
-    rows = [(7, 'Fe', 1.5e-3, -2.5, 3.0000000000000004, '0.1'),
-            (9, 'O', 4.5, 'inf', 6.5, '-1e-300'),
-            (11, 'Fe', 0.1, 0.2, 0.30000000000000004, '7')]
-    text = (_frame(0, rows, cols='id element x y z q')
-            + _frame(1, rows[:1], cols='id element x y z q')
-            + _frame(2, [], cols='id element x y z q'))
+
+    rows = [
+        (7, 'Fe', 1.5e-3, -2.5, 3.0000000000000004, '0.1'),
+        (9, 'O', 4.5, 'inf', 6.5, '-1e-300'),
+        (11, 'Fe', 0.1, 0.2, 0.30000000000000004, '7'),
+    ]
+    text = (
+        _frame(0, rows, cols='id element x y z q')
+        + _frame(1, rows[:1], cols='id element x y z q')
+        + _frame(2, [], cols='id element x y z q')
+    )
     path = _write(text)
     paths = [path] + ([FIXTURE] if os.path.exists(FIXTURE) else [])
     try:
         for p in paths:
             for columns in (None, ('element', 'x', 'z'), ('x', 'q')):
                 for dtype in (np.float64, np.float32):
-                    r = parsers.DumpReader(p, columns=columns, dtype=dtype, max_frames=5)
+                    r = parsers.DumpReader(
+                        p, columns=columns, dtype=dtype, max_frames=5
+                    )
                     native = list(r)
                     r._native = None
                     ref = list(r)
@@ -302,11 +343,14 @@ def test_shell_load_skips_unused_columns_unless_asked():
     import numpy as np
     from _util import noninteractive
     from lammps_post.shell import LammpsPostShell
+
     rows = [r + (0.5, -0.5, 0.25) for r in REAX_ROWS]
     path = _write(_frame(0, rows, cols='id type q x y z vx vy vz'))
     try:
-        for opts, cols in (('', ['id', 'type', 'q', 'x', 'y', 'z']),
-                           ('--all-columns', ['id', 'type', 'q', 'x', 'y', 'z', 'vx', 'vy', 'vz'])):
+        for opts, cols in (
+            ('', ['id', 'type', 'q', 'x', 'y', 'z']),
+            ('--all-columns', ['id', 'type', 'q', 'x', 'y', 'z', 'vx', 'vy', 'vz']),
+        ):
             sh = LammpsPostShell()
             sh.state.output_dir = tempfile.mkdtemp(prefix='lkpr_test_')
             with noninteractive():
@@ -316,7 +360,9 @@ def test_shell_load_skips_unused_columns_unless_asked():
             assert s.ff_info['has_velocity'] is True
             fr = s.dump_frames[0]
             assert fr['atoms'].dtype == np.float64
-            assert np.array_equal(fr['atoms'][:, s.dump_col_idx['z']], [r[5] for r in rows])
+            assert np.array_equal(
+                fr['atoms'][:, s.dump_col_idx['z']], [r[5] for r in rows]
+            )
     finally:
         os.remove(path)
 
@@ -326,6 +372,7 @@ def test_layout_change_raises():
     if not have_numpy():
         skip('numpy not installed')
     from lammps_post.parsers import parse_dump
+
     rows_xyz = [r[:2] + r[3:] for r in REAX_ROWS]
     path = _write(_frame(0, REAX_ROWS) + _frame(100, rows_xyz, cols='id type x y z'))
     try:
