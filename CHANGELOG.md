@@ -12,6 +12,11 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Walltime and qdel no longer strand a run in scratch (REV-PREP-10)
+
+- Generated job scripts catch SIGTERM and SIGINT (walltime, `qdel`, Ctrl-C), stop LAMMPS with SIGTERM, wait for it and then copy the results back like any failed run, to `failed_<JOBID>` in the submit directory, exiting with LAMMPS's status. `run.log` keeps the lines written after the signal. Before, the script died at once and everything stayed in scratch with no message.
+- Generated LAMMPS inputs (ACE, ReaxFF 2010 and 2015) now write alternating restart files `restart_<label>.a` and `.b` every 10 ps of simulated time, so a killed run can be resumed. The final `write_restart` is unchanged.
+
 ### A symlinked input no longer fails a successful job (REV-PREP-9)
 
 - Generated job scripts no longer copy back staged inputs that the run left unchanged. A run directory whose potential, data, regions or input file is a symlink (for example one shared potential linked into every run of a matrix) used to end with "failed to copy results", exit 1 and the results left in scratch although LAMMPS succeeded; such runs now copy their results and exit 0, and the link is left as it is. A staged input that the run modified is still copied back, so a symlink at that name still stops the copy visibly. The failure archive is unchanged.

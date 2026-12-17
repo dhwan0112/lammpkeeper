@@ -22,6 +22,9 @@ from lammpkeeper.common.mapping import element_order
 # ═══════════════════════════════════════════════════════════════
 
 
+RESTART_INTERVAL_PS = 10.0
+
+
 def render_input_script(build, state):
     """Validate finite nonnegative ps durations, then select an oxidation protocol.
 
@@ -187,6 +190,8 @@ thermo          {s.get_thermo_interval()}
 thermo_style    custom {ff['thermo_fields']}
 thermo_modify   temp temp_mobile
 log             ${{label}}.log
+variable        restart_steps equal round({RESTART_INTERVAL_PS}/${{dt}})
+restart         ${{restart_steps}} restart_${{label}}.a restart_${{label}}.b
 
 dump            traj all custom {s.get_dump_interval()} traj_${{label}}.lammpstrj &
                 {ff['dump_fields']}
@@ -370,6 +375,8 @@ thermo          {s.get_thermo_interval()}
 thermo_style    custom {ff['thermo_fields']}
 thermo_modify   temp temp_mobile
 log             ${{label}}.log
+variable        restart_steps equal round({RESTART_INTERVAL_PS}*1000/${{dt}})
+restart         ${{restart_steps}} restart_${{label}}.a restart_${{label}}.b
 
 dump            traj all custom {s.get_dump_interval()} traj_${{label}}.lammpstrj &
                 {ff['dump_fields']}
@@ -489,7 +496,7 @@ LAMMPS_VARS="{lammps_vars}"
 CurrDir="${{PBS_O_WORKDIR:-$(pwd)}}"
 JOBID="${{PBS_JOBID:-local_$$}}"
 RUNLOG="$CurrDir/run.log"
-exec > >(tee -a "$RUNLOG") 2>&1
+exec > >(trap '' TERM; exec tee -i -a "$RUNLOG") 2>&1
 echo "=== 1. Environment ==="
 echo "Start: $(date)"
 echo "Host: $(hostname)"
@@ -538,8 +545,28 @@ for file in $required_files; do
 done
 cd "$tdir" || scratch_error "cannot enter scratch directory"
 echo "=== 3. LAMMPS Run: $(date) ==="
-mpirun -np "$NPROCS" "$LAMMPS_EXECUTABLE" $LAMMPS_VARS -in "$lammps_input_script"
-EXIT_CODE=$?
+SIGNAL_NAME=""
+SOLVER_PID=""
+forward_signal() {{
+    SIGNAL_NAME="$1"
+    echo "Signal $1 received at $(date): stopping LAMMPS, then copying results back"
+    if [ -n "$SOLVER_PID" ]; then kill -s TERM "$SOLVER_PID" 2>/dev/null; fi
+}}
+trap 'forward_signal TERM' TERM
+trap 'forward_signal INT' INT
+mpirun -np "$NPROCS" "$LAMMPS_EXECUTABLE" $LAMMPS_VARS -in "$lammps_input_script" &
+SOLVER_PID=$!
+while :; do
+    wait "$SOLVER_PID"
+    EXIT_CODE=$?
+    if [ -z "$SIGNAL_NAME" ] || ! kill -0 "$SOLVER_PID" 2>/dev/null; then break; fi
+done
+if [ -n "$SIGNAL_NAME" ]; then
+    wait "$SOLVER_PID" 2>/dev/null
+    LAST_STATUS=$?
+    if [ $LAST_STATUS -ne 127 ]; then EXIT_CODE=$LAST_STATUS; fi
+    echo "Interrupted by SIG$SIGNAL_NAME; restart_*.a/.b hold the latest periodic restart"
+fi
 echo "=== LAMMPS Done: $(date) | exit=$EXIT_CODE ==="
 echo "=== 4. Copy Results ==="
 if [ $EXIT_CODE -eq 0 ]; then
