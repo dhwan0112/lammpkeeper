@@ -511,8 +511,31 @@ def pre_commit(everything=False):
     return report(results)
 
 
+def pushed_tips(stdin_text):
+    zero = "0" * 40
+    return [parts[1] for parts in (line.split() for line in stdin_text.split("\n"))
+            if len(parts) == 4 and parts[1] != zero]
+
+
+def check_pushed_tree(stdin_text):
+    head = git("rev-parse", "HEAD").strip()
+    other = [sha for sha in pushed_tips(stdin_text) if sha != head]
+    if other:
+        print("pre-push: the tests run on the working tree, so push only the checked-out branch "
+              f"(pushed {', '.join(sha[:10] for sha in other)}, HEAD is {head[:10]})")
+        return False
+    dirty = [line for line in git("status", "--porcelain", "--untracked-files=no").split("\n") if line]
+    if dirty:
+        print("pre-push: tracked files are modified; commit or restore them so the tests see the pushed tree")
+        return False
+    return True
+
+
 def pre_push(stdin_text):
-    results = [("commits", check_commits(pushed_revisions(stdin_text)))]
+    results = [("pushed tree", check_pushed_tree(stdin_text))]
+    if not results[0][1]:
+        return report(results)
+    results.append(("commits", check_commits(pushed_revisions(stdin_text))))
     results.append(("python tests", run_python_tests()))
     results.append(("rust build+tests", run_rust_tests()))
     return report(results)

@@ -15,8 +15,11 @@ the two disagree, the stricter rule wins.
   <e1075536@u.nus.edu>`, with no co-author lines. This holds for subagents too.
 - Local machine (kramers): light checks only, such as single test modules, the
   fast `tests/run.py` and `cargo test` of `lkpr-rs`. Heavy work (`LKPR_SLOW=1`,
-  `/verify-lkpr full`, LAMMPS runs, benchmarks) runs on NSCC through PBS, and only
-  after its cost has been reported and the maintainer has approved it.
+  native and NumPy modes, `/verify-lkpr full`, LAMMPS runs, benchmarks) runs on
+  `dirac` or `planck` (AGENTS.md §4): at most half the cores for the whole `kim`
+  account, counting what already runs there, no `sudo`, work folders under the
+  home directory only. Stop at any step that needs a password, such as an NSCC
+  login.
 - Python: use `.venv/bin/python` (created with `pip install -e .[all,dev]`).
 - Before committing, run layer 1 yourself (`.venv/bin/python tools/check.py
   pre-commit`) and fix what it reports. Never use `--no-verify`.
@@ -30,8 +33,8 @@ Install the hooks once per clone: `.venv/bin/python tools/check.py hooks-install
 |---|---|---|---|
 | 1 | `pre-commit` hook | identity; no comments in added lines; staged Python compiles; ruff (E9, F63, F7, F82); shell scripts executable; shellcheck (severity warning); `cargo fmt --check` and `clippy -D warnings` for each crate the commit touches | `tools/check.py pre-commit [--all-crates]` |
 | 1 | `commit-msg` hook | identity; no co-author lines | `tools/check.py commit-msg <file>` |
-| 2 | `pre-push` hook | pushed commits carry only the maintainer's identity; fast `tests/run.py` with an isolated HOME; `cargo test` of `lkpr-rs`; `cargo build` of `native` | `tools/check.py pre-push` |
-| 3 | on approval | `LKPR_SLOW=1` suite, `/verify-lkpr full`, native-mode runs, on NSCC PBS | see `docs/agent/BACKLOG.md` NSCC records |
+| 2 | `pre-push` hook | the pushed tip is the checked-out `HEAD` with no modified tracked files; pushed commits carry only the maintainer's identity; fast `tests/run.py` with an isolated HOME; `cargo test` of `lkpr-rs`; `cargo build` of `native` | `tools/check.py pre-push` |
+| 3 | before a branch is offered for merge | `LKPR_SLOW=1` suite in NumPy and native mode, `/verify-lkpr full`, on `dirac` or `planck` | records in the item's devlog and `docs/agent/BACKLOG.md` |
 
 Merge commits made with `git merge` run `commit-msg` only; the commits they
 bring in were checked on their own branches. `tools/check.py comments --range
@@ -50,13 +53,15 @@ possible.
    `docs/waiting-for-user.md` as a question that says what is needed and what
    follows. That file also keeps the list of branches waiting for push and PR
    approval. Meanwhile keep working on what is not blocked.
-4. Nothing leaves this machine: no `git push`, no PR creation or merge, no GitHub
-   issues or comments, no releases, no tags, no credential handling. The
-   repository is public, so every push is a public push; pushes are approved by
-   the maintainer in batches.
+4. Nothing leaves this machine without the maintainer's batch approval: no
+   `git push`, no PR creation, no GitHub issues or comments. Never merge a PR,
+   release, tag or handle credentials. The repository is public, so every push
+   is a public push. Copying the checkout to dirac or planck for verification
+   is allowed.
 5. The human gates of AGENTS.md §8 stay in force: stop, record the question and
-   continue elsewhere. Stop before compute-heavy runs and report their expected
-   cost; preparing their inputs is fine.
+   continue elsewhere. Verification runs on dirac or planck within the limits
+   above need no approval; production LAMMPS runs and anything on NSCC are
+   reported with their expected cost first.
 
 ## Branches
 
@@ -76,4 +81,4 @@ once those PRs are merged, each feature PR shows only its own commits.
 | Shell scripts and hooks are executable and pass shellcheck | modes check (100755 in the index), `shellcheck --severity=warning` | `tools/check.py` |
 | Build and fast tests pass before a push | `pre-push` hook | `.githooks/pre-push`, `tests/run.py` |
 | Never `--no-verify` | instruction (git cannot forbid it) | this file |
-| Heavy computation only on NSCC after approval | instruction | this file, AGENTS.md §4 |
+| Heavy computation only on dirac or planck, at most half the cores | instruction | this file, AGENTS.md §4 |

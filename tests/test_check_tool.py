@@ -114,3 +114,10 @@ def test_pushed_revisions_cover_new_and_updated_refs():
     a, b = "a" * 40, "b" * 40
     stdin = f"refs/heads/x {a} refs/heads/x {zero}\nrefs/heads/y {a} refs/heads/y {b}\nrefs/heads/z {zero} refs/heads/z {b}\n"
     assert check.pushed_revisions(stdin) == [a, "--not", "--remotes", f"{b}..{a}"]
+
+
+def test_pushed_tips_skip_deleted_refs():
+    zero = "0" * 40
+    a, b = "a" * 40, "b" * 40
+    stdin = f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
+    assert check.pushed_tips(stdin) == [a]
