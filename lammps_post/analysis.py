@@ -756,6 +756,15 @@ def describe_frame_window(window):
             f"(steps {window['first_step']}\u2013{window['last_step']})")
 
 
+def describe_time_basis(basis):
+    text = f"dt_fs={float(basis['dt_fs']):g} fs ({basis['source']}"
+    if basis['source'] == 'guessed':
+        text += ', not confirmed by an input or log'
+    if basis.get('note'):
+        text += f": {basis['note']}"
+    return text + ')'
+
+
 def compute_oar(frames, col_idx, z_surf, dt_fs=0.25, o_type=2):
     """
     Compute the Oxygen Absorption Rate (OAR) over time.
