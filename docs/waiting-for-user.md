@@ -2,78 +2,94 @@
 
 The one place for questions only the maintainer can answer (`CLAUDE.md`,
 "Autonomous work", rule 3). Work continues on everything else meanwhile.
-Updated 2026-12-17 (second session of the day).
+Updated 2026-12-18.
+
+## Done on 2026-12-18 (answer "권장안으로 전부 진행", 04:25 KST)
+
+- PRs #101, #102, #67 and #103 merged in that order after the merged tree
+  passed layer 1 and the fast suite (838 / 0 / 2); `main` is `1a55908`.
+- The eight local branches were rebased onto `main` and pushed with one PR
+  each, plus the one-time `ruff format` branch (table below).
+- Pushing from a worktree showed that the pre-push hook passed git's
+  `GIT_DIR` to the tests, which made two verifier tests fail; fixed first
+  (PR #104), so every later PR sits on it.
+- Decisions recorded in `docs/decisions.tsv` (2026-12-18 rows): REV-ANALYSIS-12
+  rejection kept; no new `analyze msd` prompt options; §8 gate order D-1, D-2,
+  then REV-PREP-2/3/5/6/8; REV-UI-5, REV-REF-5, REV-IO-12 (warn only) and
+  GEN-8 (SPC/E water) as recommended. The previous session had left no
+  recommendation for the last four, so this session made and recorded one.
+- `Claude outputs/lkpr-issue-drafts-20261031.md` deleted.
 
 ## Waiting for your merges
 
-Pushed and ready; merging is your action. Suggested order:
+Pushed and checked by the pre-push hook (fast suite and Rust). Merge in this
+order; each PR targets `main` and shrinks to its own commits once the ones
+below it are merged.
 
-| PR | Branch | Tip | Note |
-|---|---|---|---|
-| #101 | `docs/no-comment-policy` | `22915a7` | strict no-comment rule; dirac/planck compute rule |
-| #102 | `fix/rev-test-5-tmp-root` | `0615046` | unchanged |
-| #67 | `fix/rev-ops-1-history-bounds` | `90a7be3` | docstrings/comments it added are removed |
-| #103 | `chore/agent-rules` | `e4839fa` | stacked on #101 and contains a merge of #102; shrinks to its own commits once those are merged |
+| PR | Branch | Item |
+|---|---|---|
+| #104 | `fix/tools-hook-test-env` | pre-push tests without the hook's `GIT_` variables; `.gitignore` matches a `.venv` symlink |
+| #105 | `fix/rev-pkg-1-latex-jinja2` | REV-PKG-1 |
+| #106 | `fix/rev-analysis-10-dt-provenance` | REV-ANALYSIS-10 (AUDIT B-2) |
+| #107 | `fix/rev-analysis-11-msd-comoving` | REV-ANALYSIS-11 (AUDIT B-1) |
+| #108 | `fix/rev-io-13-type-mass-mismatch` | REV-IO-13 |
+| #109 | `fix/rev-test-6-same-tick-rewrite` | REV-TEST-6 |
+| #110 | `fix/rev-analysis-12-log-timestep` | REV-ANALYSIS-12 |
+| #111 | `fix/rev-lint-1-ruff-f` | REV-LINT-1 |
+| #112 | `docs/waiting-20261217` | 2026-12-17 checkpoint |
+| #113 | `chore/ruff-format` | moved-comment rule, one-time `ruff format`, format check in layer 1 |
 
-## Branches waiting to be pushed (after the merges above)
+## Branches waiting for push approval (new work, 2026-12-18)
 
-One linear local stack on `local/integration`. Once the four PRs are merged,
-each branch is rebased onto the new `main` (never pushed before, so no
-force-push) and pushed with its own PR, as approved on 2026-12-17.
+Committed locally on top of `chore/ruff-format`, one item each, layer 1 and the
+touched test modules green. CLAUDE.md rule 4 keeps new pushes to batches you
+approve.
 
-| # | Branch | Tip | Item |
-|---|---|---|---|
-| 5 | `fix/rev-pkg-1-latex-jinja2` | `032e057` | REV-PKG-1, jinja2 for `export latex` |
-| 6 | `fix/rev-analysis-10-dt-provenance` | `1fd8d7a` | REV-ANALYSIS-10, AUDIT B-2 |
-| 7 | `fix/rev-analysis-11-msd-comoving` | `f603894` | REV-ANALYSIS-11, AUDIT B-1 |
-| 8 | `fix/rev-io-13-type-mass-mismatch` | `fd4401b` | REV-IO-13, issue draft 4 |
-| 9 | `fix/rev-test-6-same-tick-rewrite` | `e635213` | REV-TEST-6, same-tick dump rewrites |
-| 10 | `fix/rev-analysis-12-log-timestep` | `c220680` | REV-ANALYSIS-12, log timestep as session dt |
-| 11 | `fix/rev-lint-1-ruff-f` | `f5ea4fa` | REV-LINT-1 and the `_export_summary` dead branch |
-| 12 | `docs/waiting-20261217` | this file | BACKLOG checkpoint, roadmap header, this list |
+| # | Branch | Item |
+|---|---|---|
+| 1 | `fix/rev-prep-9-staged-input-links` | REV-PREP-9 = AUDIT D-1: a symlinked input no longer fails a successful run |
+| 2 | `fix/rev-prep-10-signal-copyback` | REV-PREP-10 = AUDIT D-2: SIGTERM/SIGINT copy results back; restart files every 10 ps |
+| 3 | `fix/rev-test-1-oracle-bounds` | REV-TEST-1: proven image ranges for the test oracles |
+| 4 | `fix/rev-ui-7-export-provenance` | REV-UI-7 = AUDIT C-2: exports record version, sources, species, surface, threshold |
+| 5 | `docs/answers-20261218` | the answers and delegated decisions above |
+| 6 | `fix/rev-prep-5-runlog-symlink` | REV-PREP-5: no job-log append through a `run.log` symlink |
+| 7 | `fix/rev-prep-8-exclusive-claim` | REV-PREP-8: noclobber claim of scratch and failure archive |
+| 8 | `fix/rev-prep-2-boundary-protocol` | REV-PREP-2: incompatible boundaries rejected |
+| 9 | `fix/rev-prep-6-o2-endpoints` | REV-PREP-6: O below the lower O wall rejected |
+| 10 | `fix/rev-prep-3-builder-parity` | REV-PREP-3: no-ASE slab equals ASE; data files record the builder (also AUDIT D-6) |
+| 11 | `fix/rev-ref-5-cif-case-seam` | REV-REF-5: case-insensitive CIF symmetry loops; sites merged by distance |
+| 12 | `fix/rev-ui-5-batch-recipes` | REV-UI-5: batch plots save and use recipes |
+| 13 | `docs/waiting-20261218` | this file and the BACKLOG checkpoint |
 
-Layer 3 on planck (Python 3.12, 4 cores of 96):
+Items 1, 2, 6, 7, 8, 9 and 10 change generated job scripts, inputs or
+structures under the §8 approval of 2026-12-18. Default structures and inputs
+are unchanged except the job-script hardening (items 1, 2, 6, 7), the restart
+lines (item 2) and the new comment line in data files (item 10).
+
+Layer 3 on planck (Python 3.12, NumPy 2.5.5, 1 thread per run):
 
 | Tip | NumPy `LKPR_SLOW=1` | native `LKPR_SLOW=1` | `/verify-lkpr full` | REV-TEST-6 loop (200×) |
 |---|---|---|---|---|
-| `bff98cb` (items 5–8) | 857 / 1 failed / 13 skipped | 871 / 0 / 0 | tests 870 / 1 failed, post PASS, prep PASS | native: 87 of 200 failed |
-| `e635213` (+ item 9) | 864 / 0 / 13 | 877 / 0 / 0 | all PASS (877 / 0 / 0) | native and NumPy: 200 of 200 pass |
-| `c220680` (+ item 10) | 876 / 0 / 13 | 889 / 0 / 0 | all PASS (889 / 0 / 0) | native and NumPy: 200 of 200 pass |
+| `2342d84` (items 1–10) | 919 / 2 failed / 14 skipped | 932 / 2 / 1 | tests 932 / 2 failed, post PASS, prep PASS | 200 of 200 both modes |
+| `cc159d8` (items 1–12, after two test fixes) | 932 / 0 / 14 | 945 / 0 / 1 | all PASS (945 / 0 / 1) | 200 of 200 both modes |
 
-The 13 NumPy-mode skips are native-only parity tests. The slow RDF/MSD goldens
-and the RDF oracle pass in both modes.
+The two failures on `2342d84` were test problems, fixed on their own branches
+before anything was pushed: a NumPy-tolerance assertion in the new
+`test_image_bounds` (planck's BLAS differs by 1.3e-8 Å on a 1e8 Å vector) and a
+writer stub in `test_species_session` without the fields REV-PREP-3 records.
+Skips: 13 native-only parity tests in NumPy mode, and the ruff format check
+because planck's environment has no ruff.
 
 ## Questions
 
-1. **Merge the four PRs above?** Follows: rebase and push items 5–12 with one PR each.
-2. **REV-ANALYSIS-12 behaviour change, please confirm.** Following ADR-0005's
-   candidate resolution, an input and a log that declare different timesteps or
-   unit styles now reject the second load (before: both loaded and the conflict
-   appeared only when a thermo plot was drawn). `test_session_metadata` was
-   changed to expect this. Recommended: keep. If you prefer a warning, the
-   change is local to `SessionState.effective_metadata`.
-3. **Interactive `analyze msd` prompt (REV-ANALYSIS-11).** Should the prompt ask
-   for `--frame comoving` and `--remove-com`? Recommended: no; keep them as
-   command options so the interactive default stays the lab frame. The first-frame
-   reference length and data-file-only masses stand as recommended.
-4. **Human-gated backlog items (AGENTS.md §8).** REV-PREP-2, -3, -5, -6, -8 and
-   AUDIT-20261104 D-1 (a symlink in the submit dir turns a successful run into a
-   failure) and D-2 (no walltime/SIGTERM handling in job scripts) change generated
-   inputs, structures or job scripts. Recommended first: D-1 and D-2, because they
-   decide whether finished HPC runs are kept. Which may proceed?
-5. **Open design decisions.** REV-UI-5 (should batch plots save and use
-   recipes?), REV-REF-5 (CIF case and seam scope), the REV-IO-12 policy (warn or
-   raise on non-increasing dump timesteps), GEN-8 (which non-Fe reference system;
-   needs a fixture, also a §8 gate).
-6. **`Claude outputs/lkpr-issue-drafts-20261031.md`** (untracked). All four drafts
-   are done. Recommended: delete it.
-
-Closed on 2026-12-17: NSCC verification (replaced by planck, results above), log
-timestep as session dt (done, item 10), prep-side mass override (not added).
+1. **Push items 1–13 above, one PR each?** Follows: the same procedure as
+   today (pre-push hook, PR per branch, merge order as listed).
+2. **GEN-8 fixture run.** The SPC/E water reference system needs one LAMMPS
+   run to produce its committed fixture (a few minutes on 4 planck cores,
+   estimated, not measured). It follows GEN-7 in the Phase 2 order, so it is
+   not started; say if it should go first.
 
 ## Not blocked, next in line
 
-- AUDIT-20261104 C-2: exports carry no reproduction metadata (code version, input
-  files, options).
-- REV-TEST-1: finite oracle bounds.
-- The one-time `ruff format` commit, after the open PRs are merged.
+- C-2 remainder: plots and exports overwrite existing files without notice.
+- GEN order (Phase 2) and the remaining P3 rows in `docs/agent/BACKLOG.md`.
