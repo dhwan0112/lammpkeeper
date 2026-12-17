@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Detect same-tick in-place dump rewrites (REV-TEST-6)
+
+- `DumpReader` no longer accepts an index or snapshot of the old content after a same-size in-place rewrite that keeps size, mtime and ctime unchanged (coarse kernel timestamps). A source signature taken within 2 s of the file modification time now also holds a blake2b content digest that every freshness check re-verifies; older files are not hashed. No parsed value changes; a racy source is read in full by each check until the first check made more than 2 s after its mtime, which verifies it once and then falls back to stat-only checks.
+
 ### Warn when types of one species have different data-file masses (REV-IO-13)
 
 - Loading a data file, input, dump or manifest now warns once (RuntimeWarning and a shell line) when the resolved species map groups several atom types under one label and their data-file Masses differ by more than 0.5 amu. The warning names the label, types and masses; for the ACE spin encoding it says Fe_down in the Mn slot should carry the Fe mass. No mass, species or analysis value changes; positional analyses are unaffected.
