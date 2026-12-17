@@ -571,6 +571,16 @@ copyback_path_safe() {{
     fi
     return 0
 }}
+staged_input_unchanged() {{
+    local name="$1" file
+    for file in $lammps_input_script $required_files; do
+        if [ "${{file##*/}}" = "$name" ]; then
+            [ -f "$tdir/$name" ] && [ ! -L "$tdir/$name" ] && cmp -s -- "$tdir/$name" "$CurrDir/$file"
+            return
+        fi
+    done
+    return 1
+}}
 COPY_OK=0
 if [ $DEST_READY -eq 1 ]; then
     # Trailing slashes and '/.' must not hide the named destination root link.
@@ -585,7 +595,14 @@ if [ $DEST_READY -eq 1 ]; then
     # Copy children, including hidden outputs, NOT the scratch root's attributes:
     # cp -a scratch/. DEST/ changes DEST's mode and may relax access permissions.
     shopt -s dotglob nullglob
-    outputs=("$tdir"/*)
+    outputs=()
+    for output in "$tdir"/*; do
+        if [ $EXIT_CODE -eq 0 ] && staged_input_unchanged "${{output##*/}}"; then
+            echo "  Unchanged staged input, not copied back: ${{output##*/}}"
+            continue
+        fi
+        outputs+=("$output")
+    done
     PREFLIGHT_OK=1
     if [ -L "$DEST" ] || [ ! -d "$DEST" ]; then
         echo "Error: unsafe copyback destination root (symlink or non-directory): $DEST"
