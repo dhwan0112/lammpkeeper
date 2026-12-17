@@ -121,3 +121,21 @@ def test_pushed_tips_skip_deleted_refs():
     a, b = "a" * 40, "b" * 40
     stdin = f"refs/heads/x {a} refs/heads/x {b}\nrefs/heads/z {zero} refs/heads/z {b}\n\n"
     assert check.pushed_tips(stdin) == [a]
+
+
+def test_pre_push_accepts_the_remote_and_url_git_passes():
+    calls = []
+    original = check.pre_push
+    check.pre_push = lambda stdin_text: calls.append(stdin_text) or 0
+    try:
+        import io
+        import sys
+        saved = sys.stdin
+        sys.stdin = io.StringIO("")
+        try:
+            assert check.main(["pre-push", "origin", "git@example.invalid:x/y.git"]) == 0
+        finally:
+            sys.stdin = saved
+    finally:
+        check.pre_push = original
+    assert calls == [""]
