@@ -163,6 +163,19 @@ class SessionState:
         """Return the session timestep in fs, or None when unresolved (display only)."""
         return self.ff_info['dt_fs']
 
+    def time_basis(self):
+        value = self.dt_fs
+        md = self.run_metadata
+        if 'dt' in self.manual_overrides:
+            return {'dt_fs': value, 'source': 'manual',
+                    'note': f"set dt; evidence: {self.manual_overrides['dt']['evidence']}"}
+        if md is None:
+            return {'dt_fs': value, 'source': 'guessed',
+                    'note': 'legacy session default; no trajectory metadata loaded'}
+        field = md.dt_fs
+        parts = [part for part in (field.source, field.note) if part]
+        return {'dt_fs': value, 'source': field.status, 'note': '; '.join(parts)}
+
     def effective_metadata(self, with_overrides=True):
         """Resolve trajectory metadata from the loaded input and dump heuristic.
 

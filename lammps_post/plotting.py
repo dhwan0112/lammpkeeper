@@ -785,6 +785,13 @@ def plot_pressure(log_data, output_dir, dpi=150, dt_fs=None,
     _save_fig(fig, os.path.join(output_dir, 'pressure_analysis.png'), dpi)
 
 
+def _time_label(data):
+    basis = data.get('time_basis') if isinstance(data, dict) else None
+    if basis and basis.get('source') == 'guessed':
+        return f"Time (ps; guessed dt_fs={float(basis['dt_fs']):g} fs)"
+    return 'Time (ps)'
+
+
 def plot_charge_evolution(data, output_dir, dpi=150, normalize=False, figsize=None):
     """
     Plot Fe charge evolution over time (ReaxFF only).
@@ -806,16 +813,16 @@ def plot_charge_evolution(data, output_dir, dpi=150, normalize=False, figsize=No
 
     a1.plot(data['time'], data['avg'], color=CLR['avg'], lw=2, label='Average')
     a1.plot(data['time'], data['max'], color=CLR['max'], ls='--', lw=1, alpha=0.6, label='Max')
-    a1.set(xlabel='Time (ps)', ylabel='Fe Charge (e)')
+    a1.set(xlabel=_time_label(data), ylabel='Fe Charge (e)')
     a1.legend()
 
     if normalize and 'frac_oxidized' in data:
         a2.plot(data['time'], data['frac_oxidized'] * 100, color=CLR['oxidized'], lw=2)
-        a2.set(xlabel='Time (ps)', ylabel='Oxidized Fe (%)',
+        a2.set(xlabel=_time_label(data), ylabel='Oxidized Fe (%)',
                title=f'Oxidized Fe Fraction (q > {thr:g} e)')
     else:
         a2.plot(data['time'], data['n_oxidized'], color=CLR['oxidized'], lw=2)
-        a2.set(xlabel='Time (ps)', ylabel=f'N(Fe, q > {thr:g})',
+        a2.set(xlabel=_time_label(data), ylabel=f'N(Fe, q > {thr:g})',
                title='Oxidized Fe Count')
 
     plt.tight_layout()
@@ -1024,16 +1031,16 @@ def plot_oar(data, output_dir, dpi=150, normalize=False, figsize=None):
     fig.suptitle('Oxygen Absorption')
 
     a1.plot(data['time'], data['oar'] * 100, color=CLR['oar'], lw=2)
-    a1.set(xlabel='Time (ps)', ylabel='OAR (%)',
+    a1.set(xlabel=_time_label(data), ylabel='OAR (%)',
            title='(a) Absorption Rate')
 
     if normalize:
         a2.plot(data['time'], data['oar'] * 100, color=CLR['ads'], lw=2)
-        a2.set(xlabel='Time (ps)', ylabel='O absorbed (%)',
+        a2.set(xlabel=_time_label(data), ylabel='O absorbed (%)',
                title='(b) Absorbed O Fraction')
     else:
         a2.plot(data['time'], data['n_absorbed'], color=CLR['ads'], lw=2)
-        a2.set(xlabel='Time (ps)', ylabel='N(O absorbed)',
+        a2.set(xlabel=_time_label(data), ylabel='N(O absorbed)',
                title='(b) Absorbed O Count')
 
     plt.tight_layout()
@@ -1057,7 +1064,7 @@ def plot_or(data, output_dir, dpi=150, figsize=None):
     thr = data.get('q_thr', Q_OXIDIZED_E)
     fig, ax = plt.subplots(figsize=figsize or (8, 5))
     ax.plot(data['time'], data['or'], color=CLR['avg'], lw=2)
-    ax.set(xlabel='Time (ps)', ylabel='Oxidation Rate',
+    ax.set(xlabel=_time_label(data), ylabel='Oxidation Rate',
            title=f'Fe Oxidation Rate (q > {thr:g})')
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'oxidation_rate.png'), dpi)
@@ -1089,25 +1096,25 @@ def plot_penetration(data, output_dir, dpi=150, normalize=False, figsize=None):
     t = data['time']
 
     axes[0].plot(t, sz - data['o_min_z'], color=CLR['avg'], lw=1)
-    axes[0].set(xlabel='Time (ps)', ylabel='Max Penetration Depth (Å)',
+    axes[0].set(xlabel=_time_label(data), ylabel='Max Penetration Depth (Å)',
                 title='(a) Penetration Depth')
 
     if normalize and 'frac_adsorbed' in data:
         axes[1].plot(t, data['frac_adsorbed'] * 100, color=CLR['ads'], lw=1, label='Below surface')
         axes[1].plot(t, data['frac_near_surface'] * 100, color=CLR['near'], lw=1, label='Near surface')
-        axes[1].set(xlabel='Time (ps)', ylabel='O atom fraction (%)',
+        axes[1].set(xlabel=_time_label(data), ylabel='O atom fraction (%)',
                     title='(b) Adsorbed O Fraction')
     else:
         axes[1].plot(t, data['n_adsorbed'], color=CLR['ads'], lw=1, label='Below surface')
         axes[1].plot(t, data['n_near_surface'], color=CLR['near'], lw=1, label='Near surface')
-        axes[1].set(xlabel='Time (ps)', ylabel='O atom count',
+        axes[1].set(xlabel=_time_label(data), ylabel='O atom count',
                     title='(b) Adsorbed O Count')
     axes[1].legend()
 
     frac = np.where(data['n_adsorbed'] + data['n_near_surface'] > 0,
                     data['n_adsorbed'] / (data['n_adsorbed'] + data['n_near_surface']) * 100, 0)
     axes[2].plot(t, frac, color=CLR['frac'], lw=1)
-    axes[2].set(xlabel='Time (ps)', ylabel='Fraction (%)',
+    axes[2].set(xlabel=_time_label(data), ylabel='Fraction (%)',
                 title='(c) Penetration Fraction')
 
     plt.tight_layout()
@@ -1162,12 +1169,12 @@ def plot_dissociation(data, output_dir, dpi=150, normalize=False, figsize=None):
     if normalize and 'frac_in_o2' in data:
         ax.plot(data['time'], data['frac_in_o2'] * 100, color=CLR['o2'], lw=1.5, label='O in O2 (%)')
         ax.plot(data['time'], data['frac_dissociated'] * 100, color=CLR['diss'], lw=1.5, label='Dissociated O (%)')
-        ax.set(xlabel='Time (ps)', ylabel='Fraction of total O (%)',
+        ax.set(xlabel=_time_label(data), ylabel='Fraction of total O (%)',
                title='O2 Dissociation (normalized)')
     else:
         ax.plot(data['time'], data['n_o2'], color=CLR['o2'], lw=1.5, label='O2 molecules')
         ax.plot(data['time'], data['n_dissociated'], color=CLR['diss'], lw=1.5, label='Dissociated O atoms')
-        ax.set(xlabel='Time (ps)', ylabel='Count',
+        ax.set(xlabel=_time_label(data), ylabel='Count',
                title='O2 Dissociation Tracking')
 
     ax.legend()
@@ -1201,13 +1208,13 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
                 color=CLR['down'], lw=1, label='Fe down / all Fe')
         if 'o_fraction' in data:
             a1.plot(t, data['o_fraction'] * 100, color=CLR['oar'], lw=1, label='O / all atoms')
-        a1.set(xlabel='Time (ps)', ylabel='Fraction (%; denominators in legend)',
+        a1.set(xlabel=_time_label(data), ylabel='Fraction (%; denominators in legend)',
                title='(a) Species Fractions (different denominators)')
     else:
         a1.plot(t, data['n_up'], color=CLR['up'], lw=1, label='Fe up (type 1)')
         a1.plot(t, data['n_down'], color=CLR['down'], lw=1, label='Fe down (type 2)')
         a1.plot(t, data['n_o'], color=CLR['oar'], lw=1, label='O (type 3)')
-        a1.set(xlabel='Time (ps)', ylabel='Count', title='(a) Species Count')
+        a1.set(xlabel=_time_label(data), ylabel='Count', title='(a) Species Count')
     a1.legend()
 
     a2.plot(t, data['up_fraction'], color=CLR['smooth'], lw=1)
@@ -1216,7 +1223,7 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
     a2.axhline(2 / 3, color=CLR['up'], ls=':', alpha=0.5,
                label='2:1 population (2/3; reversed encoding)')
     a2.axhline(0.5, color=CLR['down'], ls='--', alpha=0.5, label='Equal populations (1/2; order not established)')
-    a2.set(xlabel='Time (ps)', ylabel='Fe_up / (Fe_up + Fe_down)',
+    a2.set(xlabel=_time_label(data), ylabel='Fe_up / (Fe_up + Fe_down)',
            title='(b) Spin Up Fraction', ylim=(0, 1))
     a2.legend()
 
@@ -1240,7 +1247,7 @@ def plot_msd(data, species_name, output_dir, dpi=150, figsize=None):
 
     fig, ax = plt.subplots(figsize=figsize or (8, 5))
     ax.plot(data['time'], data['msd'], color=CLR['avg'], lw=1.5)
-    ax.set(xlabel='Time (ps)', ylabel=r'MSD (Å$^2$)',
+    ax.set(xlabel=_time_label(data), ylabel=r'MSD (Å$^2$)',
            title=f'Mean Square Displacement — {data.get("display_label", species_name)}')
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, f'msd_{species_name}.png'), dpi)
@@ -1540,7 +1547,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
         ax.plot(time, o_z[:, j], lw=0.5, alpha=0.4, color=CLR['O'])
     ax.plot(time, surface, color=CLR['Fe'], lw=2, ls='--', label='Fe surface')
     ax.plot(time, min_z, color=CLR['smooth'], lw=1.5, label='Deepest O')
-    ax.set(xlabel='Time (ps)', ylabel=r'$z$ (Å)',
+    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)',
            title='Individual O Atom Trajectories')
     ax.set_ylim(z_lo, z_hi)
     ax.legend()
@@ -1562,7 +1569,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     fig, ax = plt.subplots(figsize=figsize or (12, 6))
     im = ax.pcolormesh(time, z_centers, heatmap.T, cmap='hot_r', shading='auto')
     ax.plot(time, surface, color=CLR['Fe'], lw=1.5, ls='--', label='Fe surface')
-    ax.set(xlabel='Time (ps)', ylabel=r'$z$ (Å)',
+    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)',
            title='O Atom Density Kymograph')
     ax.legend(loc='upper right')
     plt.colorbar(im, ax=ax, label='O count per bin')
@@ -1616,14 +1623,14 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
             ax.axvline(cross_times[half_idx], color='grey', ls=':', alpha=0.5)
             ax.text(cross_times[half_idx], cumulative[half_idx] + 1,
                     f' t₅₀ = {cross_times[half_idx]:.0f} ps', fontsize=9)
-        ax.set(xlabel='Time (ps)', ylabel='Cumulative O atoms adsorbed',
+        ax.set(xlabel=_time_label(data), ylabel='Cumulative O atoms adsorbed',
                title=f'O Adsorption Timeline — {len(cross_times)}/{timeline_population} '
                      'initial O adsorbed')
         ax.set_ylim(bottom=0, top=max(timeline_population, len(cross_times)) + 2)
     else:
         ax.text(0.5, 0.5, 'No O atoms crossed the surface', transform=ax.transAxes,
                 ha='center', va='center', fontsize=12)
-        ax.set(xlabel='Time (ps)', ylabel='Cumulative O atoms adsorbed',
+        ax.set(xlabel=_time_label(data), ylabel='Cumulative O atoms adsorbed',
                title='O Adsorption Timeline')
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'o_adsorption_timeline.png'), dpi)
@@ -1647,7 +1654,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     ax.plot(time[t_idx], surface[t_idx], zs=0, zdir='z',
             color=CLR['Fe'], lw=1.5, ls='--', alpha=0.6)
 
-    ax.set(xlabel='Time (ps)', ylabel=r'$z$ (Å)', zlabel='O count')
+    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)', zlabel='O count')
     ax.set_title('O Penetration Profile (3D)')
     ax.view_init(elev=25, azim=-60)
     plt.tight_layout()
@@ -1689,7 +1696,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     ax.plot(time, mean_z, color=CLR['O'], lw=0.5, alpha=0.4)
     ax.plot(t_sm, sm_mean, color=CLR['smooth'], lw=1.5, label='Mean O $z$')
     ax.plot(time, surface, color=CLR['Fe'], ls='--', lw=1, label='Fe surface')
-    ax.set(xlabel='Time (ps)', ylabel=r'$z$ (Å)', title='(a) Mean O Position')
+    ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)', title='(a) Mean O Position')
     ax.legend()
 
     # (b) Fraction of O below surface (adsorption ratio)
@@ -1701,7 +1708,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     ax = axes[0, 1]
     ax.plot(time, frac_below * 100, color=CLR['oar'], lw=0.5, alpha=0.4)
     ax.plot(t_sm2, sm_frac * 100, color=CLR['smooth'], lw=1.5, label='Adsorption ratio')
-    ax.set(xlabel='Time (ps)', ylabel='Present O below surface (%)',
+    ax.set(xlabel=_time_label(data), ylabel='Present O below surface (%)',
            title='(b) Adsorption Ratio', ylim=(-2, None))
     ax.legend()
 
@@ -1710,7 +1717,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
     ax.plot(time, std_z, color=CLR['press'], lw=0.5, alpha=0.4)
     sm_spread, t_sm3 = _smooth(std_z)
     ax.plot(t_sm3, sm_spread, color=CLR['smooth'], lw=1.5, label='O $z$ spread (σ)')
-    ax.set(xlabel='Time (ps)', ylabel=r'σ$_z$ (Å)',
+    ax.set(xlabel=_time_label(data), ylabel=r'σ$_z$ (Å)',
            title='(c) O Distribution Width')
     ax.legend()
 
@@ -1738,7 +1745,7 @@ def plot_penetration_profile(data, output_dir, dpi=150, figsize=None,
             t_model = np.linspace(0, t_rel[-1], 200)
             ax.plot(t_model + t_onset, A * np.sqrt(t_model), color=CLR['press'],
                     ls=':', lw=1.5, label=f'√t guide: d={A:.1f}√t')
-    ax.set(xlabel='Time (ps)', ylabel='Depth (Å)',
+    ax.set(xlabel=_time_label(data), ylabel='Depth (Å)',
            title='(d) Max Penetration Depth')
     ax.legend()
 
@@ -1805,7 +1812,7 @@ def plot_penetration_trend(data, output_dir, dpi=150, figsize=None):
     ax.plot(t, data['max_depth_raw'], color=CLR['avg'], lw=0.5, alpha=0.3)
     ax.plot(t, data['max_depth'], color=CLR['avg'], lw=2, label='Max depth')
     ax.set_ylabel('Depth (Å)')
-    ax.set_xlabel('Time (ps)')
+    ax.set_xlabel(_time_label(data))
     ax.set_title('(c) Maximum Penetration Depth', fontsize=11)
     ax.legend(loc='upper left')
 

@@ -52,7 +52,7 @@ from lammpkeeper.common.mapping import (
 
 from lammps_post.analysis import (
     analyze_charge_evolution, analyze_charge_z, compute_rdf, compute_oar,
-    describe_frame_window,
+    describe_frame_window, describe_time_basis,
     compute_or, analyze_penetration, analyze_penetration_trend,
     compute_density_profile,
     detect_o2_dissociation, analyze_spin_evolution, analyze_msd,
@@ -1947,6 +1947,17 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             s.dump_frames, s.dump_col_idx,
             species_type=species_type, species_name=species_name)
 
+    def _annotate_time_basis(self, result):
+        if not isinstance(result, dict) or not result:
+            return result
+        basis = self.state.time_basis()
+        result['time_basis'] = basis
+        if basis['source'] == 'guessed':
+            print(C.warn(f"  Time axis uses a guessed dt_fs = {basis['dt_fs']:g} fs "
+                         f"({basis['note']}); times and rates scale with it. Load an input "
+                         "with units and timestep, or use 'set dt <fs>' to supply the real timestep."))
+        return result
+
     def _analyze_charge(self, opts):
         """Cache Fe-group charge/oxidized counts using the session fs step and e cutoff."""
         self.state.cache.pop('charge', None)
@@ -1957,7 +1968,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         result = analyze_charge_evolution(
             s.dump_frames, s.dump_col_idx,
             dt_fs=s.dt_fs, q_thr=s.q_threshold, fe_type=s._guess_fe_types())
-        s.cache['charge'] = result
+        s.cache['charge'] = self._annotate_time_basis(result)
         if result:
             progress_msg(f"Final avg Fe charge: {result['avg'][-1]:.4f} e")
             progress_msg(f"Oxidized Fe (q>{s.q_threshold}): {result['n_oxidized'][-1]}")
@@ -2140,7 +2151,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         progress_msg(f"Computing OAR (surface z = {z_surf:.1f} A)...")
         result = compute_oar(s.dump_frames, s.dump_col_idx,
                              z_surf=z_surf, dt_fs=s.dt_fs, o_type=o_type)
-        s.cache['oar'] = result
+        s.cache['oar'] = self._annotate_time_basis(result)
         progress_msg(f"Final OAR: {result['oar'][-1]:.4f} ({result['n_absorbed'][-1]} O atoms absorbed)")
         print(C.ok("  Done. Use 'plot oar' to visualize."))
 
@@ -2154,7 +2165,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         result = compute_or(s.dump_frames, s.dump_col_idx,
                             dt_fs=s.dt_fs, q_thr=s.q_threshold,
                             fe_type=s._guess_fe_types())
-        s.cache['or'] = result
+        s.cache['or'] = self._annotate_time_basis(result)
         if result:
             progress_msg(f"Final OR: {result['or'][-1]:.4f}")
         print(C.ok("  Done. Use 'plot or' to visualize."))
@@ -2171,7 +2182,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         progress_msg(f"Computing O penetration (surface z = {sz:.1f} A)...")
         result = analyze_penetration(s.dump_frames, s.dump_col_idx,
                                      surface_z=sz, dt_fs=s.dt_fs, o_type=o_type)
-        s.cache['penetration'] = result
+        s.cache['penetration'] = self._annotate_time_basis(result)
         if len(result['o_min_z']) > 0:
             depth = sz - result['o_min_z'][-1]
             progress_msg(f"Max penetration depth: {depth:.2f} A")
@@ -2189,7 +2200,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         progress_msg(f"Computing penetration trends (surface z = {sz:.1f} A)...")
         result = analyze_penetration_trend(s.dump_frames, s.dump_col_idx,
                                            surface_z=sz, dt_fs=s.dt_fs, o_type=o_type)
-        s.cache['penetration_trend'] = result
+        s.cache['penetration_trend'] = self._annotate_time_basis(result)
         if result:
             progress_msg(f"Final adsorption ratio: {result['adsorption_ratio'][-1]*100:.1f}%")
             progress_msg(f"Smoothing window: {result['window']} frames")
@@ -2277,7 +2288,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         progress_msg(f"Detecting O2 pairs (pbc={pbc} from {pbc_src})...")
         result = detect_o2_dissociation(s.dump_frames, s.dump_col_idx,
                                         dt_fs=s.dt_fs, o_type=o_type, pbc=pbc)
-        s.cache['dissociation'] = result
+        s.cache['dissociation'] = self._annotate_time_basis(result)
         if len(result['n_o2']) > 0:
             progress_msg(f"Initial O2: {result['n_o2'][0]}, Final O2: {result['n_o2'][-1]}")
             progress_msg(f"Dissociated O atoms: {result['n_dissociated'][-1]}")
@@ -2323,7 +2334,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             raise ValueError(mismatch)
         progress_msg("Computing spin evolution...")
         result = analyze_spin_evolution(s.dump_frames, s.dump_col_idx, dt_fs=s.dt_fs)
-        s.cache['spin'] = result
+        s.cache['spin'] = self._annotate_time_basis(result)
         progress_msg(f"Final Fe_up fraction: {result['up_fraction'][-1]:.3f}")
         print(C.ok("  Done. Use 'plot spin' to visualize."))
 
@@ -2390,7 +2401,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         if result is not None:
             result['label'] = species_name
             result['display_label'] = display_name
-        s.cache[cache_key] = result
+        s.cache[cache_key] = self._annotate_time_basis(result)
         if result and len(result['msd']) > 0:
             progress_msg(f"Final MSD: {result['msd'][-1]:.2f} A^2")
         print(C.ok(f"  Done. Use 'plot msd' to visualize."))
@@ -3468,7 +3479,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             if result is None:
                 print(C.warn("  No O atoms found in trajectory."))
                 return
-            s.cache['penetration_profile'] = result
+            s.cache['penetration_profile'] = self._annotate_time_basis(result)
             progress_msg(f"Tracked {result['n_o']} O atoms across {len(result['time'])} frames")
             progress_msg(f"Adsorbed: {len(result['cross_times'])}/{result['n_o']} O atoms crossed surface")
 
@@ -3934,21 +3945,19 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
     @staticmethod
     def _export_header_lines(data):
-        """Provenance lines written as comments above exported tables.
-
-        RDF results carry their frame window (which frames were averaged) and,
-        only when r_max exceeds it, the nearest-image limit r_complete
-        (REV-ANALYSIS-7). Other results export without a header, as before.
-        """
-        window = data.get('frame_window') if isinstance(data, dict) else None
-        if not window:
+        if not isinstance(data, dict):
             return []
-        from lammps_post.analysis import describe_frame_window, rdf_incomplete_from
-        lines = [f'frame_window: {describe_frame_window(window)}']
-        limit = rdf_incomplete_from(data)
-        if limit is not None:
-            lines.append(f'r_complete: {limit:g} Å; g(r) beyond counts nearest images only '
-                         '(undercounted)')
+        lines = []
+        window = data.get('frame_window')
+        if window:
+            from lammps_post.analysis import describe_frame_window, rdf_incomplete_from
+            lines.append(f'frame_window: {describe_frame_window(window)}')
+            limit = rdf_incomplete_from(data)
+            if limit is not None:
+                lines.append(f'r_complete: {limit:g} Å; g(r) beyond counts nearest images only '
+                             '(undercounted)')
+        if data.get('time_basis'):
+            lines.append(f"time_basis: {describe_time_basis(data['time_basis'])}")
         return lines
 
     def _export_latex(self, what, fname):
@@ -4021,6 +4030,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         lines.append(f"  {k}: {v}")
                     elif k == 'frame_window' and isinstance(v, dict):
                         lines.append(f"  {k}: {describe_frame_window(v)}")
+                    elif k == 'time_basis' and isinstance(v, dict):
+                        lines.append(f"  {k}: {describe_time_basis(v)}")
             elif isinstance(data, dict):
                 for k, v in data.items():
                     lines.append(f"  {k}: {v}")
