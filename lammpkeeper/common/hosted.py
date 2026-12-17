@@ -39,11 +39,6 @@ def _replace_buffer(entries):
 
 
 def load_history_bounded(path, limit=HISTORY_LENGTH):
-    """Load `path` into a cleared readline buffer, keeping only the newest `limit`.
-
-    A missing or unreadable file yields an empty buffer. readline still reads
-    the whole file once; only the resident buffer and later writes are bounded.
-    """
     readline.clear_history()
     readline.set_history_length(limit)
     try:
@@ -74,10 +69,6 @@ class HostedShellMixin:
     _detached_entries = None
 
     def _setup_history(self, histfile):
-        """Replace the process-global history; standalone shells save it at exit.
-
-        A host takes over buffer swapping after setting ``_host``.
-        """
         global _buffer_owner
         self.histfile = os.path.expanduser(histfile)
         if readline is None or not history_enabled():
@@ -100,16 +91,11 @@ class HostedShellMixin:
     def _run_exit_save(self):
         try:
             self._save_history_if_standalone()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             print(f"lkpr: could not save history {self.histfile}: {exc!r}",
                   file=sys.stderr)
 
     def _save_history_if_standalone(self):
-        """Persist this shell's own history for a standalone shell, honoring opt-out.
-
-        Hosted sessions swap the process-global readline buffer themselves;
-        writing it from an atexit callback would mix the shells' commands.
-        """
         # Hosted shells share readline with lkpr, which swaps history per shell.
         if self._host is None and readline is not None and history_enabled():
             live = None

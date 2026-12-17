@@ -289,7 +289,6 @@ def test_lkpr_menu_startup_buffer_bounded_to_limit_keeping_newest():
 
 
 def test_bounded_load_round_trips_backslash_and_unicode_entries():
-    # GNU readline history files have no newline escape; only single-line entries round-trip.
     _require_readline()
     from lammpkeeper.common.hosted import load_history_bounded
     with _patched_home() as home, _keep_readline():
