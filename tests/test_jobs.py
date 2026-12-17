@@ -7,7 +7,6 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from unittest.mock import patch
@@ -88,8 +87,7 @@ def _assert_stopped(pid):
 
 def _cli(root, args, raw=None, timeout=10):
     """Run the public module router outside the checkout with isolated history."""
-    env = dict(os.environ, HOME=str(root / 'home'), TMPDIR='/tmp/opencode',
-               PYTHONPATH=_util.REPO_ROOT)
+    env = dict(os.environ, HOME=str(root / 'home'), PYTHONPATH=_util.REPO_ROOT)
     return subprocess.run([sys.executable, '-m', 'lammpkeeper', 'run'] + args,
                           input=raw, capture_output=True, text=True, cwd=root,
                           env=env, timeout=timeout)
@@ -100,7 +98,7 @@ def test_local_job_real_backend_parity_and_snapshot_isolation():
     _util.require_numpy()
     from lammpkeeper.execution import execute_request
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         path = Path(tmp) / 'input.log'
         path.write_text('units metal\nrun 2\nStep Temp\n0 2\n1 4\n2 6\n')
         request = _request(path)
@@ -132,7 +130,7 @@ def test_default_interpreter_committed_fixture_parity_and_foreign_child_versions
     assert snapshot['state'] == 'succeeded', snapshot
     assert snapshot['backend_response'] == expected
     assert snapshot['interpreter']['source'] == 'sys.executable'
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         handshake = ("cap['provenance']['python_version'] = 'different-child-python'\n"
                      "cap['provenance']['numpy_version'] = 'different-child-numpy'")
@@ -147,7 +145,7 @@ def test_default_interpreter_committed_fixture_parity_and_foreign_child_versions
 def test_interpreter_precedence_missing_empty_and_no_fallback():
     """Honor explicit/env/default selection and retain failures instead of retrying."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root)
         with patch.dict(os.environ, {'LKPR_PYTHON': fake}):
@@ -171,7 +169,7 @@ def test_interpreter_precedence_missing_empty_and_no_fallback():
 def test_interpreter_symlink_launch_path_is_not_dereferenced():
     """Preserve a real Python symlink path, including virtualenv-style bin paths."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         binary = root / 'venv with spaces' / 'bin' / 'python'
         binary.parent.mkdir(parents=True)
@@ -188,7 +186,7 @@ def test_interpreter_symlink_launch_path_is_not_dereferenced():
 def test_submission_freezes_request_cwd_environment_and_path_lookup():
     """Use one frozen context for both children despite later caller mutation."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         work = root / 'work'
         work.mkdir()
@@ -220,7 +218,7 @@ def test_submission_freezes_request_cwd_environment_and_path_lookup():
 def test_relative_interpreter_is_relative_to_caller_not_job_cwd():
     """Resolve an explicit relative executable before switching the child directory."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         (root / 'work').mkdir()
         _fake(root, name='python-local')
@@ -250,7 +248,7 @@ def test_handshake_rejects_incompatible_or_incomplete_backend_before_execution()
                "cap['status'] = 'failed'; cap['result'] = None; cap['error'] = {'code': 'missing', 'message': 'missing backend'}",
                "os.write(1, b'not a backend'); sys.exit(1)"]
     for change in changes:
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             fake = _fake(root, handshake=change)
             snapshot = start_job(_request(), python=fake).wait(5)
@@ -277,7 +275,7 @@ def test_result_rejects_foreign_versions_identity_status_exit_and_provenance():
                "response.update(status='failed', result=None, error={'code': 'x', 'message': 'x'}); print(json.dumps(response), flush=True); sys.exit(0)",
                "response.update(status='failed', result=None, error={'code': 'x', 'message': 'x'}); print(json.dumps(response), flush=True); sys.exit(2)"]
     for change in changes:
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             snapshot = start_job(_request(), python=_fake(root, execution=change)).wait(5)
             assert snapshot['state'] == 'failed', (change, snapshot)
@@ -292,7 +290,7 @@ def test_strict_output_json_rejects_duplicates_nonfinite_utf8_and_extra_values()
                b'{"x": 1e9999}', b'{}\n{}', b'\xff', b'[]', b'null', b'']
     for phase in ('handshake', 'execution'):
         for raw in outputs:
-            with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+            with _util.scratch_dir() as tmp:
                 root = Path(tmp)
                 code = 'os.write(1, ' + repr(raw) + '); sys.exit(0)'
                 snapshot = start_job(_request(), python=_fake(root, **{phase: code})).wait(5)
@@ -304,7 +302,7 @@ def test_strict_output_json_rejects_duplicates_nonfinite_utf8_and_extra_values()
 def test_genuine_failed_backend_envelope_and_error_are_preserved():
     """Retain a validated exit-1 failure without converting it to transport success."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         code = "response.update(status='failed', result=None, error={'code': 'invalid_input', 'message': 'synthetic input rejected'})"
         snapshot = start_job(_request(), python=_fake(root, execution=code)).wait(5)
@@ -317,7 +315,7 @@ def test_genuine_failed_backend_envelope_and_error_are_preserved():
 def test_backend_error_code_cleanup_failed_does_not_forge_cleanup_failure():
     """Report a backend 'cleanup_failed' code as the backend's error; cleanup stays complete (REV-EXEC-1)."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         code = "response.update(status='failed', result=None, error={'code': 'cleanup_failed', 'message': 'backend-side text'})"
         snapshot = start_job(_request(), python=_fake(root, execution=code)).wait(5)
@@ -334,7 +332,7 @@ def test_cli_error_after_job_start_cancels_job_and_is_not_invalid_request():
     """Cancel the live job on a post-start CLI error; never claim a pre-submission failure (REV-EXEC-2)."""
     from lammpkeeper import jobs
     real_print = print
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, execution='signal.pause()')
         request = root / 'request.json'
@@ -372,7 +370,7 @@ def test_large_legal_response_is_read_completely_after_child_exit():
             "_dumps = json.dumps\n"
             "json.dumps = lambda *a, **k: ' ' * 900000 + _dumps(*a, **k)")
     delays = [0.5, 0.4]
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         def stalling_read(fd, size):
             """Stall after the first two data reads of the execution phase.
@@ -391,7 +389,7 @@ def test_large_legal_response_is_read_completely_after_child_exit():
         assert snapshot['backend_response'] is not None
     # Without the injected stall: repeated unstalled runs must never fail.
     for index in range(20):
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             snapshot = jobs.start_job(_request(), python=_fake(Path(tmp), execution=code)).wait(10)
             assert snapshot['state'] == 'succeeded', (index, snapshot['error'])
 
@@ -404,7 +402,7 @@ def test_stdout_held_open_after_exit_gets_accurate_bounded_diagnostic():
     code = ("grand = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'],"
             " start_new_session=True)\n"
             "(root / 'grand.pid').write_text(str(grand.pid))")
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         try:
             began = time.monotonic()
@@ -427,7 +425,7 @@ def test_child_crash_and_non_executable_import_failure_are_visible():
     """Map sudden process death and interpreter import failure to local failure."""
     from lammpkeeper.jobs import start_job
     for phase in ('handshake', 'execution'):
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             code = 'os.kill(os.getpid(), signal.SIGKILL)'
             snapshot = start_job(_request(), python=_fake(root, **{phase: code})).wait(5)
@@ -435,7 +433,7 @@ def test_child_crash_and_non_executable_import_failure_are_visible():
             assert snapshot['error']['code'] == 'child_crash', snapshot
             assert snapshot['backend_response'] is None
             _assert_stopped(int((root / (phase + '.started')).read_text()))
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         wrapper = root / 'missing backend python'
         wrapper.write_text('#!' + sys.executable + '\n' +
@@ -460,7 +458,7 @@ def test_stdout_and_stderr_limits_fail_bounded_without_pipe_deadlock():
              "for _ in range(40):\n    os.write(1, b'x' * 32768)\n    os.write(2, b'y' * 32768)"]
     for phase in ('handshake', 'execution'):
         for code in codes:
-            with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+            with _util.scratch_dir() as tmp:
                 root = Path(tmp)
                 start = time.monotonic()
                 snapshot = start_job(_request(), python=_fake(root, **{phase: code})).wait(5)
@@ -474,7 +472,7 @@ def test_stdout_and_stderr_limits_fail_bounded_without_pipe_deadlock():
 def test_large_stderr_before_stdin_read_and_bounded_request_do_not_deadlock():
     """Pump output before the backend consumes a request larger than a pipe buffer."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake="os.write(2, b'h' * 262144)",
                      before_read="os.write(2, b'e' * 262144)")
@@ -489,7 +487,7 @@ def test_large_stderr_before_stdin_read_and_bounded_request_do_not_deadlock():
 def test_request_byte_bound_and_unsupported_platform_fail_without_spawning():
     """Enforce the shared byte limit and refuse missing process-group guarantees."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root)
         with patch('lammpkeeper.jobs.execution.MAX_REQUEST_BYTES', 32):
@@ -509,7 +507,7 @@ def test_timeout_validation_and_wait_limit_does_not_cancel():
         snapshot = start_job(_request(), timeout=timeout).wait(0)
         assert snapshot['state'] == 'failed', (timeout, snapshot)
         assert snapshot['backend_response'] is None
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake='signal.pause()')
         job = start_job(_request(), python=fake, timeout=10)
@@ -542,7 +540,7 @@ def test_overall_timeout_includes_handshake_and_execution_and_reaps():
              ('execution', 3.0, {'handshake': 'time.sleep(1.5)',
                                  'execution': 'signal.pause()'}, 4.4))
     for phase, timeout, code, bound in cases:
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             fake = _fake(root, **code)
             started = time.monotonic()
@@ -563,7 +561,7 @@ def test_cancel_both_phases_idempotence_and_terminal_snapshot_immutability():
     """Accept owner cancellation once and publish no stale success after cleanup."""
     from lammpkeeper.jobs import start_job
     for phase in ('handshake', 'execution'):
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             job = start_job(_request(), python=_fake(root, **{phase: 'signal.pause()'}))
             _await_file(root / (phase + '.started'))
@@ -585,7 +583,7 @@ def test_cancel_kills_ignoring_descendants_that_hold_pipes_after_leader_exit():
     descendant = ("import os, pathlib, signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                   "pathlib.Path(%r).write_text(str(os.getpid())); signal.pause()")
     for phase in ('handshake', 'execution'):
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             child_code = descendant % str(root / 'descendant.pid')
             code = ("signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
@@ -599,7 +597,7 @@ def test_cancel_kills_ignoring_descendants_that_hold_pipes_after_leader_exit():
             assert snapshot['state'] == 'cancelled', snapshot
             _assert_stopped(descendant_pid)
             _assert_stopped(int((root / (phase + '.started')).read_text()))
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         child_code = descendant % str(root / 'descendant.pid')
         code = ("subprocess.Popen([" + repr(sys.executable) + ", '-c', " + repr(child_code) + "])\n"
@@ -620,7 +618,7 @@ def test_leader_pid_is_reserved_until_last_group_signal_then_fully_reaped():
         if info is not None:
             observed.append(process.pid)
         return original(process, sig)
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         with patch('lammpkeeper.jobs._signal_group', side_effect=observe_signal):
             snapshot = jobs.start_job(_request(), python=_fake(root)).wait(5)
@@ -638,7 +636,7 @@ def test_leader_pid_is_reserved_until_last_group_signal_then_fully_reaped():
 def test_cancellation_deadline_race_and_late_success_cannot_change_terminal_state():
     """Linearize cancellation before deadline and reject cancellation after expiry."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake='signal.pause()')
         job = start_job(_request(), python=fake, timeout=10)
@@ -647,7 +645,7 @@ def test_cancellation_deadline_race_and_late_success_cannot_change_terminal_stat
             job._deadline = time.monotonic() - 1
             job.cancel()
         assert job.wait(5)['state'] == 'timed_out'
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         job = start_job(_request(), python=_fake(root, handshake='signal.pause()'))
         _await_file(root / 'handshake.started')
@@ -664,7 +662,7 @@ def test_cancel_or_timeout_before_result_commit_discards_validated_success():
     from lammpkeeper import jobs
     original = jobs._validate_result
     for action in ('cancel', 'timeout'):
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             reached = threading.Event()
             release = threading.Event()
@@ -694,7 +692,7 @@ def test_cancel_or_timeout_before_result_commit_discards_validated_success():
 def test_overall_deadline_is_not_reset_between_child_phases():
     """Check the same captured deadline survives discovery and operation startup."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake="while not (root / 'release').exists():\n    time.sleep(0.005)",
                      execution='signal.pause()')
@@ -716,7 +714,7 @@ def test_invalid_request_is_reused_validation_and_never_spawns():
     invalid = [None, {}, dict(_request(), protocol_version=True),
                dict(_request(), operation_version=2), dict(_request(), parameters={'x': 1})]
     for request in invalid:
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             snapshot = start_job(request, python=_fake(root)).wait(0)
             assert snapshot['state'] == 'failed', snapshot
@@ -729,7 +727,7 @@ def test_invalid_request_is_reused_validation_and_never_spawns():
 def test_concurrent_jobs_have_unique_ids_even_for_same_request_identity():
     """Keep lifecycle ownership independent from reusable scientific request IDs."""
     from lammpkeeper.jobs import start_job
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root)
         jobs = [start_job(_request(), python=fake) for _ in range(3)]
@@ -741,7 +739,7 @@ def test_concurrent_jobs_have_unique_ids_even_for_same_request_identity():
 
 def test_cli_one_json_snapshot_events_stderr_and_structured_argument_errors():
     """Keep final stdout machine-readable on success, failure and invalid options."""
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root)
         proc = _cli(root, ['--request', '-', '--python', fake, '--events'], json.dumps(_request()))
@@ -770,13 +768,12 @@ def test_cli_one_json_snapshot_events_stderr_and_structured_argument_errors():
 
 def test_cli_ctrl_c_cancels_owned_job_and_emits_final_snapshot():
     """Handle SIGINT with bounded process-group cleanup and final JSON exit 130."""
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, execution='signal.pause()')
         request_path = root / 'request.json'
         request_path.write_text(json.dumps(_request()))
-        env = dict(os.environ, HOME=str(root / 'home'), TMPDIR='/tmp/opencode',
-                   PYTHONPATH=_util.REPO_ROOT)
+        env = dict(os.environ, HOME=str(root / 'home'), PYTHONPATH=_util.REPO_ROOT)
         # A runner started in the background of a non-interactive shell (`cmd &`)
         # inherits SIGINT=SIG_IGN, and Python then keeps ignoring Ctrl-C, so the
         # signal below would never arrive (REV-TEST-3). Simulate a terminal
@@ -805,7 +802,7 @@ def test_cli_ctrl_c_cancels_owned_job_and_emits_final_snapshot():
 def test_cli_ctrl_c_during_submission_does_not_lose_the_started_handle():
     """Defer interruption across thread creation and assignment to avoid orphan work."""
     from lammpkeeper import jobs
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake='signal.pause()')
         path = root / 'request.json'
@@ -840,7 +837,7 @@ def test_cancel_and_timeout_retain_cleanup_failure_without_stale_success():
     original = jobs._cleanup
     for phase in ('handshake', 'execution'):
         for action in ('cancel', 'timeout'):
-            with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+            with _util.scratch_dir() as tmp:
                 root = Path(tmp)
                 fake = _fake(root, **{phase: 'signal.pause()'})
                 def fail_confirmation(process):
@@ -905,7 +902,7 @@ def test_cleanup_group_signal_errors_are_bounded_and_reaping_is_still_attempted(
 def test_cleanup_oserror_is_retained_in_snapshot_after_cancellation():
     """Preserve OS cleanup diagnostics even when cancellation sets the primary error."""
     from lammpkeeper import jobs
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         original = jobs._cleanup
         def fail_os_confirmation(process):
@@ -934,14 +931,14 @@ def test_fingerprint_rejects_non_ascii_or_invalid_signed_decimal_strings():
                  ('inode', '\u0661'), ('device', '\uff11'),
                  ('inode', ''), ('device', '--1')]
     for field, value in malformed:
-        with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+        with _util.scratch_dir() as tmp:
             root = Path(tmp)
             code = "response['provenance']['input_fingerprint'][%r] = %r" % (field, value)
             snapshot = jobs.start_job(_request(), python=_fake(root, execution=code)).wait(5)
             assert snapshot['state'] == 'failed', (field, value, snapshot)
             assert snapshot['error']['code'] == 'invalid_response', snapshot
             assert snapshot['backend_response'] is None
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         code = "response['provenance']['input_fingerprint']['mtime_ns'] = '-1'"
         snapshot = jobs.start_job(_request(), python=_fake(root, execution=code)).wait(5)
@@ -951,7 +948,7 @@ def test_fingerprint_rejects_non_ascii_or_invalid_signed_decimal_strings():
 def test_cli_ctrl_c_cleanup_wait_timeout_emits_honest_nonterminal_json():
     """Emit exit-130 JSON without falsely completing a supervisor still in cleanup."""
     from lammpkeeper import jobs
-    with tempfile.TemporaryDirectory(dir='/tmp/opencode') as tmp:
+    with _util.scratch_dir() as tmp:
         root = Path(tmp)
         fake = _fake(root, handshake='signal.pause()')
         request_path = root / 'request.json'
