@@ -74,19 +74,21 @@ Rules while getting there:
 
 ## 5. Code conventions
 
-- **No comments in code (maintainer, 2026-12-02; replaces the 2026-10-30
-  logging-and-comments rule):** do not write comments or docstrings in code.
-  Record reasons and history only in Git: commit messages and PR descriptions.
-  Only these are allowed:
-  - license headers;
-  - contract docstrings of public API that is used outside its module;
-  - the source of a formula and the unit convention it uses;
-  - external constraints that we cannot change (LAMMPS formats, scheduler or
-    third-party behavior).
+- **No comments in code (maintainer, 2026-12-17; replaces the 2026-10-30
+  logging-and-comments rule and the 2026-12-02 exception list):** do not write
+  comments or docstrings, doc comments included, in code, tests, tools, scripts
+  or configuration files. The only exception is a shebang line. Lint
+  suppressions (`# noqa`, `# type: ignore`, `#[allow(...)]`,
+  `# shellcheck disable=...`) count as comments and are not allowed either.
+  Record reasons and history in commit messages, PR descriptions and
+  `docs/decisions.tsv`; Markdown documents such as devlogs, ADRs and handoffs
+  are welcome.
 
-  Do not write implementation commentary, change history, step-by-step test
-  explanations or test docstrings; tests do not need docstrings. Do not delete
-  existing comments in bulk. Apply the rule to the code you change.
+  The rule applies to every line you add or change. Existing comments and
+  docstrings are not deleted in bulk; when a change touches a line inside an
+  existing comment or docstring, remove that comment or docstring rather than
+  editing it. The pre-commit hook enforces this on the staged diff (see
+  `CLAUDE.md`).
 - **Runtime logging:** execution/lifecycle work keeps bounded diagnostic and
   state-event logs; machine stdout stays protocol-only.
 - Indentation: **4 spaces everywhere** (PEP 8). This is what the code uses. The

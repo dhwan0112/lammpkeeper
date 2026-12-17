@@ -110,6 +110,8 @@ as `703185b`. Direct main pushes remain gated.
 
 ## DOC-ALL · P3 · English maintenance comments across every source file — `done (PR #16, merged 2026-10-27)`
 
+> **Superseded (2026-12-17):** the maintainer's no-comment rule (AGENTS.md §5) replaces this item's goal. The record below is historical; its *Done when* is not a current requirement and must not be re-checked.
+
 Maintainer explicitly requested every code file, then selected **all files,
 functions/classes and major logic** (not every execution line), in **English**.
 The branch is based on verified audit PR #15 (`f62f0a4`), not a merge to main.
@@ -399,6 +401,8 @@ main is `c845ef2` (PR #74).
 - **Review table: 53 done, 9 open.** Open rows unchanged: REV-PREP-2, REV-PREP-3, REV-PREP-5, REV-PREP-6, REV-PREP-8 (AGENTS.md §8 gate), REV-UI-5, REV-OPS-1 (part 2), REV-TEST-1, REV-REF-5.
 - **Untriaged, no rows yet:** `AUDIT-20261104.md` P2 B-1, B-2, C-2, D-1, D-2 (D-1/D-2 under the §8 gate).
 - **Follow-up still open:** the unreachable `elif` in `shell.py` `_export_summary`.
+
+**Checkpoint (2026-12-17, policy tightened by the maintainer):** the 2026-12-02 exception list below is withdrawn. No comments or docstrings at all in added or changed lines, doc comments and lint suppressions included; only a shebang line is allowed (AGENTS.md §5). Existing comments and docstrings stay until the code around them changes. The DOC-ALL and REVIEW-20261028 "every definition has a docstring" completion checks and the per-checkpoint "0 missing" scans are historical and no longer apply.
 
 **Checkpoint (2026-12-02, policy change by the maintainer):** main is `60b4e08` (PR #100). Documentation only; no code changes.
 
