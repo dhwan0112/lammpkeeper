@@ -12,6 +12,11 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Packaging (REV-PKG-1)
+
+- The `post` and `all` extras now install `jinja2`, which pandas needs for
+  `export latex`. Without it the export failed with an ImportError.
+
 ### Bounded and per-instance shell history (REV-OPS-1)
 
 - Shell history: history files are now loaded bounded to the newest 2000
