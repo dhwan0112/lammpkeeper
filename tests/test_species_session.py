@@ -528,8 +528,19 @@ def test_species_session_generated_proxy_labels_agree_in_every_source_order():
             o2_positions=np.array([[3, 1, 1]]),
             box=(0, 20, 0, 20, 0, 20),
             regions={'n_fixed_layers': 1, 'n_thermostat_layers': 1, 'n_nve_layers': 1},
+            builder='test stub',
         )
-        prep = SimpleNamespace(ff=FF_PRESETS['ace'], surface='100', nx=1, ny=1, nz=3)
+        prep = SimpleNamespace(
+            ff=FF_PRESETS['ace'],
+            surface='100',
+            nx=1,
+            ny=1,
+            nz=3,
+            seed=1,
+            o2_bond=1.21,
+            o2_separation=3.0,
+            vacuum=35.0,
+        )
         _quiet(lambda: write_data_file(build, prep, str(root / 'generated.data')))
         _input(root / 'run.in', raw)
         _dump(root / 'run.dump', raw)
