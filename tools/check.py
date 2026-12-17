@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import tokenize
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -274,22 +275,74 @@ def diff_and_reader(commit_range):
         base, _, head = commit_range.partition("..")
         head = head or "HEAD"
         diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR", base, head)
-        return diff, lambda path: git("show", f"{head}:{path}")
+        return diff, lambda path: git("show", f"{head}:{path}"), lambda path: previous_text(base, path)
     diff = git("diff", "--cached", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=AMR")
-    return diff, lambda path: git("show", f":{path}")
+    return diff, lambda path: git("show", f":{path}"), lambda path: previous_text("HEAD", path)
+
+
+def previous_text(revision, path):
+    result = run(["git", "show", f"{revision}:{path}"])
+    return result.stdout if result.returncode == 0 else ""
+
+
+def whole_line_key(line, reason):
+    return reason, re.sub(r"\s+", "", line)
+
+
+def comment_text_key(line, reason):
+    at = line.find("#") if reason == "comment" else -1
+    return whole_line_key(line[at:] if at >= 0 else line, reason)
+
+
+def python_code_signature(text):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)):
+            node.value.value = " ".join(node.value.value.split())
+    return ast.dump(tree)
+
+
+def only_layout_changed(kind, old_text, new_text):
+    if kind != "python" or not old_text:
+        return False
+    signature = python_code_signature(old_text)
+    return signature is not None and signature == python_code_signature(new_text)
+
+
+def new_comment_lines(kind, old_text, new_text, changed):
+    scan = SCANNERS[kind]
+    key_of = comment_text_key if only_layout_changed(kind, old_text, new_text) else whole_line_key
+    old_lines = old_text.split("\n")
+    pool = Counter(key_of(old_lines[number - 1], reason)
+                   for number, reason in scan(old_text).items()
+                   if 0 < number <= len(old_lines)) if old_text else Counter()
+    new_lines = new_text.split("\n")
+    found = {}
+    for number, reason in sorted(scan(new_text).items()):
+        if number != 0 and number not in changed:
+            continue
+        key = key_of(new_lines[number - 1], reason) if 0 < number <= len(new_lines) else None
+        if key is not None and pool[key] > 0:
+            pool[key] -= 1
+            continue
+        found[number] = reason
+    return found
 
 
 def comment_findings(commit_range=None):
-    diff, read = diff_and_reader(commit_range)
+    diff, read, read_previous = diff_and_reader(commit_range)
     findings = []
     for path, lines in sorted(added_lines(diff).items()):
         text = read(path)
         kind = kind_of(path, text)
         if kind is None:
             continue
-        for number, reason in sorted(SCANNERS[kind](text).items()):
-            if number == 0 or number in lines:
-                findings.append(f"{path}:{number}: {reason}")
+        for number, reason in new_comment_lines(kind, read_previous(path), text, lines).items():
+            findings.append(f"{path}:{number}: {reason}")
     return findings
 
 

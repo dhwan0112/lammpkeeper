@@ -102,6 +102,35 @@ def test_added_lines_parse_unified_zero_diff():
     assert check.added_lines(diff) == {"x.py": {4, 5, 11}}
 
 
+def test_reformatted_existing_comments_are_not_new():
+    old = "x=1 # keep\ndef f():\n    '''doc'''\n    return foo(a, b)  # split\n"
+    new = (
+        "x = 1  # keep\n"
+        "def f():\n"
+        "    '''doc'''\n"
+        "    return foo(\n"
+        "        a, b\n"
+        "    )  # split\n"
+    )
+    assert check.new_comment_lines("python", old, new, {1, 4, 5, 6}) == {}
+
+
+def test_changed_code_beside_an_existing_comment_is_still_flagged():
+    old = "x = 1  # keep\n"
+    assert check.new_comment_lines("python", old, "x = 2  # keep\n", {1}) == {1: "comment"}
+    assert check.new_comment_lines("python", old, "x = 1  # keep\ny = 2  # keep\n", {2}) == {2: "comment"}
+    assert check.new_comment_lines("python", "", "y = 2  # new\n", {1}) == {1: "comment"}
+
+
+def test_moved_comment_text_must_match_exactly():
+    old = "x = 1  # keep\n"
+    assert check.new_comment_lines("python", old, "x = 1  # kept\n", {1}) == {1: "comment"}
+    assert check.new_comment_lines("python", old, "x = 1\n# keep\n", {2}) == {}
+    rust_old = "let a = 1; // note\n"
+    assert check.new_comment_lines("rust", rust_old, "let a  =  1;  // note\n", {1}) == {}
+    assert check.new_comment_lines("rust", rust_old, "let a = 1; // other\n", {1}) == {1: "comment"}
+
+
 def test_co_author_lines_are_rejected_outside_git_comment_lines():
     assert not check.check_message("fix: x\n\nCo-Authored-By: Someone <a@b>\n")
     assert not check.check_message("fix: x\n\nco-authored-by:Someone <a@b>\n")
