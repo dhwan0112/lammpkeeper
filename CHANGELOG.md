@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### CIF symmetry loops in any case; sites deduplicated by distance (REV-REF-5)
+
+- `parse_cif` reads symmetry-operation loops whatever the case of `loop_` and the tag names. Symmetry-generated sites of one element now count as the same site when they are less than 0.01 Å apart (minimum image), so duplicates across the cell boundary no longer survive; two sites between 0.01 and 0.5 Å apart raise an error naming both instead of being kept or merged by rounding. Built-in reference crystals are unchanged.
+
 ### Builds without ASE match ASE, and data files record how they were built (REV-PREP-3)
 
 - Without ASE, the Fe(100) slab is now laid out exactly like ASE's `bcc100` (same lateral origin, atom order and cell), so one seed gives one structure whichever path built it; structures built with ASE are unchanged. Generated data files carry a new comment line naming the builder (ASE version or the manual path), the structure seed and the O2 bond, separation and vacuum.

@@ -120,16 +120,17 @@ def test_expand_symmetry_rejects_before_generating_any_site():
 
     asym = [('Fe', [0, 0, 0]), ('O', [0.25, 0.25, 0.25])]
     good = ['x, y, z', 'x+1/2, y+1/2, z+1/2']
-    atoms = _expand_symmetry(asym, good)
+    cell = np.eye(3) * 5.0
+    atoms = _expand_symmetry(asym, good, cell)
     assert [e for e, _ in atoms] == ['Fe', 'Fe', 'O', 'O']
     np.testing.assert_allclose(
         [p for _, p in atoms],
         [[0, 0, 0], [0.5, 0.5, 0.5], [0.25, 0.25, 0.25], [0.75, 0.75, 0.75]],
     )
     for bad in (['x, y, z', 'garbage, y, z'], ['x, x, z'], ['x, y, z', 'x,y']):
-        _raises(lambda: _expand_symmetry(asym, bad), 'symmetry operation')
+        _raises(lambda: _expand_symmetry(asym, bad, cell), 'symmetry operation')
     # Wrapping still happens after a valid translation beyond the cell.
-    wrapped = _expand_symmetry([('X', [0.9, 0.9, 0.9])], ['x+1/2, y-1, z+2'])
+    wrapped = _expand_symmetry([('X', [0.9, 0.9, 0.9])], ['x+1/2, y-1, z+2'], cell)
     np.testing.assert_allclose(wrapped[0][1], [0.4, 0.9, 0.9])
 
 
@@ -148,7 +149,8 @@ def test_builtin_crystals_are_unchanged():
     rows = sorted((e, round(f[0], 4), round(f[1], 4), round(f[2], 4)) for e, f in atoms)
     # Digest of the sorted, rounded expansion recorded on main before REV-REF-3.
     assert hashlib.sha256(repr(rows).encode()).hexdigest()[:16] == 'dc6fbe479ee2a0c1'
-    assert _expand_symmetry(_hematite_asym, _hematite_symops) == atoms
+    cell = CRYSTAL_DB['Fe2O3']['cell']
+    assert _expand_symmetry(_hematite_asym, _hematite_symops, cell) == atoms
     assert len(_hematite_symops) == 36
 
 

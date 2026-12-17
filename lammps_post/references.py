@@ -244,44 +244,43 @@ def _apply_symop(symop_str, frac):
     return rotation @ np.asarray(frac, dtype=float) + translation
 
 
-def _expand_symmetry(asym_atoms, symops):
-    """
-    Expand asymmetric unit atoms using symmetry operations.
-    Remove duplicate element/position keys after rounding each wrapped
-    fractional component to three decimal places. This is quantized equality,
-    not a Cartesian-distance tolerance or a nearest-image neighbor test.
-    Returns list of (element, [fx, fy, fz]) with coordinates wrapped to [0, 1).
+DUPLICATE_SITE_A = 0.01
+MIN_SITE_SEPARATION_A = 0.5
+_NEIGHBOUR_SHIFTS = np.array(
+    [(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)], dtype=float
+)
 
-    Keep elements in the key so coincident sites of different species are not
-    merged. Preserve the first generated representative in traversal order;
-    site occupancies and disorder alternatives are not resolved here.
-    Rounding occurs after modulo wrapping: values close to 1 and 0 can still
-    have distinct keys across the periodic seam, while nearby interior sites
-    may collapse into one key. Neither behavior measures site separation in Å.
-    """
-    # Parse every operator before generating any site, so a malformed
-    # operation rejects the whole expansion instead of a partial cell.
+
+def _expand_symmetry(asym_atoms, symops, cell):
     parsed = [_parse_symop(op) for op in symops]
+    cell = np.asarray(cell, dtype=float)
     all_atoms = []
-    seen = set()
-
+    kept = {}
     for elem, frac in asym_atoms:
         frac = np.asarray(frac, dtype=float)
         for rotation, translation in parsed:
-            new_frac = rotation @ frac + translation
-            # Wrap to [0, 1)
-            new_frac = new_frac % 1.0
-            # Round for duplicate detection
-            key = (
-                elem,
-                round(new_frac[0], 3),
-                round(new_frac[1], 3),
-                round(new_frac[2], 3),
-            )
-            if key not in seen:
-                seen.add(key)
-                all_atoms.append((elem, new_frac.tolist()))
-
+            new_frac = (rotation @ frac + translation) % 1.0
+            previous = kept.get(elem)
+            if previous is not None:
+                delta = new_frac - previous
+                delta -= np.round(delta)
+                images = delta[:, None, :] + _NEIGHBOUR_SHIFTS[None, :, :]
+                distances = np.linalg.norm(images @ cell, axis=2).min(axis=1)
+                nearest = int(np.argmin(distances))
+                if distances[nearest] < DUPLICATE_SITE_A:
+                    continue
+                if distances[nearest] < MIN_SITE_SEPARATION_A:
+                    raise ValueError(
+                        f'symmetry-generated {elem} sites {previous[nearest].tolist()} '
+                        f'and {new_frac.tolist()} are {distances[nearest]:.4f} A apart: '
+                        f'closer than {MIN_SITE_SEPARATION_A} A but not the same site '
+                        f'(within {DUPLICATE_SITE_A} A); disorder or inconsistent '
+                        'coordinates are not supported'
+                    )
+                kept[elem] = np.vstack([previous, new_frac])
+            else:
+                kept[elem] = new_frac[None, :]
+            all_atoms.append((elem, new_frac.tolist()))
     return all_atoms
 
 
@@ -359,10 +358,11 @@ _hematite_symops = [
     '-y+1/3, -x+2/3, z+1/2+2/3',
 ]
 _hematite_asym = [('Fe', [0.0, 0.0, 0.3553]), ('O', [0.3059, 0.0, 0.25])]
+_hematite_cell = _hexagonal_cell(5.038, 13.772)
 CRYSTAL_DB['Fe2O3'] = {
     'name': 'α-Fe₂O₃ (hematite)',
-    'cell': _hexagonal_cell(5.038, 13.772),
-    'atoms': _expand_symmetry(_hematite_asym, _hematite_symops),
+    'cell': _hematite_cell,
+    'atoms': _expand_symmetry(_hematite_asym, _hematite_symops, _hematite_cell),
 }
 
 # ── Fe3O4 magnetite (Fd-3m, origin choice 2) ──
@@ -819,7 +819,7 @@ def parse_cif(source):
     for tag in ['_symmetry_equiv_pos_as_xyz', '_space_group_symop_operation_xyz']:
         symop_pattern = re.compile(
             rf'loop_\s*(?:_\S+\s*)*{re.escape(tag)}\s*((?:(?!loop_|_[a-z]).*\n?)*)',
-            re.MULTILINE,
+            re.MULTILINE | re.IGNORECASE,
         )
         m = symop_pattern.search(cif_text)
         if m:
@@ -880,7 +880,7 @@ def parse_cif(source):
 
     # Only explicit operations (or the P1 identity established above) define
     # full-cell positions; an asymmetric unit must not masquerade as a full cell.
-    expanded = _expand_symmetry(asym_atoms, symops)
+    expanded = _expand_symmetry(asym_atoms, symops, cell)
 
     return {
         'name': name.strip("'\""),
