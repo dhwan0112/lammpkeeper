@@ -47,7 +47,7 @@ Out of scope: log units becoming session units (the unit guess is untouched), pe
 
 ## Docstrings removed
 
-The docstrings of `parse_log`, `SessionState.effective_metadata` and `LammpsPostShell._load_source` were deleted under the no-comment rule because the change touched or falsified them (the return schema gained `timestep`; the metadata resolution gained the log layer; the log is no longer metadata-inert). Their content is partly in docs/code-reference and the ADR; restoring it as Markdown is a follow-up.
+The docstrings of `parse_log`, `SessionState.effective_metadata` and `LammpsPostShell._load_source` were deleted under the no-comment rule because the change touched or falsified them (the return schema gained `timestep`; the metadata resolution gained the log layer; the log is no longer metadata-inert). The resolution rules of `effective_metadata` are kept in the section below; the parse_log return schema and the load rules are covered by ADR-0005 and this devlog.
 
 ## Metadata resolution rules after this change
 
