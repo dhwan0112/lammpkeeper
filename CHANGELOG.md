@@ -12,6 +12,46 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Log timestep supplies the session dt_fs (REV-ANALYSIS-12)
+
+- After `load log`, a log that echoes supported units and one numeric timestep now sets the session `dt_fs` as explicit evidence when no input script gives one. Time axes of dump analyses (spin, charge, MSD and the other time-dependent results) therefore use the log's timestep instead of the dump heuristic (for example 1 fs instead of the guessed 0.25 fs for the ACE examples); `time_basis` reports source `explicit` with the log path, units and timestep. If a loaded input (or input plus dump units) declares a different timestep or different units, the load that creates the conflict is rejected with a message naming both sources and the previous session is kept; equal values are accepted in any load order. Logs with variable, unresolved or missing timestep or units add nothing, and the shell says why. `set dt` still wins and is labelled manual; unloading the log restores the input value or the legacy guess. Results cached under the old dt are cleared on load and unload.
+
+### Detect same-tick in-place dump rewrites (REV-TEST-6)
+
+- `DumpReader` no longer accepts an index or snapshot of the old content after a same-size in-place rewrite that keeps size, mtime and ctime unchanged (coarse kernel timestamps). A source signature taken within 2 s of the file modification time now also holds a blake2b content digest that every freshness check re-verifies; older files are not hashed. No parsed value changes; a racy source is read in full by each check until the first check made more than 2 s after its mtime, which verifies it once and then falls back to stat-only checks.
+
+### Warn when types of one species have different data-file masses (REV-IO-13)
+
+- Loading a data file, input, dump or manifest now warns once (RuntimeWarning and a shell line) when the resolved species map groups several atom types under one label and their data-file Masses differ by more than 0.5 amu. The warning names the label, types and masses; for the ACE spin encoding it says Fe_down in the Mn slot should carry the Fe mass. No mass, species or analysis value changes; positional analyses are unaffected.
+
+### Optional comoving MSD frame and COM removal (REV-ANALYSIS-11)
+
+- `analyze_msd` accepts `frame='lab'|'comoving'`, `remove_com` and `masses`.
+  `comoving` removes affine scaling of an orthogonal variable box by taking
+  displacements in fractional coordinates; `remove_com` subtracts the
+  mass-weighted drift of all atoms using per-type masses and refuses to guess
+  missing ones. The shell exposes `analyze msd --frame comoving --remove-com`
+  (masses come from a loaded data file). Results carry `msd_convention`,
+  written as a header line by `export csv`, `latex` and `summary` and shown in
+  the plot title when not the default. Defaults stay the lab frame without COM
+  removal, so existing values and goldens are unchanged; the result dict gains
+  the `msd_convention` key.
+
+### Time-axis provenance for guessed dt_fs (REV-ANALYSIS-10)
+
+- Cached time-dependent results (charge, OAR, OR, penetration, penetration
+  trend and profile, O2 dissociation, spin, MSD) now carry `time_basis`
+  (`dt_fs`, `source` explicit/guessed/manual, `note`). `export csv`, `latex`
+  and `summary` record it, as for the RDF frame window. When dt_fs is a
+  dump-heuristic guess the shell prints a warning and plots mark the time axis
+  as guessed. Values and the analysis function signatures are unchanged;
+  CSV and LaTeX exports of these results gain a leading comment line.
+
+### Packaging (REV-PKG-1)
+
+- The `post` and `all` extras now install `jinja2`, which pandas needs for
+  `export latex`. Without it the export failed with an ImportError.
+
 ### Bounded and per-instance shell history (REV-OPS-1)
 
 - Shell history: history files are now loaded bounded to the newest 2000

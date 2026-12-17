@@ -449,10 +449,16 @@ def python_for_tests():
     return str(local) if local.exists() else sys.executable
 
 
+def hook_test_environment(**overrides):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.pop("LKPR_SLOW", None)
+    env.update(overrides)
+    return env
+
+
 def run_python_tests():
     with tempfile.TemporaryDirectory() as home:
-        env = dict(os.environ, HOME=home)
-        env.pop("LKPR_SLOW", None)
+        env = hook_test_environment(HOME=home)
         result = subprocess.run([python_for_tests(), "tests/run.py"], cwd=ROOT, env=env,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
     summary = result.stdout.strip().split("\n")[-1] if result.stdout.strip() else ""
@@ -465,7 +471,7 @@ def run_python_tests():
 
 def run_rust_tests():
     ok = True
-    env = dict(os.environ, LKPR_PYTHON=python_for_tests())
+    env = hook_test_environment(LKPR_PYTHON=python_for_tests())
     for crate in RUST_CRATES:
         args = ["test"] if crate == "rust/lkpr-rs" else ["build"]
         result = run(["cargo", *args], cwd=ROOT / crate, env=env)

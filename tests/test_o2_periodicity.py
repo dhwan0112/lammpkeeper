@@ -249,7 +249,8 @@ def _shell(boundary, input_boundary, surface_z):
     shell.state = SimpleNamespace(
         dump_frames=frames, dump_col_idx=COL, dt_fs=2,
         input_config={'boundary': input_boundary} if input_boundary else None,
-        surface_z=surface_z, cache={}, _guess_o_type=lambda: {4, 7})
+        surface_z=surface_z, cache={}, _guess_o_type=lambda: {4, 7},
+        time_basis=lambda: {'dt_fs': 2, 'source': 'explicit', 'note': ''})
     return shell
 
 
@@ -279,7 +280,9 @@ def test_o2_shell_routes_dump_input_and_surface_periodicity():
                 shell._analyze_dissociation([])
         assert call.call_count == 1
         assert shell.state.cache['rdf'] == 'keep'
-        assert shell.state.cache['dissociation'] == {'n_o2': [], 'n_dissociated': []}
+        assert shell.state.cache['dissociation'] == {
+            'n_o2': [], 'n_dissociated': [],
+            'time_basis': {'dt_fs': 2, 'source': 'explicit', 'note': ''}}
 
 
 def test_o2_shell_failed_computation_invalidates_only_dissociation_cache():
