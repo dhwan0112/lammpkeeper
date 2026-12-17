@@ -1,0 +1,116 @@
+import importlib.util
+from pathlib import Path
+
+_PATH = Path(__file__).resolve().parent.parent / "tools" / "check.py"
+_SPEC = importlib.util.spec_from_file_location("lkpr_check_tool", _PATH)
+check = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(check)
+
+
+def test_python_comments_and_docstrings_are_found_but_shebang_and_strings_are_not():
+    text = (
+        "#!/usr/bin/env python3\n"
+        "def f():\n"
+        "    \"\"\"Doc.\"\"\"\n"
+        "    s = '# not a comment'\n"
+        "    return s  # trailing\n"
+        "class C:\n"
+        "    '''two\n"
+        "    lines'''\n"
+        "x = 1  # noqa: F401\n"
+    )
+    found = check.python_comment_lines(text)
+    assert sorted(found) == [3, 5, 7, 8, 9]
+
+
+def test_python_syntax_error_is_reported():
+    found = check.python_comment_lines("def f(:\n    pass\n")
+    assert found and all("syntax" in reason or "tokenize" in reason for reason in found.values())
+
+
+def test_rust_comments_strings_chars_and_lifetimes():
+    text = (
+        "/// doc\n"
+        "fn f<'a>(s: &'a str) -> char {\n"
+        "    let u = \"http://x\";\n"
+        "    let r = r#\"a \"// b\" c\"#;\n"
+        "    let c = '/';\n"
+        "    let q = '\\'';\n"
+        "    /* one\n"
+        "       /* nested */ still */\n"
+        "    let b = b\"//\";\n"
+        "    '/' // tail\n"
+        "}\n"
+        "#[allow(dead_code)]\n"
+        "//! inner\n"
+    )
+    found = check.rust_comment_lines(text)
+    assert sorted(found) == [1, 7, 8, 10, 12, 13]
+    assert found[12] == "lint suppression"
+
+
+def test_shell_comments_skip_shebang_quotes_parameters_and_heredocs():
+    text = (
+        "#!/bin/sh\n"
+        "echo \"# quoted\" '# single'\n"
+        "n=$#; m=${#n}\n"
+        "echo hi # tail\n"
+        "cat <<'EOF'\n"
+        "# inside heredoc\n"
+        "don't break quoting\n"
+        "EOF\n"
+        "# real\n"
+        "a=x#y\n"
+    )
+    found = check.shell_comment_lines(text)
+    assert sorted(found) == [4, 9]
+
+
+def test_toml_and_yaml_comments():
+    toml = 'a = "# no"\nb = 1 # yes\n# full\nc = """\n# in string\n"""\n'
+    assert sorted(check.toml_comment_lines(toml)) == [2, 3]
+    yaml = "a: '# no'\nb: c # yes\n# full\nurl: http://x#frag\n"
+    assert sorted(check.yaml_comment_lines(yaml)) == [2, 3]
+
+
+def test_kind_detection():
+    assert check.kind_of("a/b.py", "") == "python"
+    assert check.kind_of("x.rs", "") == "rust"
+    assert check.kind_of(".githooks/pre-commit", "#!/bin/sh") == "shell"
+    assert check.kind_of("script", "#!/usr/bin/env bash\n") == "shell"
+    assert check.kind_of("script", "#!/usr/bin/env python3\n") == "python"
+    assert check.kind_of("tests/fixtures/x.py", "") is None
+    assert check.kind_of("README.md", "") is None
+
+
+def test_added_lines_parse_unified_zero_diff():
+    diff = (
+        "diff --git a/x.py b/x.py\n"
+        "--- a/x.py\n"
+        "+++ b/x.py\n"
+        "@@ -3,0 +4,2 @@\n"
+        "+a\n"
+        "+b\n"
+        "@@ -9 +11 @@\n"
+        "-c\n"
+        "+d\n"
+        "@@ -20,2 +22,0 @@\n"
+        "diff --git a/gone.py b/gone.py\n"
+        "--- a/gone.py\n"
+        "+++ /dev/null\n"
+    )
+    assert check.added_lines(diff) == {"x.py": {4, 5, 11}}
+
+
+def test_co_author_lines_are_rejected_outside_git_comment_lines():
+    assert not check.check_message("fix: x\n\nCo-Authored-By: Someone <a@b>\n")
+    assert not check.check_message("fix: x\n\nco-authored-by:Someone <a@b>\n")
+    assert check.check_message("fix: x\n\n# Co-Authored-By: template line\n")
+    assert check.check_message("fix: mention co-authored-by in prose\n")
+
+
+def test_pushed_revisions_cover_new_and_updated_refs():
+    zero = "0" * 40
+    a, b = "a" * 40, "b" * 40
+    stdin = f"refs/heads/x {a} refs/heads/x {zero}\nrefs/heads/y {a} refs/heads/y {b}\nrefs/heads/z {zero} refs/heads/z {b}\n"
+    assert check.pushed_revisions(stdin) == [a, "--not", "--remotes", f"{b}..{a}"]

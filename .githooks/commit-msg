@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+root="$(git rev-parse --show-toplevel)"
+py="$root/.venv/bin/python"
+[ -x "$py" ] || py=python3
+exec "$py" "$root/tools/check.py" commit-msg "$@"
