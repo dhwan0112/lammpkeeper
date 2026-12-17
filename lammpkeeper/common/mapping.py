@@ -97,6 +97,17 @@ def make_species_map(atom_types, ff=None, groups=None):
     return SpeciesMap(resolved)
 
 
+def species_mass_hint(name, members, ff=None):
+    canonical = FORCE_FIELDS.get(ff, {})
+    if _SPECIES_GROUPS.get(ff, {}).get(name) != frozenset(members):
+        return ''
+    proxies = sorted((t, el, label) for t, (el, label) in canonical.items()
+                     if t in members and el != name)
+    return ' '.join(
+        f'For the {ff.upper()} encoding, {label} (type {t}, {el} slot) should carry the {name} mass.'
+        for t, el, label in proxies)
+
+
 def species_type_sets(atom_types, ff=None, groups=None):
     """Legacy dictionary view of the generic map, including applicable presets."""
     return make_species_map(atom_types, ff=ff, groups=groups).type_sets()

@@ -906,6 +906,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self.state.data_box = cell.bounds
             self.state.data_cell = cell
             self.state.data_masses = masses
+            self.state._mass_mismatch_seen = frozenset()
             self.state.species_sources = dict(self.state.species_sources, data=species)
             self.state.refresh_species()
             self.state.total_mass_amu = None
@@ -985,8 +986,20 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         else:
             raise ValueError(f"Unknown file type: {ftype}. Use dump|log|data|input|manifest.")
 
+        self._warn_type_mass_mismatch()
+
         # ── After first load: suggest output directory ──
         self._suggest_output_dir(fpath)
+
+    def _warn_type_mass_mismatch(self):
+        state = self.state
+        found = state.type_mass_mismatches()
+        keys = frozenset(key for key, _message in found)
+        for key, message in found:
+            if key not in state._mass_mismatch_seen:
+                warnings.warn(message, RuntimeWarning, stacklevel=3)
+                print(C.warn(f'  {message}'))
+        state._mass_mismatch_seen = keys
 
     def complete_load(self, text, line, begidx, endidx):
         """Complete source kinds first, then filesystem paths for load arguments."""
@@ -1088,6 +1101,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self.state.data_box = None
             self.state.data_cell = None
             self.state.data_masses = None
+            self.state._mass_mismatch_seen = frozenset()
             self.state.total_mass_amu = None
             self.state.species_sources = {key: value for key, value in
                                           self.state.species_sources.items() if key != 'data'}

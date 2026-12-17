@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Warn when types of one species have different data-file masses (REV-IO-13)
+
+- Loading a data file, input, dump or manifest now warns once (RuntimeWarning and a shell line) when the resolved species map groups several atom types under one label and their data-file Masses differ by more than 0.5 amu. The warning names the label, types and masses; for the ACE spin encoding it says Fe_down in the Mn slot should carry the Fe mass. No mass, species or analysis value changes; positional analyses are unaffected.
+
 ### Optional comoving MSD frame and COM removal (REV-ANALYSIS-11)
 
 - `analyze_msd` accepts `frame='lab'|'comoving'`, `remove_com` and `masses`.

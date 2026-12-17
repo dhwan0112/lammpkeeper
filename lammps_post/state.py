@@ -22,6 +22,8 @@ import numpy as np
 
 from lammps_post import Q_OXIDIZED_E, SURFACE_OFFSET_A
 
+TYPE_MASS_MISMATCH_AMU = 0.5
+
 class SessionState:
     """
     Own raw inputs, mutable metadata, display settings and derived results.
@@ -55,6 +57,7 @@ class SessionState:
         self.data_box = None        # np.array (3, 2): [[xlo, xhi], ...]
         self.data_cell = None       # Immutable physical cell; PBC may be unresolved
         self.data_masses = None     # dict[int, float]: type -> mass
+        self._mass_mismatch_seen = frozenset()
 
         self.input_path = None      # Path to the loaded LAMMPS input (.in) file
         self.input_config = None    # dict from parse_input(): units, boundary, type_map, etc.
@@ -432,6 +435,34 @@ class SessionState:
         # raw numeric dump IDs whose species identity remains unspecified.
         baseline.update({name: ids for name, ids in groups.items() if name not in pending})
         return SpeciesMap(baseline)
+
+    def type_mass_mismatches(self):
+        from lammpkeeper.common.mapping import species_mass_hint
+        masses = self.data_masses
+        if not masses:
+            return []
+        try:
+            groups = self.species_map.type_sets()
+        except ValueError:
+            return []
+        found = []
+        for name, members in sorted(groups.items()):
+            known = sorted(t for t in members if t in masses)
+            if len(known) < 2:
+                continue
+            values = [masses[t] for t in known]
+            if max(values) - min(values) <= TYPE_MASS_MISMATCH_AMU:
+                continue
+            listed = ', '.join(f'type {t} = {masses[t]} amu' for t in known)
+            message = (f'Atom types of species {name!r} have different data-file masses '
+                       f'({listed}; gap above {TYPE_MASS_MISMATCH_AMU} amu). Types of one '
+                       f'element are expected to share a mass. '
+                       f'{species_mass_hint(name, members, self.ff)} '
+                       f'Dynamics run with this file use the listed masses; positional '
+                       f'analyses are unaffected.')
+            found.append(((name, tuple((t, masses[t]) for t in known)),
+                          ' '.join(message.split())))
+        return found
 
     def refresh_species(self):
         """Rebuild managed labels from surviving raw sources and validate groups."""
