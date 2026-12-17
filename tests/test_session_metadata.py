@@ -158,8 +158,7 @@ def test_legacy_forcefield_key_uses_exact_token_classifier():
     """config['forcefield'] follows classify_pair_style; substrings never count."""
     cases = {'pace': 'ace', 'pace/kk': 'ace', 'reaxff NULL': 'reaxff', 'reax/c NULL': 'reaxff',
              'hdnnp 6.0 dir nnp': 'hdnnp', 'eam/alloy': 'generic', 'lj/cut 2.5': 'generic',
-             'hybrid/overlay pace zbl 1.0 2.0': 'generic', 'ace': 'generic', 'n2p2': 'generic',
-             'eam/alloy': 'generic'}
+             'hybrid/overlay pace zbl 1.0 2.0': 'generic', 'ace': 'generic', 'n2p2': 'generic'}
     for pair, expected in cases.items():
         config, _ = _parse_text(f'units metal\npair_style {pair}\n')
         assert config['forcefield'] == expected, (pair, config['forcefield'])

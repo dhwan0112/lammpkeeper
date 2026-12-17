@@ -1,6 +1,5 @@
 import contextlib
 import io
-import os
 import tempfile
 import warnings
 from pathlib import Path
@@ -147,7 +146,6 @@ def test_remove_com_with_comoving_removes_scaling_and_translation_together():
     from lammps_post.analysis import analyze_msd
     fractions = [(0.2, 0.2, 0.2), (0.7, 0.6, 0.8)]
     drift = np.array([0.02, 0.0, -0.01])
-    sizes = [10.0, 10.4]
     f0 = _frame(_scaled_rows(fractions, (10.0,) * 3, types=[1, 2]), (10.0,) * 3)
     shifted = [tuple(np.array(si) + drift) for si in fractions]
     f1 = _frame(_scaled_rows(shifted, (10.4,) * 3, types=[1, 2]), (10.4,) * 3, step=5)

@@ -373,12 +373,12 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
         # Report a workflow-specific hint, not a species mapping or state change.
         if info.get('atom_style') == 'charge':
-            progress_msg(f"Detected: atom_style charge (ReaxFF)")
+            progress_msg("Detected: atom_style charge (ReaxFF)")
         elif info.get('atom_style') == 'atomic':
             if info['n_types'] == 3:
-                progress_msg(f"Detected: atom_style atomic, 3 types (ACE)")
+                progress_msg("Detected: atom_style atomic, 3 types (ACE)")
             else:
-                progress_msg(f"Detected: atom_style atomic")
+                progress_msg("Detected: atom_style atomic")
 
     @staticmethod
     def _parse_data_file(filepath):
@@ -495,8 +495,6 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         or regenerate coordinates. Built region values are shown when available.
         """
         sub = arg.strip().lower() if arg else ''
-        s = self.state
-        ff = s.ff
 
         if sub == 'ff':
             self._show_ff()
@@ -600,8 +598,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         ]
         print_table(headers, rows, title='Region / Ensemble Layout')
 
-        print(f"  Walls:")
-        print(f"    upper  : wall/reflect zhi EDGE (all atoms)")
+        print("  Walls:")
+        print("    upper  : wall/reflect zhi EDGE (all atoms)")
         print(f"    lower O: wall/reflect z={r['z_wall_lower']:.2f} A "
               f"{C.dim('(removed in Stage 3)')}")
         print()

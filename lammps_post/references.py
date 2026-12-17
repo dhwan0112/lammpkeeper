@@ -616,7 +616,6 @@ def parse_cif(source):
     # their whitespace subset; constrained rows must not disappear on a skip.
     # Find the loop_ block containing _atom_site_fract_x
     atom_labels = []
-    atom_types = []
     frac_x = []
     frac_y = []
     frac_z = []

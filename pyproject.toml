@@ -41,7 +41,7 @@ testpaths = ["tests"]
 extend-exclude = ["tests/fixtures", "Claude outputs"]
 
 [tool.ruff.lint]
-select = ["E9", "F63", "F7", "F82"]
+select = ["E9", "F"]
 
 # Stage 1 keeps the original packages in place (no file moves). The legacy
 # entry points remain available unchanged:

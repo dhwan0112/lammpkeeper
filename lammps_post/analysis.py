@@ -31,7 +31,7 @@ import numpy as np
 from lammpkeeper.common.mapping import label_to_type
 from lammpkeeper.io import Box
 from lammpkeeper.core.geometry import minimum_image, to_fractional, unique_image_radius
-from lammps_post import (Q_OXIDIZED_E, SURFACE_OFFSET_A, NEAR_SURFACE_A,
+from lammps_post import (Q_OXIDIZED_E, NEAR_SURFACE_A,
                          O2_BOND_CUTOFF_A)
 
 

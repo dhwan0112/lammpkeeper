@@ -353,7 +353,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         print(f"  {C.bold('Output directory for plots/exports:')}")
         print(f"    1. ./lammps-post_output {C.dim('(current dir)')}")
         print(f"    2. {suggestion} {C.dim('(next to the data)')}")
-        print(f"    3. Custom path")
+        print("    3. Custom path")
         print()
         # Default to the working directory: data folders may be shared or
         # synced (e.g. Dropbox) and should not collect plots by accident.
@@ -1832,7 +1832,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         print(f"\n  {C.ok('All analyses complete.')}")
         print(f"  Cached results: {', '.join(s.cache.keys())}")
-        print(f"  Use 'plot <name>' or 'plot all' to generate figures.")
+        print("  Use 'plot <name>' or 'plot all' to generate figures.")
 
     def _dump_jobs_after_rdf(self, split_density):
         """
@@ -2431,7 +2431,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s.cache[cache_key] = self._annotate_time_basis(result)
         if result and len(result['msd']) > 0:
             progress_msg(f"Final MSD: {result['msd'][-1]:.2f} A^2")
-        print(C.ok(f"  Done. Use 'plot msd' to visualize."))
+        print(C.ok("  Done. Use 'plot msd' to visualize."))
 
     def _analyze_performance(self, opts):
         """Cache stage wall-clock seconds from the log, not simulated trajectory time."""
@@ -2464,7 +2464,6 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             fr = s.dump_frames[-1]
             ti = s.dump_col_idx['type']
             xi, yi, zi = s.dump_col_idx['x'], s.dump_col_idx['y'], s.dump_col_idx['z']
-            idi = s.dump_col_idx.get('id', s.dump_col_idx['x'])  # fallback
             atoms = fr['atoms']
             # Build [id, type, x, y, z] array to match data file format
             id_col = atoms[:, s.dump_col_idx['id']] if 'id' in s.dump_col_idx else np.arange(1, len(atoms) + 1)
@@ -2707,7 +2706,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         # Only prompt if stdin is interactive (skip in batch/one-shot mode).
         current = s.output_dir or './lammps-post_output'
         if not self._no_prompt:
-            new_dir = self._ask(f"Output directory", current)
+            new_dir = self._ask("Output directory", current)
             if new_dir and new_dir != current:
                 s.output_dir = new_dir
                 progress_msg(f"Output directory: {s.output_dir}")
@@ -2824,7 +2823,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         # Normalize
         cur = 'ON' if opts['normalize'] else 'OFF'
-        ans = self._ask(f"Normalize mode (ratios/fractions)? [y/n]", cur)
+        ans = self._ask("Normalize mode (ratios/fractions)? [y/n]", cur)
         if ans is None:
             return None
         if ans.lower() in ('y', 'yes', 'on'):
@@ -2835,7 +2834,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         if spatial:
             zf = opts['z_focus']
             cur_zf = _fmt_z_range(*zf) if zf else "full range"
-            ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
+            ans = self._ask("z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
             if ans is None:
                 return None
             ans = ans.strip().lower()
@@ -2850,7 +2849,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                     print(C.warn(f"  {exc}; keeping the current z-focus"))
 
         # Line width
-        ans = self._ask(f"Line width", str(opts['lw']))
+        ans = self._ask("Line width", str(opts['lw']))
         if ans is None:
             return None
         try:
@@ -3278,7 +3277,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             if 0 <= idx < len(rdf_keys):
                 selected = [rdf_keys[idx]]
             else:
-                print(C.err(f"  Invalid number."))
+                print(C.err("  Invalid number."))
                 return
         else:
             selected = rdf_keys
@@ -3356,7 +3355,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 if crystal:
                     sources.append((crystal, None))
                 else:
-                    print(C.warn(f"  Failed to parse CIF."))
+                    print(C.warn("  Failed to parse CIF."))
         else:
             if ref_choice.lower() in ('all', str(len(builtin) + 1)):
                 sel_phases = builtin
@@ -3569,7 +3568,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         # z_focus
         zf = s.compute_z_focus()
         cur_zf = _fmt_z_range(*zf) if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
+        ans = self._ask("z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
             if ans in ('full', 'full range', 'none', 'all', ''):
@@ -3742,7 +3741,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         zf = s.compute_z_focus()
         cur_zf = _fmt_z_range(*zf) if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
+        ans = self._ask("z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
             if ans in ('full', 'full range', 'none', 'all', ''):
@@ -3792,7 +3791,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         print(f"  Total frames: {n} (indices 0-{n-1})")
         print()
 
-        ans = self._ask(f"Frame indices (space-separated)", default_str)
+        ans = self._ask("Frame indices (space-separated)", default_str)
         if ans is None:
             return
         try:
@@ -3804,7 +3803,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         # z_focus
         zf = s.compute_z_focus()
         cur_zf = _fmt_z_range(*zf) if zf else "full range"
-        ans = self._ask(f"z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
+        ans = self._ask("z-axis focus range in A? (e.g. '0:30', '-10:30', 'full')", cur_zf)
         if ans is not None:
             ans = ans.strip().lower()
             if ans in ('full', 'full range', 'none', 'all', ''):
@@ -4246,7 +4245,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 elif len(parent_dirs) > 3:
                     print(C.warn(f"  Files spread across {len(parent_dirs)} directories. Select individually."))
                 elif n_dump > 1 or n_log > 1:
-                    print(C.warn(f"  Multiple dump or log files found. Select individually."))
+                    print(C.warn("  Multiple dump or log files found. Select individually."))
                 print(f"  {C.DIM}Pick specific numbers instead (e.g. '1,3').{C.RESET}")
                 return
             # Load all: one of each type (skip 'other')
