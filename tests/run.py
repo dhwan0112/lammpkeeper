@@ -114,6 +114,7 @@ MODULES = [
     'test_exclusive_claim',
     'test_boundary_protocol',
     'test_o2_endpoints',
+    'test_builder_parity',
 ]
 
 

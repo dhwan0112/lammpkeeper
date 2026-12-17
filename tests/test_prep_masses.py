@@ -126,8 +126,19 @@ def test_prep_writer_output_is_read_back():
             o2_positions=np.array([[3.0, 1.0, 1.0]]),
             box=(0.0, 20.0, 0.0, 20.0, 0.0, 20.0),
             regions={'n_fixed_layers': 1, 'n_thermostat_layers': 1, 'n_nve_layers': 1},
+            builder='test stub',
         )
-        prep = SimpleNamespace(ff=ff, surface='100', nx=1, ny=1, nz=3)
+        prep = SimpleNamespace(
+            ff=ff,
+            surface='100',
+            nx=1,
+            ny=1,
+            nz=3,
+            seed=1,
+            o2_bond=1.21,
+            o2_separation=3.0,
+            vacuum=35.0,
+        )
         with tempfile.TemporaryDirectory(prefix='lk-prep-writer-') as tmp:
             path = Path(tmp) / 'generated.data'
             with contextlib.redirect_stdout(io.StringIO()):

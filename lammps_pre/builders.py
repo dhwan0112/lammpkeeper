@@ -9,10 +9,12 @@ import numpy as np
 from dataclasses import dataclass, field
 
 try:
+    from ase import __version__ as ASE_VERSION
     from ase.build import bcc100, bcc110, bcc111
 
     HAS_ASE = True
 except ImportError:
+    ASE_VERSION = None
     HAS_ASE = False
 
 from lammps_pre.display import progress_msg, C
@@ -41,6 +43,7 @@ class BuildResult:
     n_atoms: int  # total atom count
     unique_z: list = field(default_factory=list)  # slab layer z-coords
     geometry_signature: tuple = None  # settings used for this build
+    builder: str = ''
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -98,6 +101,7 @@ def build_fe_slab(state):
         slab = builders[miller]('Fe', size=(nx, ny, nz), a=a_fe, vacuum=0)
         positions = slab.positions.copy()
         cell = slab.cell.array.copy()
+        builder = f'ASE {ASE_VERSION} bcc{miller}'
     else:
         if miller != '100':
             print(C.err(f"  ASE required for Fe({miller}). Install: pip install ase"))
@@ -106,16 +110,15 @@ def build_fe_slab(state):
         layer_spacing = a_fe / 2.0
         positions = []
         for iz in range(nz):
-            for ix in range(nx):
-                for iy in range(ny):
-                    z = iz * layer_spacing
-                    if iz % 2 == 0:
-                        x, y = ix * a_fe, iy * a_fe
-                    else:
-                        x, y = ix * a_fe + a_fe / 2, iy * a_fe + a_fe / 2
-                    positions.append([x, y, z])
+            shift = a_fe / 2 if (nz - 1 - iz) % 2 else 0.0
+            for iy in range(ny):
+                for ix in range(nx):
+                    positions.append(
+                        [ix * a_fe + shift, iy * a_fe + shift, iz * layer_spacing]
+                    )
         positions = np.array(positions)
-        cell = np.diag([nx * a_fe, ny * a_fe, nz * layer_spacing])
+        cell = np.diag([nx * a_fe, ny * a_fe, (nz - 1) * layer_spacing])
+        builder = 'manual bcc100 (ASE layout)'
 
     # Shift slab so bottom is at z=0
     positions[:, 2] -= positions[:, 2].min()
@@ -128,6 +131,7 @@ def build_fe_slab(state):
         'cell': cell,
         'n_atoms': len(positions),
         'unique_z': unique_z,
+        'builder': builder,
     }
 
 
@@ -388,6 +392,7 @@ def build_all(state):
         n_atoms=n_total,
         unique_z=slab['unique_z'],
         geometry_signature=state.geometry_signature(),
+        builder=slab['builder'],
     )
 
     state.build_result = result
