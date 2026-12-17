@@ -594,20 +594,20 @@ def test_load_order_permutations_and_unload_match_a_fresh_session():
 
 
 def test_log_input_disagreement_is_diagnosed_in_both_load_orders():
-    """Combined thermo metadata names both sources and values whichever file loaded last."""
     _util.require_numpy()
-    cases = [dict(units='real', timestep='0.5'),            # unit disagreement
-             dict(units='metal', timestep='0.0005')]        # timestep disagreement (0.5 vs 1 fs)
+    cases = [dict(units='real', timestep='0.5'),
+             dict(units='metal', timestep='0.0005')]
     for kwargs in cases:
         for order in (('log', 'input'), ('input', 'log')):
             with tempfile.TemporaryDirectory(prefix='lk-g2b-') as tmp:
                 shell, dump, inp = _session(tmp, coeff='', **kwargs)
-                for kind in order:
-                    _load(shell, kind, {'log': LOG, 'input': inp}[kind])
+                _load(shell, order[0], {'log': LOG, 'input': inp}[order[0]])
                 what = 'units' if kwargs['units'] == 'real' else 'timesteps'
-                text = _raises(shell._thermo_plot_metadata, 'conflicting explicit ' + what,
-                               'log ' + LOG, 'input ' + str(inp))
+                text = _raises(lambda: _load(shell, order[1], {'log': LOG, 'input': inp}[order[1]]),
+                               'conflicting explicit ' + what, 'log ' + LOG, 'input ' + str(inp))
                 assert ("'metal'" in text and "'real'" in text) or ('1.0' in text and '0.5' in text)
+                loaded = {'log': shell.state.log_data, 'input': shell.state.input_config}
+                assert loaded[order[0]] is not None and loaded[order[1]] is None, order
     # Agreement is accepted and an input-only dt is used.
     with tempfile.TemporaryDirectory(prefix='lk-g2b-') as tmp:
         shell, dump, inp = _session(tmp, coeff='', units='metal', timestep='0.001')

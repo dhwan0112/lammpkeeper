@@ -125,7 +125,8 @@ def test_successful_exports_and_summary_names_follow_the_help_text():
         root = Path(tmp)
         shell = _shell(root)
         _ok(shell, 'export csv msd_Fe')
-        assert (root / 'out' / 'msd_Fe.csv').read_text().splitlines()[0] == 'time,msd'
+        rows = [r for r in (root / 'out' / 'msd_Fe.csv').read_text().splitlines() if not r.startswith('# ')]
+        assert rows[0] == 'time,msd'
         _ok(shell, 'export latex msd_Fe')
         assert (root / 'out' / 'msd_Fe.tex').exists()
         _ok(shell, 'export summary')

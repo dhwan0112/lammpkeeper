@@ -22,6 +22,8 @@ import numpy as np
 
 from lammps_post import Q_OXIDIZED_E, SURFACE_OFFSET_A
 
+TYPE_MASS_MISMATCH_AMU = 0.5
+
 class SessionState:
     """
     Own raw inputs, mutable metadata, display settings and derived results.
@@ -55,6 +57,7 @@ class SessionState:
         self.data_box = None        # np.array (3, 2): [[xlo, xhi], ...]
         self.data_cell = None       # Immutable physical cell; PBC may be unresolved
         self.data_masses = None     # dict[int, float]: type -> mass
+        self._mass_mismatch_seen = frozenset()
 
         self.input_path = None      # Path to the loaded LAMMPS input (.in) file
         self.input_config = None    # dict from parse_input(): units, boundary, type_map, etc.
@@ -163,28 +166,37 @@ class SessionState:
         """Return the session timestep in fs, or None when unresolved (display only)."""
         return self.ff_info['dt_fs']
 
+    def log_dt_field(self):
+        from lammpkeeper.io.metadata import EXPLICIT, MetadataField
+        log = self.log_data
+        if not log or log.get('dt_fs') is None or log.get('timestep') is None:
+            return None
+        return MetadataField(log['dt_fs'], None, EXPLICIT, self.log_path,
+                             f"log {self.log_path}: units {log['unit_system']}, "
+                             f"timestep {log['timestep']:g}")
+
+    def log_dt_rejection(self):
+        log = self.log_data
+        if not log or self.log_dt_field() is not None:
+            return None
+        if log.get('unit_system') is None:
+            return 'the log declares no supported units'
+        return 'the log declares no single numeric timestep'
+
+    def time_basis(self):
+        value = self.dt_fs
+        md = self.run_metadata
+        if 'dt' in self.manual_overrides:
+            return {'dt_fs': value, 'source': 'manual',
+                    'note': f"set dt; evidence: {self.manual_overrides['dt']['evidence']}"}
+        if md is None:
+            return {'dt_fs': value, 'source': 'guessed',
+                    'note': 'legacy session default; no trajectory metadata loaded'}
+        field = md.dt_fs
+        parts = [part for part in (field.source, field.note) if part]
+        return {'dt_fs': value, 'source': field.status, 'note': '; '.join(parts)}
+
     def effective_metadata(self, with_overrides=True):
-        """Resolve trajectory metadata from the loaded input and dump heuristic.
-
-        Returns ``(RunMetadata, values)``. The metadata object records evidence
-        only (explicit / guessed / unresolved with sources); ``values`` holds
-        the legacy ``forcefield``, ``unit_system`` and ``dt_fs`` that feed
-        ``ff_info``, with manual overrides applied when ``with_overrides``.
-
-        Rules (ADR-0005): fields come from the loaded input first. An explicit
-        pair_style always replaces the heuristic force field, including
-        'generic'. The legacy guessed dt is allowed only when the input
-        declares none of pair_style/units/timestep; any partial explicit
-        declaration leaves dt unresolved unless units and timestep give it.
-        Guessed units never turn an explicit timestep into femtoseconds.
-
-        A dump written with `dump_modify units yes` declares its unit style
-        explicitly ('ITEM: UNITS'). That layer sits between the input and the
-        heuristic: explicit input units must match it (ValueError otherwise),
-        it replaces the guessed units, and with an explicit input timestep it
-        gives an explicit dt. A guessed dt is dropped when the heuristic's
-        unit guess differs from the dump's unit style.
-        """
         from lammpkeeper.io.metadata import (EXPLICIT, GUESSED, MetadataField,
                                              RunMetadata, derive_dt_fs)
         from lammps_post.parsers import classify_pair_style
@@ -256,6 +268,24 @@ class SessionState:
                     None, None, 'unresolved', None,
                     f"{base.dt_fs.note}; the legacy guessed timestep is not used "
                     "when the input declares pair_style, units or timestep")
+        log_dt = self.log_dt_field()
+        if log_dt is not None:
+            log_units = self.log_data['unit_system']
+            if units.status == EXPLICIT and units.value != log_units:
+                origin = ('dump' if dump_units is not None and units.source == self.dump_path
+                          else 'input')
+                raise ValueError(
+                    f"Conflicting explicit units: log {self.log_path} declares "
+                    f"{log_units!r}, {origin} {units.source} declares {units.value!r}; "
+                    "load matching run metadata")
+            if dt_fs.status == EXPLICIT:
+                if not np.isclose(dt_fs.value, log_dt.value):
+                    raise ValueError(
+                        f"Conflicting explicit timesteps: log {self.log_path} declares "
+                        f"{log_dt.value!r} fs, input {dt_fs.source} declares "
+                        f"{dt_fs.value!r} fs; load matching run metadata")
+            else:
+                dt_fs = log_dt
         metadata = RunMetadata(pair_style=base.pair_style, ff_family=ff_family,
                                atom_style=base.atom_style, units=units,
                                timestep=base.timestep, dt_fs=dt_fs)
@@ -419,6 +449,34 @@ class SessionState:
         # raw numeric dump IDs whose species identity remains unspecified.
         baseline.update({name: ids for name, ids in groups.items() if name not in pending})
         return SpeciesMap(baseline)
+
+    def type_mass_mismatches(self):
+        from lammpkeeper.common.mapping import species_mass_hint
+        masses = self.data_masses
+        if not masses:
+            return []
+        try:
+            groups = self.species_map.type_sets()
+        except ValueError:
+            return []
+        found = []
+        for name, members in sorted(groups.items()):
+            known = sorted(t for t in members if t in masses)
+            if len(known) < 2:
+                continue
+            values = [masses[t] for t in known]
+            if max(values) - min(values) <= TYPE_MASS_MISMATCH_AMU:
+                continue
+            listed = ', '.join(f'type {t} = {masses[t]} amu' for t in known)
+            message = (f'Atom types of species {name!r} have different data-file masses '
+                       f'({listed}; gap above {TYPE_MASS_MISMATCH_AMU} amu). Types of one '
+                       f'element are expected to share a mass. '
+                       f'{species_mass_hint(name, members, self.ff)} '
+                       f'Dynamics run with this file use the listed masses; positional '
+                       f'analyses are unaffected.')
+            found.append(((name, tuple((t, masses[t]) for t in known)),
+                          ' '.join(message.split())))
+        return found
 
     def refresh_species(self):
         """Rebuild managed labels from surviving raw sources and validate groups."""

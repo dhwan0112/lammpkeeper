@@ -139,3 +139,21 @@ def test_pre_push_accepts_the_remote_and_url_git_passes():
     finally:
         check.pre_push = original
     assert calls == [""]
+
+
+def test_hook_tests_do_not_inherit_the_hook_git_environment():
+    from unittest.mock import patch
+
+    hook_env = {
+        "GIT_DIR": "/repo/.git/worktrees/x",
+        "GIT_INDEX_FILE": "/repo/.git/index",
+        "GIT_WORK_TREE": "/repo",
+        "LKPR_SLOW": "1",
+        "PATH": "/bin",
+        "HOME": "/home/user",
+    }
+    with patch.dict(check.os.environ, hook_env, clear=True):
+        env = check.hook_test_environment(HOME="/tmp/isolated")
+    assert not any(key.startswith("GIT_") for key in env)
+    assert "LKPR_SLOW" not in env
+    assert env["PATH"] == "/bin" and env["HOME"] == "/tmp/isolated"
