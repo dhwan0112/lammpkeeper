@@ -24,8 +24,8 @@ dependencies = [
 #   pip install -e .[all]    # everything
 [project.optional-dependencies]
 prep = ["ase"]
-post = ["matplotlib", "scipy", "pandas", "MDAnalysis"]
-all = ["ase", "matplotlib", "scipy", "pandas", "MDAnalysis", "rich"]
+post = ["matplotlib", "scipy", "pandas", "jinja2", "MDAnalysis"]
+all = ["ase", "matplotlib", "scipy", "pandas", "jinja2", "MDAnalysis", "rich"]
 dev = ["pytest", "ruff"]
 
 # The console script is a router, not another copy of prep/post option parsing.

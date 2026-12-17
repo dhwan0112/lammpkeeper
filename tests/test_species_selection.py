@@ -509,7 +509,7 @@ def test_numeric_apis_keep_existing_return_keys_without_shell_metadata():
     """Display metadata belongs to shell results, not the legacy numeric return schema."""
     _util.require_numpy()
     from lammps_post.analysis import analyze_msd, compute_rdf
-    assert set(analyze_msd(_msd_frames(), COL, species_type=1)) == {'time', 'msd'}
+    assert set(analyze_msd(_msd_frames(), COL, species_type=1)) == {'time', 'msd', 'msd_convention'}
     # frame_window is numeric provenance (which frames were averaged), not
     # shell display metadata; display_label still must not appear here.
     # r_max/r_complete (REV-ANALYSIS-7, maintainer-approved 2026-11-01) are
