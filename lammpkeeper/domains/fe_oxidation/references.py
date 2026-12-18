@@ -420,6 +420,28 @@ def _validate_cif_site_constraints(fields, col_map, context):
             )
 
 
+_ELEMENT_SYMBOLS = frozenset(
+    'H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu '
+    'Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs '
+    'Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl '
+    'Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg Bh '
+    'Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og'.split()
+)
+
+
+def _element_from_site_label(label, context):
+    letters = re.match(r'[A-Za-z]+', label)
+    run = letters.group(0) if letters else ''
+    for width in (2, 1):
+        candidate = run[:width].capitalize()
+        if len(candidate) == width and candidate in _ELEMENT_SYMBOLS:
+            return candidate
+    raise ValueError(
+        f'{context}: site label {label!r} does not start with a chemical element '
+        'symbol; add an _atom_site_type_symbol column'
+    )
+
+
 def _symop_loop_row(line):
     rest = re.sub(r'^\d+\s+', '', line.strip())
     quoted = re.match(r"""^(?:'([^']*)'|"([^"]*)")""", rest)
@@ -574,11 +596,18 @@ def parse_cif(source):
             if idx_type is not None:
                 elem = re.sub(r'[^A-Za-z]', '', parts[idx_type])
             elif idx_label is not None:
-                elem = re.sub(r'[^A-Za-z]', '', parts[idx_label])
+                elem = _element_from_site_label(
+                    parts[idx_label], f'{source}:{lineno}: CIF site'
+                )
             else:
                 continue
 
-            elem = elem[0].upper() + elem[1:].lower() if len(elem) > 1 else elem.upper()
+            if idx_type is not None:
+                elem = (
+                    elem[0].upper() + elem[1:].lower()
+                    if len(elem) > 1
+                    else elem.upper()
+                )
 
             fx = _strip_uncertainty(parts[idx_fx])
             fy = _strip_uncertainty(parts[idx_fy])

@@ -92,3 +92,71 @@ def test_charge_z_without_any_bounds_names_the_missing_bounds():
         assert 'z bounds' in text and "'box'" in text and 'timestep 7' in text, text
     else:
         raise AssertionError('missing z bounds must raise ValueError')
+
+
+def test_cif_label_with_site_suffix_gives_the_leading_element():
+    _util.require_numpy()
+    crystal = _parse(
+        _cif(
+            (
+                '_atom_site_label',
+                '_atom_site_fract_x',
+                '_atom_site_fract_y',
+                '_atom_site_fract_z',
+            ),
+            [
+                'Fe1A 0 0 0',
+                'O1A 0.5 0.5 0.5',
+                'Fe2 0.25 0.25 0.25',
+                'O2B 0.75 0.75 0.75',
+            ],
+        )
+    )
+    assert [e for e, _ in crystal['atoms']] == ['Fe', 'O', 'Fe', 'O']
+
+
+def test_cif_type_symbol_column_wins_over_the_label():
+    _util.require_numpy()
+    crystal = _parse(
+        _cif(
+            (
+                '_atom_site_label',
+                '_atom_site_type_symbol',
+                '_atom_site_fract_x',
+                '_atom_site_fract_y',
+                '_atom_site_fract_z',
+            ),
+            ['Fe1A Fe3+ 0 0 0', 'Xa1 O2- 0.5 0.5 0.5'],
+        )
+    )
+    assert [e for e, _ in crystal['atoms']] == ['Fe', 'O']
+
+
+def test_cif_label_that_is_no_element_is_rejected_with_its_name():
+    _util.require_numpy()
+    try:
+        _parse(
+            _cif(
+                (
+                    '_atom_site_label',
+                    '_atom_site_fract_x',
+                    '_atom_site_fract_y',
+                    '_atom_site_fract_z',
+                ),
+                ['Qq1 0 0 0'],
+            )
+        )
+    except ValueError as exc:
+        assert 'Qq1' in str(exc) and 'element' in str(exc), str(exc)
+    else:
+        raise AssertionError('a non-element label must not become an element')
+
+
+def test_builtin_reference_crystals_keep_their_elements():
+    _util.require_numpy()
+    from lammps_post.references import CRYSTAL_DB
+
+    for crystal in CRYSTAL_DB.values():
+        for element, _ in crystal['atoms']:
+            assert element in {'Fe', 'O'}, element
+    assert [e for e, _ in CRYSTAL_DB['alpha-Fe']['atoms']] == ['Fe', 'Fe']
