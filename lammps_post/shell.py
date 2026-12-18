@@ -5186,6 +5186,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
   analyze oar                               Oxygen Absorption Rate
   analyze or                                Oxidation Rate (ReaxFF)
   analyze penetration                       O penetration depth
+  analyze penetration_trend                 Smoothed O penetration trends
   analyze density [--species X]             Density profile rho(z)
   analyze dissociation                      O2 dissociation tracking
   analyze spin                              Spin evolution (ACE)
@@ -5197,10 +5198,18 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
 {C.bold('PLOTTING')}
   plot <type>                               Generate plot (runs the analysis if missing)
+                                            thermo thermostat pressure charge charge_z
+                                            rdf oar or penetration density dissociation
+                                            spin msd performance structure
   plot snapshot [frame_indices]              z-x plane snapshots
   plot all                                  All applicable plots (log/structure/snapshots
                                             plus cached analyses)
-  plot redo|edit <type>, plot recipes       Re-run / edit / list plot recipes
+  plot penetration_trend                    O penetration depth trend
+  plot penetration_profile                  Atom-resolved O penetration profile
+  plot redo <type>                          Regenerate with the saved recipe (no prompts)
+  plot edit <type>                          Show the saved recipe, modify, regenerate
+  plot recipes                              List saved plot recipes
+  plot save_defaults <type>                 Save a recipe as session defaults
   z-range prompts accept lo:hi (also lo,hi / lo hi / lo-hi; signed; 'none'/'full')
 
 {C.bold('EXPORT')}

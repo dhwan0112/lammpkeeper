@@ -153,3 +153,42 @@ def test_info_shows_a_zero_surface_z():
     text = _run(shell, 'info')
     line = [x for x in text.splitlines() if 'Surface z' in x]
     assert line and 'not set' not in line[0] and '0.0 A' in line[0], text
+
+
+def test_help_lists_every_command_and_plot_type():
+    _util.require_numpy()
+    shell = _shell()
+    text = _run(shell, 'help')
+    commands = sorted(n[3:] for n in dir(shell) if n.startswith('do_'))
+    hidden = {'EOF', 'exit', 'q', 'help', 'back', 'post', 'prep'}
+    missing = [c for c in commands if c not in hidden and c not in text]
+    assert not missing, missing
+    for kind in (
+        'thermo',
+        'thermostat',
+        'pressure',
+        'charge',
+        'charge_z',
+        'rdf',
+        'oar',
+        'or',
+        'penetration',
+        'density',
+        'dissociation',
+        'spin',
+        'msd',
+        'performance',
+        'structure',
+        'snapshot',
+    ):
+        assert kind in text.split(), kind
+    for word in (
+        'plot redo',
+        'plot edit',
+        'plot recipes',
+        'plot save_defaults',
+        'penetration_trend',
+        'penetration_profile',
+        'analyze penetration_trend',
+    ):
+        assert word in text, word
