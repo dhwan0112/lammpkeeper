@@ -246,21 +246,22 @@ def summarize_thermo_file(path, diagnostics=None, provenance=None):
                 # not trustworthy (stat identity, not a hash). The original
                 # parse/validation error is chained as the cause and named in
                 # the message so neither is hidden.
-                detail = ''
-                if failure is not None:
-                    detail = f' (original error: {type(failure).__name__}: {str(failure)[:200]})'
-                try:
-                    after = _fingerprint(source)
-                except OSError as exc:
-                    raise InputChangedError(
-                        'Log became unavailable while parsing; '
-                        'no result published' + detail
-                    ) from (failure or exc)
-                if after != before:
-                    raise InputChangedError(
-                        'Log stat identity changed while parsing; '
-                        'no result published' + detail
-                    ) from failure
+                if failure is None or isinstance(failure, Exception):
+                    detail = ''
+                    if failure is not None:
+                        detail = f' (original error: {type(failure).__name__}: {str(failure)[:200]})'
+                    try:
+                        after = _fingerprint(source)
+                    except OSError as exc:
+                        raise InputChangedError(
+                            'Log became unavailable while parsing; '
+                            'no result published' + detail
+                        ) from (failure or exc)
+                    if after != before:
+                        raise InputChangedError(
+                            'Log stat identity changed while parsing; '
+                            'no result published' + detail
+                        ) from failure
         finally:
             diagnostics.extend(str(item.message) for item in caught)
     return result, diagnostics, before

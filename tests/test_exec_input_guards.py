@@ -52,3 +52,28 @@ def test_regular_file_through_a_symlink_still_succeeds():
         link.symlink_to(real)
         response = _execute(_request(link))
     assert response['status'] == 'succeeded', json.dumps(response)[:300]
+
+
+def test_keyboard_interrupt_during_parse_propagates_even_if_file_changed():
+    _util.require_numpy()
+    from lammpkeeper.application import summarize_thermo_file
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'changing.log'
+        _log(path)
+
+        def interrupted(source):
+            with path.open('a') as stream:
+                stream.write('\n# changed\n')
+            raise KeyboardInterrupt()
+
+        with patch('lammps_post.parsers.parse_log', side_effect=interrupted):
+            try:
+                summarize_thermo_file(path)
+            except KeyboardInterrupt:
+                return
+            except BaseException as exc:
+                raise AssertionError(
+                    f'interrupt became {type(exc).__name__}: {exc}'
+                ) from exc
+        raise AssertionError('KeyboardInterrupt was swallowed')
