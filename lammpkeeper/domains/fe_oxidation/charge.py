@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 
 from lammpkeeper.analysis.validation import (
@@ -86,7 +88,15 @@ def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
     fe_types = _type_ids(fe_type, 'fe_type')
     o_types = _type_ids(o_type, 'o_type')
     atoms = frame['atoms']
-    zlo, zhi = frame['box'][2]
+    if 'box' in frame:
+        zlo, zhi = frame['box'][2]
+    elif 'cell' in frame:
+        zlo, zhi = frame['cell'].bounds[2]
+    else:
+        raise ValueError(
+            f"Charge z profile timestep {frame['timestep']}: frame has no z bounds; "
+            "expected a 'box' or 'cell' entry"
+        )
     bins = np.linspace(zlo, zhi, z_bins + 1)
     ctr = (bins[:-1] + bins[1:]) / 2
 
@@ -102,6 +112,16 @@ def analyze_charge_z(frame, col_idx, z_bins=50, fe_type=1, o_type=2):
     )
     bin_idx = np.digitize(z_all, bins) - 1
     valid = (bin_idx >= 0) & (bin_idx < z_bins)
+    n_outside = int(
+        np.count_nonzero(~valid & np.isin(types, list(fe_types) + list(o_types)))
+    )
+    if n_outside:
+        warnings.warn(
+            f"Charge z profile timestep {frame['timestep']}: {n_outside} selected "
+            f'atom(s) lie outside z bounds [{zlo:g}, {zhi:g}) and are not counted',
+            RuntimeWarning,
+            stacklevel=2,
+        )
     _require_finite_charges(
         charges[valid & np.isin(types, list(fe_types))], frame, 'Charge z profile'
     )

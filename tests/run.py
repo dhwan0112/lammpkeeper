@@ -56,6 +56,7 @@ MODULES = [
     'test_audit_integration',
     'test_slab_reference',
     'test_species_map',
+    'test_audit_b_analysis_p3',
     'test_species_metadata',
     'test_species_session',
     'test_box_model',
