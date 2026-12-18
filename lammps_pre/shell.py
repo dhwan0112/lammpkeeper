@@ -26,6 +26,8 @@ from lammps_pre.writers import (
     get_filenames,
 )
 
+MASS_TOLERANCE_AMU = 0.05
+
 BANNER = (
     '\n'
     + banner(
@@ -440,6 +442,17 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         if info['masses']:
             for tid, mass in sorted(info['masses'].items()):
                 progress_msg(f"  Type {tid}: {mass} amu")
+            preset = self.state.ff
+            for tid, mass in sorted(info['masses'].items()):
+                expected = preset['masses'].get(tid)
+                if expected is not None and abs(mass - expected) > MASS_TOLERANCE_AMU:
+                    print(
+                        C.warn(
+                            f"  Warning: type {tid} mass {mass} amu in the file "
+                            f"differs from {expected} amu of the {preset['label']} "
+                            f"preset ({preset['atom_types'].get(tid, '')})"
+                        )
+                    )
 
         # Report a workflow-specific hint, not a species mapping or state change.
         if info.get('atom_style') == 'charge':
