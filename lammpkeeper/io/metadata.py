@@ -26,6 +26,15 @@ STATUSES = (EXPLICIT, GUESSED, UNRESOLVED)
 _FS_PER_TIME_UNIT = {'metal': 1000.0, 'real': 1.0}
 
 
+def fs_per_time_unit(units):
+    if units not in _FS_PER_TIME_UNIT:
+        raise ValueError(
+            f"units {units!r} has no supported femtosecond conversion; "
+            "no scale is invented"
+        )
+    return _FS_PER_TIME_UNIT[units]
+
+
 @dataclass(frozen=True)
 class MetadataField:
     """One metadata value with its original text, evidence status and source.
@@ -87,12 +96,11 @@ def derive_dt_fs(units, timestep):
         return None, "timestep is declared but units is not; its time unit is unknown"
     if timestep is None:
         return None, "units is declared but timestep is not"
-    if units not in _FS_PER_TIME_UNIT:
-        return None, (
-            f"units {units!r} has no supported femtosecond conversion; "
-            "no scale is invented"
-        )
-    return _check_timestep(timestep) * _FS_PER_TIME_UNIT[units], None
+    try:
+        scale = fs_per_time_unit(units)
+    except ValueError as exc:
+        return None, str(exc)
+    return _check_timestep(timestep) * scale, None
 
 
 @dataclass(frozen=True)

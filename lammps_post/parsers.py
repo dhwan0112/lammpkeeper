@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from lammpkeeper.common.mapping import FORCE_FIELDS, type_to_label
-from lammpkeeper.io.metadata import RunMetadata
+from lammpkeeper.io.metadata import RunMetadata, fs_per_time_unit
 
 # Legacy dump/data APIs are orthogonal only. The typed opt-in accepts restricted
 # triclinic cells, but does not convert scaled/unwrapped dump coordinate families.
@@ -1918,7 +1918,7 @@ def parse_log(filepath):
             timestep if timestep is not None and not unresolved_timestep else None
         ),
         'dt_fs': (
-            timestep * (1000.0 if unit_system == 'metal' else 1.0)
+            timestep * fs_per_time_unit(unit_system)
             if timestep is not None
             and unit_system is not None
             and not unresolved_timestep
@@ -2971,12 +2971,8 @@ def parse_input(filepath):
 
     # Compute dt_fs from units + timestep
     if config['timestep'] is not None:
-        if config['units'] == 'metal':
-            # metal: timestep is in ps, convert to fs
-            config['dt_fs'] = config['timestep'] * 1000.0
-        elif config['units'] == 'real':
-            # real: timestep is already in fs
-            config['dt_fs'] = config['timestep']
+        if config['units'] in ('metal', 'real'):
+            config['dt_fs'] = config['timestep'] * fs_per_time_unit(config['units'])
         else:
             warnings.warn(
                 f"{filepath}: timestep present without explicit units; dt_fs remains unknown",

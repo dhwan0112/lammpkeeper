@@ -396,13 +396,15 @@ class SessionState:
     @staticmethod
     def _legacy_timestep(config):
         """Native timestep of a metadata-less config dict, honoring its legacy dt_fs key."""
+        from lammpkeeper.io.metadata import fs_per_time_unit
+
         step = config.get('timestep')
         if (
             step is None
             and config.get('dt_fs')
             and config.get('units') in ('metal', 'real')
         ):
-            step = config['dt_fs'] / (1000.0 if config['units'] == 'metal' else 1.0)
+            step = config['dt_fs'] / fs_per_time_unit(config['units'])
         return step
 
     def describe_metadata(self):
