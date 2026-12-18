@@ -5,7 +5,9 @@ The file wrapper loads a fresh snapshot with the existing parser. Its stat check
 detects ordinary concurrent edits/replacements, not adversarial same-stat edits.
 """
 
+import errno
 from pathlib import Path
+import stat as stat_module
 import warnings
 
 import numpy as np
@@ -186,8 +188,17 @@ def summarize_thermo(log_data):
 
 def _fingerprint(source):
     """Record resolved path and stat identity, explicitly not a content hash."""
-    resolved = source.resolve(strict=True)
+    try:
+        resolved = source.resolve(strict=True)
+    except RuntimeError as exc:
+        raise OSError(
+            errno.ELOOP, 'Too many levels of symbolic links', str(source)
+        ) from exc
     stat = source.stat()
+    if not (stat_module.S_ISREG(stat.st_mode) or stat_module.S_ISFIFO(stat.st_mode)):
+        raise OSError(
+            errno.EINVAL, 'input log is not a regular file or pipe', str(source)
+        )
     return {
         'method': 'stat',
         'resolved_path': str(resolved),

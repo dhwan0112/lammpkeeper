@@ -128,6 +128,7 @@ MODULES = [
     'test_shell_exit_status',
     'test_runner_baseexception',
     'test_main_import_guard',
+    'test_exec_input_guards',
 ]
 
 
