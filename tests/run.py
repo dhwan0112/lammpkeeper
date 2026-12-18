@@ -127,6 +127,7 @@ MODULES = [
     'test_io_p3',
     'test_shell_exit_status',
     'test_runner_baseexception',
+    'test_main_import_guard',
 ]
 
 
