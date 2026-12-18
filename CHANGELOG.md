@@ -18,6 +18,9 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 ### Dump load warns only about fields it really guessed (REV-IO-14)
 
 - Loading a dump no longer reports forcefield, units and timestep as heuristic guesses when explicit input metadata already resolves them (for example `units real`, `timestep 2.0`, `pair_style lj/cut`). The warning now lists only the fields the session takes from the dump heuristic; with no input loaded it is unchanged. Resolved values and analysis results are unchanged.
+### Generic analyses and the Fe-O domain pack (GEN-4)
+
+- Generic RDF, MSD, density profile, structure and stage-time helpers now live in `lammpkeeper.analysis`; OAR, OR, penetration, charge, spin, O2 pair detection, the Fe-O thresholds, the reference structures and the Fe-O plot labels live in `lammpkeeper.domains.fe_oxidation`. `lammps_post.analysis`, `lammps_post.references` and the `lammps_post` constants keep every old name. No result changes. The generic `compute_rdf` labels a pair from its type IDs when no labels are given; the `lammps_post` function keeps `Fe-O`.
 
 ### Batch plots save and use recipes (REV-UI-5)
 

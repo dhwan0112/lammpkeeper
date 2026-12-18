@@ -1033,12 +1033,16 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   `docs/agent/GEN-3.md` records APIs, exact commands, named skips, evidence and
   unsupported scope. Real LAMMPS/HPC and MDAnalysis remain unverified; GEN-2 next.
 
-### GEN-4 · Split generic analyses from the `fe_oxidation` domain pack — `open`
+### GEN-4 · Split generic analyses from the `fe_oxidation` domain pack — `done on local branch gen/gen-4-fe-oxidation-pack`
 - **Move:** OAR, OR, penetration (+trend/profile), charge evolution/states
   (`Q_OXIDIZED_E`), spin evolution, Fe-O references and plot labels →
   `domains/fe_oxidation/`. Old import paths stay as shims.
 - **Done when:** `grep -n "Fe\|'O'" lammpkeeper/analysis lammpkeeper/core` is empty
   (docstring examples excepted), and all Fe-O goldens are unchanged.
+- **Done (2026-12-18, local branch `gen/gen-4-fe-oxidation-pack`):** generic analyses moved to
+  `lammpkeeper/analysis/`, OAR/OR/penetration/charge/spin/O2 detection, thresholds, references and plot
+  labels to `lammpkeeper/domains/fe_oxidation/`; old paths re-export. The grep is empty; goldens unchanged.
+  See `docs/agent/GEN-4.md` and `GEN-4-moved-docstrings.md`.
 
 ### GEN-5 · Generic molecule/bond tracking replaces O₂-specific detection — `open`
 - **Target:** `analysis.molecules`: pairs/molecules from per-pair cutoffs (periodic
