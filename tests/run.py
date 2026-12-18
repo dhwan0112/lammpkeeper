@@ -126,6 +126,7 @@ MODULES = [
     'test_fs_conversion',
     'test_io_p3',
     'test_shell_exit_status',
+    'test_runner_baseexception',
 ]
 
 
@@ -154,7 +155,12 @@ def main():
             except Skip as e:
                 print(f'SKIP {modname}.{name}: {e}')
                 skipped += 1
-            except Exception:
+            except KeyboardInterrupt:
+                print(f'INTERRUPTED {modname}.{name}')
+                failed += 1
+                print(f'\n{passed} passed, {failed} failed, {skipped} skipped')
+                return 130
+            except BaseException:
                 print(f'FAIL {modname}.{name}')
                 traceback.print_exc()
                 failed += 1
