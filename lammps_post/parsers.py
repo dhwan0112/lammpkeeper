@@ -2051,12 +2051,22 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                 tilt = values
                 continue
             if len(parts) == 2 and parts[1] == 'atoms':
-                declared_atoms = int(parts[0])
+                try:
+                    declared_atoms = int(parts[0])
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid atom count {parts[0]!r}"
+                    ) from None
                 if declared_atoms < 0:
                     raise ValueError(f"{filepath}:{lineno}: negative atom count")
                 continue
             if len(parts) == 3 and parts[1:] == ['atom', 'types']:
-                declared_types = int(parts[0])
+                try:
+                    declared_types = int(parts[0])
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid atom type count {parts[0]!r}"
+                    ) from None
                 if declared_types < 0:
                     raise ValueError(f"{filepath}:{lineno}: negative atom type count")
                 continue
@@ -2076,7 +2086,12 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                 ['zlo', 'zhi'],
             ):
                 axis = parts[-2][0]
-                values = list(map(float, parts[:2]))
+                try:
+                    values = list(map(float, parts[:2]))
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid box bounds {' '.join(parts[:2])!r}"
+                    ) from None
                 if (
                     axis in bounds
                     or not np.isfinite(values).all()

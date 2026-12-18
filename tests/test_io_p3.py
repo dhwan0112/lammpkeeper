@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 from _util import have_numpy, skip
 from test_dump_reader import REAX_ROWS, _frame, _write
@@ -84,3 +85,38 @@ def test_blank_row_inside_a_frame_fails_on_both_paths():
                 raise AssertionError('expected ValueError')
     finally:
         os.remove(path)
+
+
+DATA_HEAD = (
+    'LAMMPS data file\n\n2 atoms\n2 atom types\n\n'
+    '0.0 10.0 xlo xhi\n0.0 10.0 ylo yhi\n0.0 10.0 zlo zhi\n'
+)
+
+
+def _data_error(text, **kwargs):
+    from lammps_post.parsers import parse_data_file
+
+    fd, path = tempfile.mkstemp(suffix='.data')
+    with os.fdopen(fd, 'w') as f:
+        f.write(text)
+    try:
+        parse_data_file(path, **kwargs)
+    except ValueError as e:
+        return path, str(e)
+    finally:
+        os.remove(path)
+    raise AssertionError('expected ValueError')
+
+
+def test_data_header_errors_name_file_and_line():
+    if not have_numpy():
+        skip('numpy not installed')
+    cases = {
+        'x atoms': (DATA_HEAD.replace('2 atoms', 'x atoms'), 3),
+        'x atom types': (DATA_HEAD.replace('2 atom types', 'x atom types'), 4),
+        'bad xlo': (DATA_HEAD.replace('0.0 10.0 xlo xhi', '0.0 q xlo xhi'), 6),
+        'bad zhi': (DATA_HEAD.replace('0.0 10.0 zlo zhi', 'a b zlo zhi'), 8),
+    }
+    for name, (text, lineno) in cases.items():
+        path, message = _data_error(text)
+        assert message.startswith(f'{path}:{lineno}:'), (name, message)
