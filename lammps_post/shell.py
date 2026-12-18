@@ -1010,7 +1010,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 if self.state.has_triclinic_dump():
                     message += ' (does not enable triclinic slab analysis)'
                 progress_msg(message)
-            elif self.state.surface_z:
+            elif self.state.surface_z is not None:
                 progress_msg(f"Auto-detected surface z: {self.state.surface_z:.1f} A")
 
         elif ftype == 'log':
@@ -1413,7 +1413,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             )
 
         pairs.append(
-            ('Surface z', f"{s.surface_z:.1f} A" if s.surface_z else C.dim('not set'))
+            (
+                'Surface z',
+                f"{s.surface_z:.1f} A" if s.surface_z is not None else C.dim('not set'),
+            )
         )
         pairs.append(('Normalize', C.ok('ON') if s.normalize else C.dim('OFF')))
         zf = s.z_focus

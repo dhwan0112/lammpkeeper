@@ -143,3 +143,13 @@ def test_plot_validation_failures_do_not_create_the_output_directory():
             _run(shell, command)
             assert shell.last_command_ok is False, command
             assert not os.path.exists(target), (command, target)
+
+
+def test_info_shows_a_zero_surface_z():
+    _util.require_numpy()
+    shell = _shell()
+    shell.state.surface_z = 0.0
+    shell.state.surface_z_manual = True
+    text = _run(shell, 'info')
+    line = [x for x in text.splitlines() if 'Surface z' in x]
+    assert line and 'not set' not in line[0] and '0.0 A' in line[0], text
