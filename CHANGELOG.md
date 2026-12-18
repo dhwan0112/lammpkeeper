@@ -15,6 +15,9 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 ### License: MIT OR Apache-2.0
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
+### Dump load warns only about fields it really guessed (REV-IO-14)
+
+- Loading a dump no longer reports forcefield, units and timestep as heuristic guesses when explicit input metadata already resolves them (for example `units real`, `timestep 2.0`, `pair_style lj/cut`). The warning now lists only the fields the session takes from the dump heuristic; with no input loaded it is unchanged. Resolved values and analysis results are unchanged.
 
 ### Batch plots save and use recipes (REV-UI-5)
 

@@ -334,6 +334,41 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s.ff_info['unit_system'] = values['unit_system']
         s.ff_info['dt_fs'] = values['dt_fs']
 
+    def _warn_dump_guesses(self):
+        s = self.state
+        guess = s._dump_ff_info
+        metadata = s.run_metadata
+        if not guess or metadata is None:
+            return
+        shown = (
+            ('forcefield', 'ff_family', guess['forcefield']),
+            ('units', 'units', guess['unit_system']),
+            ('timestep', 'dt_fs', guess['dt_fs']),
+        )
+        names = [
+            name
+            for name, field, _ in shown
+            if getattr(metadata, field).status == 'guessed'
+        ]
+        if not names:
+            return
+        if len(names) == 3:
+            values = (
+                f"{guess['forcefield']}, {guess['unit_system']}, dt_fs={guess['dt_fs']}"
+            )
+        else:
+            values = ', '.join(
+                f"{'dt_fs' if name == 'timestep' else name}={value}"
+                for name, _, value in shown
+                if name in names
+            )
+        warnings.warn(
+            f"Dump {'/'.join(names)} are heuristic guesses: {values}; "
+            f"atom labels={guess['atom_types']}. Supply input metadata to confirm.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
     def _expire_manual_overrides(self):
         """Drop `set dt`/`set forcefield` records because typed evidence is changing.
 
@@ -860,7 +895,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self.state.clear_cache()
 
             # Auto-detect force field
-            ff_info = detect_forcefield(columns, col_idx, frames)
+            ff_info = detect_forcefield(columns, col_idx, frames, warn=False)
             ff_info['has_velocity'] = 'vx' in reader.raw_columns
             self.state.ff_info = ff_info
             self.state._dump_ff_info = dict(
@@ -885,6 +920,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 self.state.refresh_species()
                 self._invalidate_metadata()
+            self._warn_dump_guesses()
 
             previous_transform = frames._store.transform
 

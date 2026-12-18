@@ -2984,7 +2984,7 @@ def parse_input(filepath):
     return config
 
 
-def detect_forcefield(columns, col_idx, frames):
+def detect_forcefield(columns, col_idx, frames, warn=True):
     """
     Auto-detect the force field type from dump file column layout and atom data.
 
@@ -3071,13 +3071,14 @@ def detect_forcefield(columns, col_idx, frames):
         if has_element and not legacy_proxy:
             info['atom_types'] = explicit_map
         info['has_element'] = has_element
-        warnings.warn(
-            "Dump forcefield/units/timestep are heuristic guesses: "
-            f"{info['forcefield']}, {info['unit_system']}, dt_fs={info['dt_fs']}; "
-            f"atom labels={info['atom_types']}. Supply input metadata to confirm.",
-            RuntimeWarning,
-            stacklevel=3,
-        )
+        if warn:
+            warnings.warn(
+                "Dump forcefield/units/timestep are heuristic guesses: "
+                f"{info['forcefield']}, {info['unit_system']}, dt_fs={info['dt_fs']}; "
+                f"atom labels={info['atom_types']}. Supply input metadata to confirm.",
+                RuntimeWarning,
+                stacklevel=3,
+            )
         return info
 
     # --- Detection Rule 1: Charge column → ReaxFF ---
