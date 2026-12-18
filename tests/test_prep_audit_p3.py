@@ -3,7 +3,10 @@ import io
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+import _util
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -79,8 +82,6 @@ def _data_text(masses):
 
 
 def _load(text, ff='ace'):
-    import tempfile
-
     shell = _prep_shell()
     _run(shell, f'set ff {ff}')
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
@@ -115,3 +116,46 @@ def test_load_ignores_types_the_preset_does_not_map():
 def test_load_checks_against_the_selected_force_field():
     shell, out = _load(_data_text([(1, 55.845), (2, 55.845)]), ff='reaxff2015')
     assert 'Warning' in out and 'type 2' in out and '15.999' in out, out
+
+
+def _small_state(ff):
+    from lammps_pre.state import PreState
+
+    s = PreState()
+    s.set_ff(ff)
+    s.nx, s.ny, s.nz = 4, 4, 8
+    s.n_fixed_layers, s.n_thermostat_layers = 1, 2
+    s.n_o2 = 4
+    return s
+
+
+def _write(ff, directory):
+    from lammps_pre.builders import build_all
+    from lammps_pre.writers import write_all
+
+    s = _small_state(ff)
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        build = build_all(s)
+        write_all(build, s, str(directory))
+    return out.getvalue()
+
+
+def test_writing_other_reaxff_version_into_used_directory_warns():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        first = _write('reaxff2010', tmp)
+        assert 'Warning' not in first, first
+        second = _write('reaxff2015', tmp)
+        assert 'Warning' in second, second
+        assert 'reaxff_oxidation.in' in second and '2010' in second, second
+        assert '2015' in second, second
+        assert 'FF 2015' in (Path(tmp) / 'run.sh').read_text()
+
+
+def test_rewriting_same_version_or_other_family_does_not_warn():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        _write('reaxff2015', tmp)
+        assert 'Warning' not in _write('reaxff2015', tmp)
+        assert 'Warning' not in _write('ace', tmp)
