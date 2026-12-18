@@ -2992,10 +2992,10 @@ def parse_input(filepath):
         timestep_raw=timestep_raw,
     )
 
-    # Infer reaction type
     stages_text = ' '.join(config['stages']).lower()
-    has_o = any(v.upper() == 'O' or 'O' in v for v in config['element_map'].values())
-    has_fe = any('fe' in v.lower() for v in config['element_map'].values())
+    symbols = {v.lower() for v in config['element_map'].values()}
+    has_o = 'o' in symbols
+    has_fe = 'fe' in symbols
     if 'oxid' in stages_text and has_fe and has_o:
         config['reaction_type'] = 'Fe oxidation (slab + O₂ gas)'
     elif has_fe and has_o:

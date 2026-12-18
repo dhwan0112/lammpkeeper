@@ -120,3 +120,42 @@ def test_data_header_errors_name_file_and_line():
     for name, (text, lineno) in cases.items():
         path, message = _data_error(text)
         assert message.startswith(f'{path}:{lineno}:'), (name, message)
+
+
+def _reaction_type(pair_coeff_elements):
+    from lammps_post.parsers import parse_input
+
+    path = _write(
+        'units metal\natom_style atomic\npair_style pace\n'
+        f'pair_coeff * * pot.yace {pair_coeff_elements}\n'
+    )
+    try:
+        return parse_input(path)['reaction_type']
+    finally:
+        os.remove(path)
+
+
+def test_reaction_type_uses_whole_element_symbols():
+    if not have_numpy():
+        skip('numpy not installed')
+    assert _reaction_type('Fe Mn O') == 'Fe-O interaction'
+    assert _reaction_type('Fe O') == 'Fe-O interaction'
+    assert _reaction_type('Fe Os') == 'unknown'
+    assert _reaction_type('Fe Og') == 'unknown'
+    assert _reaction_type('Fe Ni') == 'unknown'
+    assert _reaction_type('Fe FeO') == 'unknown'
+
+
+def test_reaction_type_keeps_oxidation_label_for_oxid_stage_text():
+    if not have_numpy():
+        skip('numpy not installed')
+    from lammps_post.parsers import parse_input
+
+    path = _write(
+        'units metal\natom_style atomic\npair_style pace\n'
+        'pair_coeff * * pot.yace Fe O\nprint "Stage 3 oxidation"\nrun 10\n'
+    )
+    try:
+        assert parse_input(path)['reaction_type'] == 'Fe oxidation (slab + O₂ gas)'
+    finally:
+        os.remove(path)
