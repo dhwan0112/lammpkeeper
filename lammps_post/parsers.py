@@ -343,6 +343,14 @@ def _line_before(mm, floor, end):
     return start, mm[start:end]
 
 
+def _trim_blank_tail(mm, floor, end):
+    while True:
+        line = _line_before(mm, floor, end)
+        if line is None or line[1].strip():
+            return end
+        end = line[0]
+
+
 _RACY_MARGIN_NS = 2_000_000_000
 
 
@@ -898,6 +906,7 @@ class DumpReader:
                     if pos == -1
                     else self._preamble_before(mm, start, pos, k + 1)
                 )
+                end = _trim_blank_tail(mm, start, end)
                 idx.add(timestep, natoms, box, start, end, cell=cell, time=time)
                 time = next_time
                 k += 1
