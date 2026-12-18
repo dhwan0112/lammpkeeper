@@ -39,7 +39,14 @@ Say so in the report.
    then `bash -n` on every generated `*.sh` / `*.pbs`. At least one script and
    every expected nonempty data/input/region/XYZ artifact are required; logged
    failures cannot pass even when the process exit status is zero.
-4. A test run with zero passes is a failure, not an empty success.
+4. Full mode, if the SPC/E fixture exists: load `tests/fixtures/spce_water` (input,
+   data, dump with all columns) in one batch; `analyze rdf O-O` and
+   `analyze msd --species O`; plots and CSV exports where matplotlib and pandas
+   exist; then `scripts/water_molecules.py` (216 molecules of 1 O + 2 H on every
+   frame, matching the dump `mol` column). OAR, penetration, charge, spin and O2
+   are Fe-O analyses and are recorded as `SKIP water-domain-analyses`, not
+   omitted. Quick mode records `SKIP water` (full mode only).
+5. A test run with zero passes is a failure, not an empty success.
 
 ## Evidence
 
@@ -50,7 +57,9 @@ name is taken (same second, SHA and mode), the script uses
 existing evidence. The `evidence:` line shows the real path. Hidden claim files
 in `.claims/` record which run owns a name. Files:
 `doctor.txt`, `tests.log`, `post.log`, `post-batch.log`, `post-summary.txt`,
-`prep.log`, `outputs.txt`, `summary.txt`.
+`prep.log`, `outputs.txt`, `summary.txt`, and in full mode `water-post.log`,
+`water-molecules.log`, `water-summary.txt`. `systems.txt` has one PASS/FAIL/SKIP
+line per reference system (Fe-O and SPC/E water).
 Quote `summary.txt` and the test-count line in your report. The test count is the
 `N passed, M failed` line.
 

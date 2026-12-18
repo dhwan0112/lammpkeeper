@@ -1,7 +1,7 @@
 # GEN-8 — reference system #2: SPC/E water
 
-Status: part a done on local branch `gen/gen-8-water-reference` (based on
-`ec244c2`); part b open. System chosen by the maintainer on 2026-12-18
+Status: parts a and b done on local branch `gen/gen-8-water-reference` (layer 3
+pending, run by the orchestrator on planck). System chosen by the maintainer on 2026-12-18
 (`docs/decisions.tsv`, GEN-8); the section 8 fixture gate is covered by that
 decision.
 
@@ -47,7 +47,7 @@ Thermo of the production phase (measured): mean T 298.2 K, mean potential energy
 -2399 kcal/mol, which is -11.1 kcal/mol per molecule.
 
 Tests: `tests/test_spce_water_reference.py` (registered in `tests/run.py`), 8
-tests: 5 run in the fast suite (fixture completeness and size, no comment lines
+tests at the end of part a (11 after part b): 5 run in the fast suite (fixture completeness and size, no comment lines
 in the generator files, explicit-metadata load, molecule count, rigid
 geometry); the O-O RDF, O-H RDF and MSD tests need `LKPR_SLOW=1` (about 3 s
 together). With `LKPR_SLOW=1`: 8 passed. The MSD and RDF assertions are
@@ -73,9 +73,85 @@ work. Observations, none fixed in this part:
 3. The LAMMPS `write_data` of the used build drops element comments in Masses;
    the helper script covers this for the fixture.
 
-## Part b: open
+## Part b: generic molecule count and the verifier on both systems
 
-- Generic molecule count through the GEN-5 molecule-tracking analysis (does not
-  exist yet); replace or complement the `mol` column count then.
-- `/verify-lkpr full` on both reference systems (AGENTS.md section 9, layer 3),
-  to run on dirac or planck.
+### Molecule count through the generic analysis
+
+Three tests were added to `tests/test_spce_water_reference.py` (11 tests in the
+module now; with `LKPR_SLOW=1`: 11 passed in 7.4 s, of which the one-time load
+is about 5 s; the new tests take 0.55 s, 0.3 s and under 0.3 s, so none is
+marked slow and all run in the fast suite):
+
+- `test_spce_generic_molecule_count_matches_mol_column`: runs
+  `lammpkeeper.analysis.molecules.analyze_molecules` over all 81 frames with
+  species `{name: {type}}` built from `state.atom_types` (the metadata gives
+  `{1: 'O', 2: 'H'}`; the test asserts the names, so no type number is written
+  in it), bonds `{('O', 'H'): 1.2}`, `pbc=state.pbc` (resolved from the dump
+  boundary, `(True, True, True)`) and `dt_fs=state.dt_fs`. Measured on every
+  frame: 216 molecules, 648 atoms, composition `(('H', 2), ('O', 1))` for all
+  216, size histogram `{3: 216}`, and the atom to molecule map equals the dump
+  `mol` column up to relabelling (a bijection between 216 found labels and 216
+  `mol` values).
+- `test_spce_generic_molecule_cutoff_has_margin`: on the last frame cutoffs 1.1
+  and 1.5 A give the same 216 molecules (each found molecule holds one `mol`
+  value) and 2.2 A merges molecules (fewer than 216), so 1.2 A is not a tuned
+  edge value.
+- `test_spce_generic_oh_pairs_follow_molecules`: `analyze_pairs` O-H at 1.2 A
+  gives 216 pairs, 216 O, 432 H and 216 unpaired H on every frame, every atom
+  in at most one pair, and on frames 0, 40 and 80 both atoms of every pair share
+  a `mol` value. It adds a check of the pairing rule on a case with a known
+  answer (each O has two equivalent H at 1.0 A, one stays unpaired), so it was
+  kept.
+
+Cutoff 1.2 A: the rigid SPC/E O-H bond is 1.0 A (SHAKE, measured 1.0 +- 0.005 in
+part a), the O-H RDF has no weight between 1.2 and 1.5 A (part a assertion
+`g < 0.01`), and the nearest intermolecular O...H contact (hydrogen bond) peaks
+near 1.8 A. The cutoff lies in the empty gap, 0.2 A above the bond and 0.6 A
+below the first hydrogen-bond contacts.
+
+Part a note 2 (the `mol` column needs `--all-columns`) is still true and is used
+here only as the independent reference; the generic analysis itself needs just
+id, type and positions. The element names `O` and `H` appear only in the test
+and in the verifier helper; the generic code stays element-free.
+
+### Verifier
+
+Two verifiers exist and are different programs: `/verify-lkpr`
+(`.cursor/skills/verify-lkpr/scripts/verify.sh`, the one the BACKLOG row and
+AGENTS.md section 9 name) and `.claude/skills/verify` (`verify_refs.py` with JSON
+reference values, no shared code). Only the first was changed; see
+`docs/decisions.tsv`.
+
+`verify.sh full` now, after the unchanged Fe-O drive and prep smoke, also:
+
+1. loads `in.spce`, `data.spce` and `traj.dump --all-columns` in one batch,
+   runs `analyze rdf O-O` and `analyze msd --species O`, plots `rdf O-O`,
+   `msd O`, `snapshot` and `structure` (needs matplotlib), exports both results
+   to CSV (needs pandas) and the session summary; it requires the summary to
+   hold `--- rdf_O-O ---` and `--- msd_O ---` and the four PNGs and two CSVs to be
+   non-empty; missing matplotlib or pandas gives a named SKIP;
+2. runs `scripts/water_molecules.py`, the same molecule check as the test, over
+   all frames;
+3. records `PASS|FAIL water-post` and `PASS|FAIL water-molecules`, plus an
+   explicit `SKIP water-domain-analyses` line saying OAR, penetration, charge,
+   spin and O2 dissociation are Fe-O domain analyses and not applicable to the
+   generic system (`analyze all` itself fails on water with "Unknown species
+   'Fe'", which is why the water drive names its analyses);
+4. writes `systems.txt` into the evidence directory with one status line per
+   system (`fe_oxidation ...`, `spce_water ...`) and keeps `water-post.log`,
+   `water-molecules.log` and `water-summary.txt` there.
+
+Quick mode is unchanged except for one extra line, `SKIP water ... full mode
+only`. The Fe-O record names and checks are untouched. Locally checked (not the
+full mode, which is layer 3): shellcheck at severity warning is clean, the water
+block extracted from the script and run with stubs gives PASS for both water
+records and FAIL for `water-post` when the RDF species is made wrong, and the
+quick mode result is in the report of the commit.
+
+### Still open
+
+- Layer 3: LKPR_SLOW in NumPy and native mode and `/verify-lkpr full` on
+  planck (orchestrator).
+- Optional later: a water entry in the `.claude/skills/verify` reference runner
+  with committed values, and a shell command for the molecule count (the count
+  runs through the library only).

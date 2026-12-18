@@ -12,6 +12,7 @@ PY="${PYTHON:-python3}"
 # Import from this checkout even when the package is not pip-installed.
 export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 FIXTURE="$ROOT/tests/fixtures/ace_examples/regular_MD/traj.dump"
+WATER_DIR="$ROOT/tests/fixtures/spce_water"
 
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
 EVID_ROOT="${LKPR_VERIFY_DIR:-$HOME/.cache/lkpr-verify}"
@@ -83,6 +84,8 @@ if ! {
   ls lammps_post/_dumpparse*.so >/dev/null 2>&1 && echo "  native parser: present" \
       || echo "  native parser: absent (NumPy fallback)"
   [ -f "$FIXTURE" ] && echo "  fixture: present" || echo "  fixture: MISSING"
+  [ -f "$WATER_DIR/in.spce" ] && [ -f "$WATER_DIR/data.spce" ] && [ -f "$WATER_DIR/traj.dump" ] \
+    && echo "  water fixture: present" || echo "  water fixture: MISSING"
 } > "$EVID/doctor.txt" 2>&1; then
   # The group's status is that of its last command, so a failed redirect shows here.
   evidence_fail "cannot write doctor.txt"
@@ -107,6 +110,9 @@ fi
 while IFS= read -r line; do
   record SKIP "${line#SKIP }" ""
 done < <(grep '^SKIP ' "$EVID/tests.log" || true)
+
+FEO_STATUS=SKIP
+WATER_STATUS=SKIP
 
 # ── Drive: post one-shot + persisted analysis evidence on the fixture ────
 if [ -f "$FIXTURE" ]; then
@@ -146,7 +152,9 @@ if [ -f "$FIXTURE" ]; then
   fi
   if [ "$post_bad" = 0 ] && ! grep -qiE 'Traceback|Error:|Analysis failed' "$EVID/post.log" "$EVID/post-batch.log"; then
     record PASS post "analyze all${PLOT:+ + plot all}; required analyses persisted"
+    FEO_STATUS=PASS
   else
+    FEO_STATUS=FAIL
     record FAIL post "missing analyses/plots or command failure; see post.log and post-batch.log"
   fi
   if [ -f "$WORK/post_out/summary.txt" ]; then
@@ -198,6 +206,77 @@ if [ "$MODE" = full ]; then
   fi
 fi
 
+if [ "$MODE" = full ]; then
+  if [ -f "$WATER_DIR/in.spce" ] && [ -f "$WATER_DIR/data.spce" ] && [ -f "$WATER_DIR/traj.dump" ]; then
+    WATER_OUT="$WORK/water_out"
+    {
+      printf 'load input "%s/in.spce"\n' "$WATER_DIR"
+      printf 'load data "%s/data.spce"\n' "$WATER_DIR"
+      printf 'load dump "%s/traj.dump" --all-columns\n' "$WATER_DIR"
+      printf 'analyze rdf O-O\nanalyze msd --species O\n'
+      if have matplotlib; then
+        printf 'plot rdf O-O\nplot msd O\nplot snapshot\nplot structure\n'
+      fi
+      if have pandas; then
+        printf 'export csv rdf_O-O "%s/rdf_O-O.csv"\nexport csv msd_O "%s/msd_O.csv"\n' "$WATER_OUT" "$WATER_OUT"
+      fi
+      printf 'export summary "%s/summary.txt"\n' "$WATER_OUT"
+    } > "$WORK/water.commands"
+    water_bad=0
+    if ! (cd "$WORK" && HOME="$TMPHOME" "$PY" -m lammpkeeper post \
+          --batch "$WORK/water.commands" --output "$WATER_OUT" < /dev/null) > "$EVID/water-post.log" 2>&1; then
+      water_bad=1
+    fi
+    for required in rdf_O-O msd_O; do
+      grep -qFx -- "--- $required ---" "$WATER_OUT/summary.txt" 2>/dev/null \
+        || { echo "Missing water analysis: $required" >> "$EVID/water-post.log"; water_bad=1; }
+    done
+    if have matplotlib; then
+      for required in rdf_O_O msd_O snapshots structure; do
+        [ -s "$WATER_OUT/$required.png" ] \
+          || { echo "Missing/empty water plot: $required.png" >> "$EVID/water-post.log"; water_bad=1; }
+      done
+    else
+      record SKIP water-plots "matplotlib not installed; water plots not run"
+    fi
+    if have pandas; then
+      for required in rdf_O-O.csv msd_O.csv; do
+        [ -s "$WATER_OUT/$required" ] \
+          || { echo "Missing/empty water export: $required" >> "$EVID/water-post.log"; water_bad=1; }
+      done
+    else
+      record SKIP water-exports "pandas not installed; water csv exports not run"
+    fi
+    if [ "$water_bad" = 0 ] && ! grep -qiE 'Traceback|Error:|Analysis failed' "$EVID/water-post.log"; then
+      record PASS water-post "load input+data+dump; RDF O-O and MSD O persisted; plots and exports present"
+    else
+      water_bad=1
+      record FAIL water-post "missing analyses/plots/exports or command failure; see water-post.log"
+    fi
+    if [ -f "$WATER_OUT/summary.txt" ]; then
+      cp "$WATER_OUT/summary.txt" "$EVID/water-summary.txt" \
+        || { rm -f "$EVID/water-summary.txt"; evidence_fail "could not retain water-summary.txt in evidence dir"; }
+    else
+      evidence_fail "water post produced no summary.txt; water-summary.txt not retained"
+    fi
+    { find "$WATER_OUT" -type f 2>/dev/null || true; } | sed "s|$WORK/||" | sort >> "$EVID/outputs.txt" \
+      || evidence_fail "cannot append water outputs to outputs.txt"
+    if (cd "$WORK" && HOME="$TMPHOME" "$PY" "$ROOT/.cursor/skills/verify-lkpr/scripts/water_molecules.py" "$WATER_DIR" \
+          < /dev/null) > "$EVID/water-molecules.log" 2>&1; then
+      record PASS water-molecules "216 molecules of 1 O + 2 H on every frame, matching the dump mol column"
+    else
+      water_bad=1
+      record FAIL water-molecules "see water-molecules.log"
+    fi
+    if [ "$water_bad" = 0 ]; then WATER_STATUS=PASS; else WATER_STATUS=FAIL; fi
+    record SKIP water-domain-analyses "OAR, penetration, charge, spin and O2 dissociation are Fe-O domain analyses: not applicable to the generic water system"
+  else
+    record SKIP water "SPC/E water fixture missing"
+  fi
+else
+  record SKIP water "SPC/E water reference runs in full mode only"
+fi
+
 # ── Evidence summary ────────────────────────────────────────────────────
 # Decide the exit status from the in-memory results, never by re-reading
 # summary.txt: an unwritable or truncated file must not turn FAIL into exit 0.
@@ -209,5 +288,10 @@ if ! printf '%s\n' "${RESULTS[@]+"${RESULTS[@]}"}" | tee "$EVID/summary.txt"; th
   echo "FAIL evidence — cannot write summary.txt" >&2
   STATUS=1
 fi
+{
+  echo "fe_oxidation (ace_examples/regular_MD): $FEO_STATUS"
+  echo "spce_water: $WATER_STATUS"
+} > "$EVID/systems.txt" || { echo "FAIL evidence — cannot write systems.txt" >&2; STATUS=1; }
+cat "$EVID/systems.txt" 2>/dev/null
 echo "evidence: $EVID"
 exit "$STATUS"
