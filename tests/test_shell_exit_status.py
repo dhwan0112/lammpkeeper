@@ -122,3 +122,12 @@ def test_batch_cd_to_missing_directory_exits_one():
             handle.write('cd /nonexistent-lkpr-dir\npwd\n')
         result = _cli(['--batch', script], tmp, tmp)
         assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+
+
+def test_empty_batch_path_is_a_usage_error():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(prefix='lk-ui-') as tmp:
+        result = _cli(['--batch', ''], tmp, tmp)
+        assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
+        assert 'batch' in (result.stdout + result.stderr).lower()
+        assert 'Goodbye' not in result.stdout
