@@ -156,8 +156,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             self.last_command_failed = True
             print("  Usage: set <key> <value>")
             print("  Keys: ff, temperature, slab, surface, o2, vacuum, lattice,")
-            print("        boundary, dt, eq_time, ox_time, seed, fixed_layers,")
-            print("        nvt_layers, wall, thermo, dump, output, job_name,")
+            print("        boundary, dt, eq_time, ox_time, seed, velocity_seed,")
+            print(
+                "        fixed_layers, nvt_layers, wall, thermo, dump, output, job_name,"
+            )
             print("        queue, ncpus, walltime, memory")
             return
 
@@ -183,6 +185,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 raise ValueError(f'{key} must be a positive integer')
             if key == 'o2' and int(parts[1]) < 0:
                 raise ValueError('o2 must be a nonnegative integer')
+            if (
+                key in ('velocity_seed', 'vseed')
+                and not 1 <= int(parts[1]) <= 2147483647
+            ):
+                raise ValueError(
+                    'velocity_seed must be an integer from 1 to 2147483647 '
+                    '(LAMMPS velocity create)'
+                )
             if key in ('vacuum', 'lattice', 'a_fe', 'eq_time', 'ox_time', 'spin_time'):
                 value = float(parts[1])
                 if not math.isfinite(value) or value < 0:
@@ -359,6 +369,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             'eq_time',
             'ox_time',
             'seed',
+            'velocity_seed',
             'fixed_layers',
             'nvt_layers',
             'wall',
