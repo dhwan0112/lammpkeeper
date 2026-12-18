@@ -62,6 +62,18 @@ def test_same_second_runs_get_distinct_evidence_directories():
     assert {os.path.basename(p) for p in printed} == set(listing), (printed, listing)
 
 
+def test_error_summary_line_carries_the_exception_reason_not_the_traceback_header():
+    _util.require_numpy()
+
+    def boom():
+        raise ValueError('sentinel boom')
+
+    _, _, summaries = _run_twice_same_second({'fake-check': boom})
+    text = next(iter(summaries.values()))
+    assert 'ValueError: sentinel boom' in text, text
+    assert 'Traceback (most recent call last):' not in text, text
+
+
 def test_skill_launch_fixes_the_evidence_dir_before_switching_home():
     with open(SKILL) as fh:
         text = fh.read()
