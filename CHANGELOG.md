@@ -19,6 +19,25 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 ### Charge z profile, CIF element labels and SpeciesMap hashing (REV-ANALYSIS-13, REV-REF-6, REV-ANALYSIS-14)
 
 - `analyze_charge_z` warns with the number of selected atoms outside `[zlo, zhi)`, accepts cell-only frames and raises a ValueError naming the missing bounds; `parse_cif` takes the element from the leading symbol of a site label (`Fe1A` is Fe) and rejects labels without one; `SpeciesMap` is hashable and picklable. Values for atoms inside the box and all built-in crystals are unchanged.
+### Test runner counts BaseException failures (REV-TEST-7)
+
+- `tests/run.py` no longer ends with status 0 when a test lets `SystemExit(0)` escape; it counts the test as failed and continues, and `KeyboardInterrupt` stops the run with status 130.
+
+### Importing lammpkeeper.__main__ does not run the CLI (REV-EXEC-4)
+
+- `python -m lammpkeeper` is unchanged; importing the module (doctest or import-walk tools) no longer exits.
+
+### lkpr exec input errors (REV-EXEC-5, REV-EXEC-6)
+
+- A symlink loop in the log path is an `io_error` on Python before 3.13, device, socket and directory log inputs are refused before any read, and a Ctrl-C during parsing stays an interrupt even when the log also changed.
+
+### Native parser install is atomic (REV-OPS-2)
+
+- `native/build.sh` writes the shared object to a temporary name and renames it over `_dumpparse.abi3.so` instead of overwriting a possibly mapped file.
+
+### Verify tooling evidence (REV-VERIFY-4, REV-VERIFY-5, REV-VERIFY-6)
+
+- `verify_refs.py` gives every run its own evidence directory and names the exception in `summary.txt`; the verify skill's launch block keeps the evidence directory outside the throwaway HOME.
 
 ### License: MIT OR Apache-2.0
 
