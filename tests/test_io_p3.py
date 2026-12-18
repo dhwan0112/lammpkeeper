@@ -159,3 +159,29 @@ def test_reaction_type_keeps_oxidation_label_for_oxid_stage_text():
         assert parse_input(path)['reaction_type'] == 'Fe oxidation (slab + O₂ gas)'
     finally:
         os.remove(path)
+
+
+def test_changing_timestep_error_names_line_and_values():
+    if not have_numpy():
+        skip('numpy not installed')
+    from lammps_post.parsers import parse_log
+
+    path = _write(
+        'units metal\ntimestep 0.0005\nrun 20\n'
+        'Step Temp PotEng\n0 300 -10\n20 302 -12\n'
+        'Loop time of 1 on 1 procs for 20 steps with 4 atoms\n'
+        'timestep 0.001\nrun 20\n'
+        'Step Temp PotEng\n20 302 -12\n40 303 -13\n'
+        'Loop time of 1 on 1 procs for 20 steps with 4 atoms\n'
+    )
+    try:
+        parse_log(path)
+    except ValueError as e:
+        message = str(e)
+        assert message.startswith(f'{path}:8:'), message
+        assert '0.0005' in message and '0.001' in message, message
+        assert 'requires separate thermo timelines' in message
+    else:
+        raise AssertionError('expected ValueError')
+    finally:
+        os.remove(path)

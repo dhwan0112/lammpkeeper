@@ -1692,7 +1692,8 @@ def parse_log(filepath):
                         )
                     if timestep is not None and timestep != value:
                         raise ValueError(
-                            f"{filepath}: changing timestep requires separate thermo timelines"
+                            f"{filepath}:{lineno}: changing timestep from {timestep!r} "
+                            f"to {value!r} requires separate thermo timelines"
                         )
                     timestep = value
                     unresolved_timestep = False
