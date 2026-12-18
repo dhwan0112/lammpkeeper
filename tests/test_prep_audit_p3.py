@@ -159,3 +159,13 @@ def test_rewriting_same_version_or_other_family_does_not_warn():
         _write('reaxff2015', tmp)
         assert 'Warning' not in _write('reaxff2015', tmp)
         assert 'Warning' not in _write('ace', tmp)
+
+
+def test_help_does_not_call_vacuum_a_vacuum_thickness():
+    shell = _prep_shell()
+    text = _run(shell, 'help')
+    assert 'Vacuum thickness' not in text, text
+    line = [ln for ln in text.splitlines() if 'set vacuum' in ln]
+    assert len(line) == 1, text
+    assert 'Gas band depth above the lower O wall' in line[0], line
+    assert 'box top follows the sampled O heights' in text, text

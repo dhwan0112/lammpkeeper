@@ -1017,7 +1017,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   set ox_time <ps>           Oxidation time
   set fixed_layers <N>       Fixed layer count
   set nvt_layers <N>         NVT buffer layer count
-  set vacuum <A>             Vacuum thickness
+  set vacuum <A>             Gas band depth above the lower O wall (A);
+                             with o2 > 0 the box top follows the sampled O heights
   set thermo <N>             Thermo output interval (steps)
   set dump <N>               Dump output interval (steps)
   set output <dir>           Output directory
