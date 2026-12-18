@@ -1,4 +1,5 @@
 import itertools
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import _util
@@ -420,3 +421,88 @@ def test_triclinic_is_rejected_and_box_pbc_must_match():
     rejects(lambda: find_pairs(ortho, COL, {1}, {3}, 1.5, pbc=ALL))
     good = find_pairs(ortho, COL, {1}, {3}, 1.5, pbc=(True, True, False))
     assert good['n_pairs'] == 1
+
+
+def _grid_frames(rng, n, with_ids, count=2):
+    frames = []
+    for step in range(count):
+        frame = _random_frame(rng, n, types=(2, 4, 7))
+        frame['timestep'] = 500 * step
+        if not with_ids:
+            frame['atoms'] = frame['atoms'][:, 1:]
+        frames.append(frame)
+    return frames
+
+
+def _o2_from_generic(frames, col, bond_cutoff, o_type, pbc, dt_fs):
+    from lammpkeeper.analysis.molecules import analyze_pairs
+
+    result = analyze_pairs(frames, col, o_type, o_type, bond_cutoff, dt_fs, pbc)
+    return {
+        'time': result['time'],
+        'n_o2': result['n_pairs'],
+        'n_dissociated': result['n_unpaired'],
+        'n_total_o': result['n_selected'],
+        'frac_in_o2': result['frac_paired'],
+        'frac_dissociated': result['frac_unpaired'],
+    }
+
+
+def _same_result(a, b):
+    import numpy as np
+
+    assert list(a) == list(b)
+    for key in a:
+        assert a[key].dtype == b[key].dtype, key
+        np.testing.assert_array_equal(a[key], b[key])
+
+
+def test_o2_preset_equals_legacy_implementation_on_random_periodic_frames():
+    _util.require_numpy()
+    import numpy as np
+    from _o2_legacy import legacy_detect_o2_dissociation as legacy
+    from lammpkeeper.domains.fe_oxidation import detect_o2_dissociation
+
+    rng = np.random.default_rng(3182026)
+    checked = 0
+    for n in (1, 2, 7, 15, 21, 33, 48):
+        for with_ids in (True, False):
+            col = COL if with_ids else dict(type=0, x=1, y=2, z=3)
+            frames = _grid_frames(rng, n, with_ids)
+            for pbc in (
+                ALL,
+                (True, True, False),
+                (False, False, False),
+                (False, True, True),
+            ):
+                for o_type in (4, {4, 7}, [2, 4, 7]):
+                    for cutoff in (1.0, 1.8, 3.0):
+                        for fallback in (False, True):
+                            kwargs = dict(
+                                bond_cutoff=cutoff, o_type=o_type, pbc=pbc, dt_fs=0.25
+                            )
+                            with (
+                                patch(
+                                    'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
+                                    return_value=None,
+                                )
+                                if fallback
+                                else nullcontext()
+                            ):
+                                want = legacy(frames, col, **kwargs)
+                                got = detect_o2_dissociation(frames, col, **kwargs)
+                            _same_result(want, got)
+                            checked += 1
+    assert checked == 1008
+
+
+def test_o2_preset_equals_legacy_for_default_arguments_and_empty_input():
+    _util.require_numpy()
+    import numpy as np
+    from _o2_legacy import legacy_detect_o2_dissociation as legacy
+    from lammpkeeper.domains.fe_oxidation import detect_o2_dissociation
+
+    rng = np.random.default_rng(9)
+    frames = _grid_frames(rng, 30, True, count=3)
+    _same_result(legacy(frames, COL), detect_o2_dissociation(frames, COL))
+    _same_result(legacy([], COL), detect_o2_dissociation([], COL))
