@@ -272,3 +272,104 @@ def test_spce_oxygen_msd_is_diffusive_with_literature_scale_d():
         np.asarray(com_free['time']), np.asarray(com_free['msd']), D_FIT_PS
     )
     assert abs(d_com - d_all) / d_all < 0.05, (d_com, d_all)
+
+
+OH_BOND_CUTOFF_A = 1.2
+
+
+def _water_species(state):
+    species = {name: {kind} for kind, name in state.atom_types.items()}
+    assert set(species) == {'O', 'H'}
+    return species
+
+
+def _mol_by_id(state, frame):
+    ci = state.dump_col_idx
+    atoms = frame['atoms']
+    return {int(i): int(m) for i, m in zip(atoms[:, ci['id']], atoms[:, ci['mol']])}
+
+
+def test_spce_generic_molecule_count_matches_mol_column():
+    _require_fixture()
+    from lammpkeeper.analysis.molecules import analyze_molecules
+
+    state = _load_state()
+    species = _water_species(state)
+    result = analyze_molecules(
+        state.dump_frames,
+        state.dump_col_idx,
+        species,
+        {('O', 'H'): OH_BOND_CUTOFF_A},
+        dt_fs=state.dt_fs,
+        pbc=state.pbc,
+    )
+    assert state.pbc == (True, True, True)
+    assert len(result['n_molecules']) == N_FRAMES
+    assert set(result['n_molecules'].tolist()) == {N_MOLECULES}
+    assert set(result['n_atoms'].tolist()) == {3 * N_MOLECULES}
+    water = (('H', 2), ('O', 1))
+    assert set(result['composition_counts']) == {water}
+    assert result['composition_counts'][water].tolist() == [N_MOLECULES] * N_FRAMES
+    assert all(h == {3: N_MOLECULES} for h in result['size_histogram'])
+    for index, frame in enumerate(state.dump_frames):
+        reference = _mol_by_id(state, frame)
+        found = result['molecule_by_id'][index]
+        assert set(found) == set(reference)
+        relabel = {}
+        for atom, label in found.items():
+            assert relabel.setdefault(label, reference[atom]) == reference[atom]
+        assert len(set(relabel.values())) == N_MOLECULES
+
+
+def test_spce_generic_molecule_cutoff_has_margin():
+    _require_fixture()
+    from lammpkeeper.analysis.molecules import find_molecules
+
+    state = _load_state()
+    species = _water_species(state)
+    frame = state.dump_frames[N_FRAMES - 1]
+    reference = _mol_by_id(state, frame)
+    for cutoff in (1.1, 1.5):
+        found = find_molecules(
+            frame,
+            state.dump_col_idx,
+            species,
+            {('O', 'H'): cutoff},
+            pbc=state.pbc,
+        )
+        assert found['n_molecules'] == N_MOLECULES, cutoff
+        by_label = {}
+        for atom, label in found['molecule_by_id'].items():
+            by_label.setdefault(label, set()).add(reference[atom])
+        assert all(len(v) == 1 for v in by_label.values()), cutoff
+    merged = find_molecules(
+        frame, state.dump_col_idx, species, {('O', 'H'): 2.2}, pbc=state.pbc
+    )
+    assert merged['n_molecules'] < N_MOLECULES
+
+
+def test_spce_generic_oh_pairs_follow_molecules():
+    _require_fixture()
+    from lammpkeeper.analysis.molecules import analyze_pairs
+
+    state = _load_state()
+    species = _water_species(state)
+    result = analyze_pairs(
+        state.dump_frames,
+        state.dump_col_idx,
+        species['O'],
+        species['H'],
+        OH_BOND_CUTOFF_A,
+        dt_fs=state.dt_fs,
+        pbc=state.pbc,
+    )
+    assert set(result['n_pairs'].tolist()) == {N_MOLECULES}
+    assert set(result['n_a'].tolist()) == {N_MOLECULES}
+    assert set(result['n_b'].tolist()) == {2 * N_MOLECULES}
+    assert set(result['n_unpaired'].tolist()) == {N_MOLECULES}
+    for index in (0, N_FRAMES // 2, N_FRAMES - 1):
+        reference = _mol_by_id(state, state.dump_frames[index])
+        ids = result['pair_ids'][index]
+        assert len(ids) == N_MOLECULES
+        assert len({int(i) for pair in ids for i in pair}) == 2 * N_MOLECULES
+        assert all(reference[int(a)] == reference[int(b)] for a, b in ids)
