@@ -3233,38 +3233,6 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self._guard_geometry(
                 'plot ' + what, what, include_data=what in ('all', 'structure')
             )
-        # Shows current path and lets user change it (Enter to keep).
-        # Only prompt if stdin is interactive (skip in batch/one-shot mode).
-        current = s.output_dir or './lammps-post_output'
-        if not self._no_prompt:
-            new_dir = self._ask("Output directory", current)
-            if new_dir and new_dir != current:
-                s.output_dir = new_dir
-                progress_msg(f"Output directory: {s.output_dir}")
-            elif new_dir:
-                s.output_dir = new_dir
-        else:
-            s.output_dir = current
-
-        os.makedirs(s.output_dir, exist_ok=True)
-
-        # Apply current plot style settings before generating any plots
-        s.apply_plot_style()
-
-        if what == 'all':
-            if len(parts) != 1:
-                raise ValueError('plot all does not accept options')
-            if (
-                not s.cache
-                and s.log_data is None
-                and s.data_atoms is None
-                and not s.dump_frames
-            ):
-                raise ValueError('No data loaded')
-            self._plot_all()
-            return
-
-        # ── Dispatch to per-type interactive plotters ──
         plot_dispatch = {
             'thermo': self._iplot_thermo,
             'thermostat': self._iplot_thermostat,
@@ -3286,7 +3254,19 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             'snapshot': self._iplot_snapshot,
         }
 
-        if what in plot_dispatch:
+        if what == 'all':
+            if len(parts) != 1:
+                raise ValueError('plot all does not accept options')
+            if (
+                not s.cache
+                and s.log_data is None
+                and s.data_atoms is None
+                and not s.dump_frames
+            ):
+                raise ValueError('No data loaded')
+        elif what not in plot_dispatch:
+            raise ValueError(f"Unknown plot type: '{what}'")
+        else:
             if parts[1:] and what not in ('rdf', 'msd', 'snapshot'):
                 raise ValueError(f'Plot {what!r} does not accept options')
             if what in ('rdf', 'msd') and len(parts) > 2:
@@ -3297,6 +3277,30 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 raise ValueError('No data file or dump loaded')
             if what == 'penetration_profile' and not s.dump_frames:
                 raise ValueError('No dump data loaded')
+
+        # Shows current path and lets user change it (Enter to keep).
+        # Only prompt if stdin is interactive (skip in batch/one-shot mode).
+        current = s.output_dir or './lammps-post_output'
+        if not self._no_prompt:
+            new_dir = self._ask("Output directory", current)
+            if new_dir and new_dir != current:
+                s.output_dir = new_dir
+                progress_msg(f"Output directory: {s.output_dir}")
+            elif new_dir:
+                s.output_dir = new_dir
+        else:
+            s.output_dir = current
+
+        os.makedirs(s.output_dir, exist_ok=True)
+
+        # Apply current plot style settings before generating any plots
+        s.apply_plot_style()
+
+        if what == 'all':
+            self._plot_all()
+            return
+
+        if what in plot_dispatch:
             # Determine mode: redo (silent with saved recipe) or edit (interactive with saved defaults)
             is_redo = (
                 self._resolve_recipe_name(what)[1] is not None

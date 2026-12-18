@@ -131,3 +131,15 @@ def test_empty_batch_path_is_a_usage_error():
         assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
         assert 'batch' in (result.stdout + result.stderr).lower()
         assert 'Goodbye' not in result.stdout
+
+
+def test_plot_validation_failures_do_not_create_the_output_directory():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(prefix='lk-ui-') as tmp:
+        for command in ('plot nonsense', 'plot thermo'):
+            target = os.path.join(tmp, 'out-' + command.split()[1])
+            shell = _shell()
+            shell.state.output_dir = target
+            _run(shell, command)
+            assert shell.last_command_ok is False, command
+            assert not os.path.exists(target), (command, target)
