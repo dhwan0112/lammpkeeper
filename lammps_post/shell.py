@@ -783,6 +783,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 raise ValueError(f'Unknown or incomplete load option: {parts[i]}')
 
+        if ftype != 'dump' and len(parts) > 2:
+            raise ValueError(
+                f'Load option {parts[2]} applies only to dump files, not {ftype}'
+            )
+
         if not os.path.exists(fpath):
             raise ValueError(f"File not found: {fpath}")
 
@@ -1789,6 +1794,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 raise ValueError('Usage: set normalize on|off')
         elif key == 'z_focus':
+            if val.lower() in ('auto', 'off', 'none', 'reset') and len(parts) != 2:
+                raise ValueError('Usage: set z_focus auto | off | <zlo> <zhi>')
             if val.lower() == 'auto':
                 zf = s.compute_z_focus()
                 if zf:

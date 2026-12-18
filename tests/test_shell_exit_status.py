@@ -206,3 +206,26 @@ def test_help_lists_every_command_and_plot_type():
         'analyze penetration_trend',
     ):
         assert word in text, word
+
+
+def test_dump_only_load_options_are_rejected_for_other_source_types():
+    _util.require_numpy()
+    for option in ('--max 5', '--stride 2', '--lite', '--all-columns', '--cache-mb 8'):
+        shell = _shell()
+        text = _run(shell, f'load log {LOG} {option}')
+        assert shell.last_command_ok is False, (option, text)
+        assert shell.state.log_data is None, option
+        assert 'dump' in text and option.split()[0] in text, text
+
+
+def test_z_focus_keywords_reject_extra_values():
+    _util.require_numpy()
+    for command in ('set z_focus off extra', 'set z_focus auto 1 2'):
+        shell = _shell()
+        shell.state.z_focus = (1.0, 2.0)
+        text = _run(shell, command)
+        assert shell.last_command_ok is False, (command, text)
+        assert shell.state.z_focus == (1.0, 2.0), command
+    shell = _shell()
+    _run(shell, 'set z_focus off')
+    assert shell.last_command_ok is True
