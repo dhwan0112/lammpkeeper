@@ -36,6 +36,7 @@ import io
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import traceback
@@ -693,6 +694,8 @@ def main(argv=None):
     )
     stamp = _dt.datetime.now().strftime('%Y%m%dT%H%M%S')
     sha = _git('rev-parse', '--short', 'HEAD')
+    if not re.fullmatch(r'[0-9a-f]{4,40}', sha):
+        sha = 'nogit'
     os.makedirs(root, exist_ok=True)
     n = 1
     while True:
