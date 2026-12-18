@@ -15,6 +15,10 @@ cargo build --release
 # Install the Linux shared library alongside parsers.py for the relative import.
 # `_dumpparse` must match the Rust module initializer; the abi3 suffix denotes
 # the stable Python ABI configured in Cargo, not a rebuild for every Python minor.
-cp target/release/lib_dumpparse.so ../lammps_post/_dumpparse.abi3.so
+dest=../lammps_post/_dumpparse.abi3.so
+tmp="$dest.tmp.$$"
+trap 'rm -f "$tmp"' EXIT
+cp target/release/lib_dumpparse.so "$tmp"
+mv -f "$tmp" "$dest"
 # Report success only after the release artifact has been copied successfully.
 echo "installed lammps_post/_dumpparse.abi3.so"

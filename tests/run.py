@@ -129,6 +129,7 @@ MODULES = [
     'test_runner_baseexception',
     'test_main_import_guard',
     'test_exec_input_guards',
+    'test_native_build_script',
 ]
 
 
