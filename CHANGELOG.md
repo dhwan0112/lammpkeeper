@@ -16,6 +16,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 - `LazyFrames` now accepts dumps with blank lines between or after frames, as the streaming reader always did; data-file header errors and the changing-timestep log error name file and line; the metal/real to fs factor lives in one function (`lammpkeeper.io.metadata.fs_per_time_unit`); `parse_input` no longer labels `Fe Os` as an Fe-O run.
 
+### Charge z profile, CIF element labels and SpeciesMap hashing (REV-ANALYSIS-13, REV-REF-6, REV-ANALYSIS-14)
+
+- `analyze_charge_z` warns with the number of selected atoms outside `[zlo, zhi)`, accepts cell-only frames and raises a ValueError naming the missing bounds; `parse_cif` takes the element from the leading symbol of a site label (`Fe1A` is Fe) and rejects labels without one; `SpeciesMap` is hashable and picklable. Values for atoms inside the box and all built-in crystals are unchanged.
+
 ### License: MIT OR Apache-2.0
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
