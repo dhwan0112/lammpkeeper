@@ -1,0 +1,124 @@
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import warnings
+
+import _util
+
+LOG = os.path.join(
+    _util.REPO_ROOT, 'tests', 'fixtures', 'ace_examples', 'regular_MD', 'log.lammps'
+)
+
+
+def _shell():
+    from lammps_post.shell import LammpsPostShell
+
+    shell = LammpsPostShell()
+    shell.noninteractive = True
+    return shell
+
+
+def _run(shell, command):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            shell.onecmd(command)
+    return out.getvalue()
+
+
+def _assert_failure(shell, command, before=0):
+    text = _run(shell, command)
+    assert shell.last_command_ok is False, (command, text)
+    assert shell.command_failures == before + 1, (command, shell.command_failures)
+    return text
+
+
+def test_load_with_undetectable_type_counts_as_failure():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(prefix='lk-ui-') as tmp:
+        path = os.path.join(tmp, 'mystery.txt')
+        with open(path, 'w') as handle:
+            handle.write('x\n')
+        text = _assert_failure(_shell(), f'load {path}')
+        assert 'Cannot auto-detect type' in text, text
+
+
+def test_cd_to_missing_directory_counts_as_failure():
+    _util.require_numpy()
+    before = os.getcwd()
+    try:
+        text = _assert_failure(_shell(), 'cd /nonexistent-lkpr-dir')
+        assert 'Directory not found' in text, text
+        assert os.getcwd() == before
+    finally:
+        os.chdir(before)
+
+
+def test_plot_redo_edit_save_defaults_without_recipe_count_as_failure():
+    _util.require_numpy()
+    for command in (
+        'plot redo thermo',
+        'plot edit thermo',
+        'plot save_defaults thermo',
+    ):
+        text = _assert_failure(_shell(), command)
+        assert 'No saved recipe' in text, (command, text)
+
+
+def test_penetration_profile_without_o_atoms_counts_as_failure():
+    _util.require_numpy()
+    shell = _shell()
+    import lammps_post.shell as module
+    from unittest.mock import patch
+
+    shell.state.dump_frames = [object()]
+    shell.state.dump_col_idx = {}
+    shell._ensure_cache = lambda *args, **kwargs: True
+    shell._guard_geometry = lambda *args, **kwargs: None
+    shell.state._guess_o_type = lambda: 3
+    shell.state._guess_fe_types = lambda: (1,)
+    with patch.object(module, 'analyze_penetration_profile', lambda *a, **k: None):
+        text = _assert_failure(shell, 'plot penetration_profile')
+    assert 'No O atoms' in text, text
+
+
+def test_successful_commands_still_succeed():
+    _util.require_numpy()
+    shell = _shell()
+    _run(shell, f'load log {LOG}')
+    assert shell.last_command_ok and shell.command_failures == 0
+    _run(shell, 'plot recipes')
+    assert shell.last_command_ok and shell.command_failures == 0
+
+
+def _cli(args, cwd, home):
+    env = dict(
+        os.environ,
+        HOME=str(home),
+        LKPR_NO_HISTORY='1',
+        MPLBACKEND='Agg',
+        PYTHONPATH=_util.REPO_ROOT + os.pathsep + os.environ.get('PYTHONPATH', ''),
+    )
+    return subprocess.run(
+        [sys.executable, '-W', 'ignore', '-m', 'lammpkeeper', 'post'] + args,
+        cwd=str(cwd),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def test_batch_cd_to_missing_directory_exits_one():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(prefix='lk-ui-') as tmp:
+        script = os.path.join(tmp, 'run.lkpr')
+        with open(script, 'w') as handle:
+            handle.write('cd /nonexistent-lkpr-dir\npwd\n')
+        result = _cli(['--batch', script], tmp, tmp)
+        assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)

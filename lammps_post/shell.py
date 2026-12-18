@@ -262,6 +262,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             print(C.err(f"  {type(exc).__name__}: {exc}"))
             return False
 
+    def _mark_command_failed(self):
+        self.last_command_ok = False
+        self.command_failures = getattr(self, 'command_failures', 0) + 1
+
     def _invalidate_metadata(self):
         """Drop results/focus and recompute only automatically owned surfaces.
 
@@ -725,6 +729,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 print(C.warn(f"  Cannot auto-detect type for: {fpath}"))
                 print(f"  Use: load dump|log|data {fpath}")
+                self._mark_command_failed()
                 return
 
         # Ask for file type if missing
@@ -3123,6 +3128,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             recipe_key, recipe = self._resolve_recipe_name(parts[1])
             if not recipe:
                 print(C.warn(f"  No saved recipe for '{recipe_key}'."))
+                self._mark_command_failed()
                 return
             if 'normalize' in recipe:
                 self.state.normalize = recipe['normalize']
@@ -3147,6 +3153,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         f"  No saved recipe for '{redo_type}'. Run 'plot {redo_type}' first."
                     )
                 )
+                self._mark_command_failed()
                 return
             progress_msg(f"Regenerating '{redo_type}' with saved settings...")
             parts = [redo_type] + parts[2:]
@@ -3162,6 +3169,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         f"  No saved recipe for '{edit_type}'. Run 'plot {edit_type}' first."
                     )
                 )
+                self._mark_command_failed()
                 return
             _edit_mode = True
             parts = [edit_type] + parts[2:]
@@ -4160,6 +4168,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             )
             if result is None:
                 print(C.warn("  No O atoms found in trajectory."))
+                self._mark_command_failed()
                 return
             s.cache['penetration_profile'] = self._annotate_time_basis(result)
             progress_msg(
@@ -5110,6 +5119,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             print(f"  {os.getcwd()}")
         except FileNotFoundError:
             print(C.err(f"  Directory not found: {path}"))
+            self._mark_command_failed()
 
     def do_clear(self, arg):
         """Request platform terminal clearing without modifying session results."""
