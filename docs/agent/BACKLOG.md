@@ -1062,7 +1062,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   HPC-1 fix), and the `slurm-generic` and `local` outputs pass `bash -n` and the
   stubbed failure-injection test.
 
-### GEN-7 · Generic prep: structure sources and molecule placement — `open`
+### GEN-7 · Generic prep: structure sources and molecule placement — `open — ADR-0006 proposed (branch gen/gen-7-adr), waiting for the maintainer`
 - **Target:** structure from an ASE builder / CIF / existing data file. Optional
   placement of N molecules of user-given species in a region. FF registry entries
   are data (units, atom_style, pair lines, element order, dt, masses), so a new FF

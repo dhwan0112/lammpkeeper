@@ -1,0 +1,228 @@
+# GEN-7: generic prep, architecture pass (devlog)
+
+Branch `gen/gen-7-adr`, based on `ec244c2`. Documentation only: no code, test or
+fixture changed. Decision record: `docs/adr/0006-generic-prep-registry-recipes.md`
+(status `proposed`; AGENTS.md §9 says work stops here until the maintainer decides).
+Labels: **measured** = read from the code or run on this checkout (ASE 3.30.0 in
+`.venv`); **inferred** = read from code but not run; **guessed** = not checked.
+
+## 1. Scope check
+
+- GEN-7 target (BACKLOG): structure from an ASE builder, CIF or existing data file;
+  optional placement of N user-given molecules in a region; FF registry entries are
+  data; Fe slab + O2 becomes the `fe_oxidation` recipe.
+- Done when: Fe-O recipe output byte-identical, and a non-Fe recipe (LJ argon box)
+  gives a LAMMPS-valid input, checked with real LAMMPS by the maintainer.
+- **HDNNP has no prep output today (measured).** `FF_PRESETS` has three keys
+  (`state.py:26`: `ace`, `reaxff2010`, `reaxff2015`), `cli.py:34` offers the same three,
+  and MIGRATION.md item 5 says "post's `hdnnp` detection is not a prep preset". So
+  there is nothing HDNNP to compare byte for byte. The brief's "ACE/ReaxFF/HDNNP
+  byte-identical" can only hold for ACE and the two ReaxFF versions. HDNNP is new
+  data (open question 3 in the ADR).
+- **`lammpkeeper/jobs.py` is not job-script rendering (measured).** It is the EXEC-2
+  local job supervisor (`LocalJob`, `start_job`, process groups). It contains no Fe, O,
+  FF, PBS or `/hpctmp` text. The job script is `templates.render_run_script`
+  (`templates.py:455`). `jobs.py` is out of scope.
+
+## 2. Measured baseline of today's output
+
+Script run on this checkout (`.venv/bin/python`, ASE 3.30.0): `PreState` with
+`nx,ny,nz = 4,4,8`, `n_o2 = 4`, other values default, `write_all` for each preset.
+
+| preset | input | data | regions | run.sh | xyz |
+|---|---|---|---|---|---|
+| ace | `ace_oxidation.in` 6983 B | `lammps_ace.data` 8871 B | `regions_ace.inc` 289 B | `run.sh` 7886 B | `structure.xyz` 7396 B |
+| reaxff2010 | `reaxff_oxidation.in` 4656 B | `lammps.data` 9400 B | `regions.inc` 297 B | 7887 B | 7396 B |
+| reaxff2015 | `reaxff_oxidation.in` 4643 B | `lammps.data` 9400 B | `regions.inc` 297 B | 7887 B | 7396 B |
+
+- The same run with `builders.HAS_ASE = False` gives byte-identical input, regions,
+  run.sh and xyz (same SHA-256 prefixes) and a data file 9 bytes longer, because only
+  the `# Builder:` line differs (measured). So a byte-identity test can freeze hashes
+  of those four files without depending on the ASE version, and must normalise the
+  `# Builder:` line (ASE version text) in the data file.
+- Every generated file embeds `lammps-pre v{VERSION}` (`writers.py` headers,
+  `templates.py:115,321`). A frozen-hash test must replace that token, or it fails at
+  every version bump (inferred from the f-strings; not run).
+- The three presets share the xyz hash (measured): coordinates are force-field
+  independent (WALL_CUTOFF, `state.py:158`).
+- No timestamp, hostname or random value is written by the renderers (inferred;
+  two runs gave identical sizes).
+
+## 3. Inventory of Fe / O / FF literals and assumptions in prep
+
+Line numbers are for this checkout. "Domain" means it moves to
+`fe_oxidation`; "registry" means it becomes FF registry data; "generic" means it can
+serve any system once its inputs are explicit; "site" is GEN-6's.
+
+### 3.1 `lammps_pre/builders.py` (399 lines)
+
+| Lines | What | Owner after GEN-7 |
+|---|---|---|
+| 11-14 | optional `ase.build` imports `bcc100/bcc110/bcc111` | generic ASE source whitelists names; Fe-O recipe keeps bcc surfaces |
+| 29-50 | `BuildResult`: fields `fe_positions`, `o2_positions` (Fe/O in field names), `regions`, `box` orthogonal tuple, `builder`, `geometry_signature` | generic `Structure`/`Build` with labels per atom; legacy class kept as adapter |
+| 54-135 | `build_fe_slab`: Fe symbol, `a_fe`, Miller 100/110/111, even-`ny` rule for 110/111 (writer is orthogonal), manual bcc100 fallback (REV-PREP-3), bottom shifted to z=0 | domain (`fe_oxidation`) |
+| 138-150 | `_detect_layers(z, tol=0.3)` | domain (slab concept); function itself is generic |
+| 156-230 | `compute_regions`: four-zone slab model (fixed, lower NVT, NVE, upper NVT), midpoints between layers, `z_wall_lower = z_nve_top + rc + 0.9` (line 209), `rc = state.wall_cutoff` (line 184) | domain |
+| 237-324 | `place_o2`: seeded `default_rng(seed)` (268), centers first then axes, x/y minimum image only, trial cap `1000*n` (277), bond/min separation checks, REV-PREP-6 endpoint check against `z_wall_lower` | placement algorithm generic; band `z_wall_lower+1 .. +vacuum-2` and the wall check domain |
+| 327-399 | `build_all`: slab -> regions -> O2 -> box, `zhi = max(O z) + 5.0` (378) or `z_wall_lower + vacuum` (380); progress text says "Fe", "O2" | domain recipe `build` |
+
+Already generic (measured by reading): the RNG order, the periodic-x/y distance test
+and the cap logic in `place_o2`; `_detect_layers`; the stale-build signature idea
+(`state.geometry_signature`, `state.py:200`).
+
+### 3.2 `lammps_pre/state.py` (442 lines)
+
+| Lines | What | Owner |
+|---|---|---|
+| 17 | `ACE_ELEMENTS = element_order('ace')` -> `Fe Mn O` | registry (`slot` per type) |
+| 26-155 | `FF_PRESETS`: per FF: label, reference, `unit_system`, `atom_style`, `pair_style`, `potential_file`, `pair_coeff`, `dt` (native) + `dt_display_fs`, `T_damp` + display, `rc`, `atom_types`, `masses`, `has_spin`, `has_qeq`, `thermo_*`, `dump_*`, `eq_ps/ox_ps/spin_ps`, `min_*`, `ncpus/memory_gb/walltime_hr/nproc_x/nproc_y` | split three ways: FF facts -> registry; protocol defaults (`eq/ox/spin`, `min_*`, intervals, thermo fields with `c_o_z_min`) -> recipe; HPC defaults -> stay beside the entry as `site_defaults` until GEN-6 |
+| 158 | `WALL_CUTOFF = max(rc over presets)` = 7.0 | domain (fair-comparison rule of the Fe-O study) |
+| 166-190 | `PreState` docstring/`_GEOMETRY_FIELDS`: surface, nx, ny, nz, a_fe, n_o2, o2_bond, o2_separation, vacuum, seed, layer counts | domain parameters; `PreState` stays the `fe_oxidation` parameter holder |
+| 212-275 | `reset`: defaults `surface '100'`, 10x10x20, `n_o2 = 40`, `vacuum 35.0`, `seed 42`, `boundary 'p p f'` (244), default FF `reaxff2010` (275), HPC defaults `queue 'colo-chmlu'` (259), modules `gcc/9.2.0 openmpi/4.1.2` (263), `lammps_bin ${HOME}/local/lammps/bin/lmp` (264) | domain defaults; HPC lines are site (GEN-6) |
+| 278-292 | `set_ff`: lowercases, looks up `FF_PRESETS`, shares the dict (no copy) | registry lookup |
+| 299-336 | accessors `unit_system`, `atom_style`, `rc`, `dt_display_fs`, `has_spin`, `has_qeq` | registry fields; `has_spin`/`has_qeq` become `family` checks inside the recipe, not generic |
+| 338-428 | `get_*` resolvers (preset default unless overridden); `get_processor_grid` (ACE grid 6x8); `get_job_name` uses `ff_short = {'ace','rx2010','rx2015'}` (426) | resolvers generic; `ff_short` -> registry `short_name` |
+| 430-442 | `ps_to_steps`: `metal` divides by dt (ps), anything else assumes fs | generic with explicit unit check: raise for `lj` and other styles (AGENTS §6) |
+
+### 3.3 `lammps_pre/templates.py` (714 lines)
+
+| Lines | What | Owner |
+|---|---|---|
+| 24-53 | `check_boundary`: x,y must be `p`, z non-periodic (REV-PREP-2) | domain rule for the slab+wall recipe; generic recipes take any valid boundary |
+| 56-81 | `render_input_script`: `if ff == 'ace'` ... `elif ff in ('reaxff2010','reaxff2015')` ... else raise | recipe dispatch on registry `family` |
+| 84-296 | `_render_ace`: literals `units metal` (159), `atom_style atomic` (160), `set type 1 type/fraction 2 1.0 12345` (166), `group g_fe type 1 2` (184), `group g_o type 3` (185), `set group g_fe_mobile type/fraction 1 0.5 48271` (197), `atom/swap ... types 1 2` (208), wall fixes on `g_o` (200-201), `c_o_z*` computes (213-215), `dump_modify ... element {elements}` (227), spin stage 0, header text "Fe Slab + O2 Oxidation — ACE" (115), type-mapping comment (121-124) | domain protocol; types/groups derived from the species map instead of digits |
+| 299-452 | `_render_reaxff`: `units real` (354), `atom_style charge` (355), `pair_coeff * * ${ffield} Fe O` (361: preset `pair_coeff` is not used here), `ffield` variable plus `if "${FF} == 2015"` (347-349), `qeq/reaxff 10 0.0 10.0 1.0e-6 reaxff` (363), `g_fe type 1` / `g_o type 2` (377-378), `T_damp equal 100.0*${dt}` (340: preset `T_damp` not used here) | domain protocol; FF data from registry |
+| 455-710 | `render_run_script`: PBS header (516-521), `module load` (547), OMPI/PATH/LD_LIBRARY_PATH under `/app1/centos7/gnu/gcc-9.2.0` (548-553), `tdir=${LKPR_SCRATCH:-/hpctmp/$USER/$JOBID}` (569), `required_files` incl. `ff['potential_file']` (498), `lammps_vars` if-chain on FF name (503-510) | PBS/NUS/module/scratch lines: **site, GEN-6**. Run logic (staging, mpirun, signals, copyback): generic already (no Fe/O text). `required_files` and `lammps_vars`: registry + recipe |
+
+Measured asymmetries that the byte-identity tests must preserve: ReaxFF's input
+ignores the preset `pair_coeff` and `T_damp`; ACE's input uses both.
+
+### 3.4 `lammps_pre/writers.py` (271 lines)
+
+| Lines | What | Owner |
+|---|---|---|
+| 32-122 | `write_data_file`: header lines with `Surface: Fe(...)`, `Slab: nx x ny x nz layers (fixed/NVT/NVE)`, `# Builder:` (REV-PREP-3), `# Atoms: n Fe + n O` (64-77); `atom_style` branch `charge` vs `atomic` (95-113); ACE `o_type = 3` (112); Fe always type 1 (ACE note, 108); `Masses` with `# label` comments (88-92) | generic writer for `atomic`/`charge` driven by registry types; Fe-O header lines from the recipe |
+| 125-153 | `write_regions_inc`: four z variables, header names `Surface: Fe(...)` | domain |
+| 156-182 | `write_xyz`: `Fe ...` then `O  ...` (173,175), title "Fe slab + N O2" (170) | generic with per-atom labels; Fe-O title from the recipe |
+| 185-207 | `get_filenames`: `if ff_name == 'ace'` -> `lammps_ace.data`, `regions_ace.inc`, `ace_oxidation.in`; else `lammps.data`, `regions.inc`, `reaxff_oxidation.in` | recipe `filenames` |
+| 210-271 | `write_input_script`, `write_run_script` (chmod 755), `write_all` (validate first, then five files) | generic skeleton |
+
+### 3.5 `shell.py`, `cli.py`, `__init__.py`
+
+- `cli.py:34` `--ff` `choices=['ace','reaxff2010','reaxff2015']` (hardcoded FF names);
+  `--o2`, `--slab`, `--surface` (36-39) are Fe-O parameters; `--matrix temps= o2=`
+  (shell `do_matrix`, 832-923) iterates O2 counts and temperatures.
+- `shell.py:129-340` `do_set`: keys `ff, slab, surface, o2, vacuum, lattice, a_fe,
+  fixed_layers, nvt_layers, wall`; `set ff` lists `FF_PRESETS` (153, 204, completion 383);
+  `shell.py:394-440` `do_load` is a header inspector, not a structure import, and
+  prints "ReaxFF"/"ACE" hints from `atom_style` and type count (435-440);
+  `shell.py:619-640` `_show_ff`, 640-692 `_show_regions` (Fe-O zone table);
+  `shell.py:982` help text lists the three FF names.
+- `__init__.py:25-28` constants `A_FE_BCC`, `O2_BOND_LENGTH`, `MASS_FE`, `MASS_O`
+  (`MASS_FE`/`MASS_O` have no importer outside `__init__.py`; presets repeat 55.845 and
+  15.999 — inferred by grep).
+- `lammpkeeper/cli.py:100` and `lammpkeeper/shell.py:125` import prep lazily, so the
+  recipe selector can live in `lammps_pre` first.
+
+### 3.6 `lammpkeeper/common/mapping.py` (146 lines)
+
+- `FORCE_FIELDS` (line 31) holds `ace`, `reaxff`, `hdnnp`: type -> (slot element,
+  label). This is the post-side preset table and the source of `ACE_ELEMENTS`. It is
+  family-keyed (`reaxff`), not version-keyed. AGENTS.md §8 treats a change of this
+  convention as a human gate, so GEN-7 only adds a consistency test and does not edit
+  it (ADR-0006 decision (a)).
+- `_SPECIES_GROUPS = {"ace": {"Fe": {1, 2}}}` (line 71) is the ACE spin group; the
+  registry carries the same group as data.
+
+### 3.7 What is generic already
+
+- Run-logic part of the job script (scratch claim, staging, signals, copyback).
+- `ps_to_steps`'s `metal` branch, the resolver pattern `get_*` (override else default).
+- Placement: RNG order, MIC on periodic axes, trial cap.
+- `SpeciesMap`, `Box` (`lammpkeeper/io/box.py`) and `RunMetadata` exist and are not yet
+  used by prep (measured: no import of them in `lammps_pre/`).
+- Post side: `lammps_post.references.parse_cif` (CIF reader, returns
+  `{'name','cell','atoms'}`; it accepts `cod:<id>` and downloads, so prep must not use
+  that form), `lammps_post.parsers.read_data_file` / `_parse_data_file(collect_species=True)`
+  (data reader with `Masses` label comments, ADR-0002), `parse_input` (input reader).
+
+## 4. What changed in prep in REV-PREP-2/3/6/9/10 (2026-12-18) and what it means here
+
+These rows changed generated structures or scripts, so a byte-identity baseline taken
+before them would be wrong. The baseline in section 2 is on a tree that already
+includes them (decisions.tsv rows 31, 32, 45, 46, 47).
+
+- REV-PREP-2: `check_boundary` rejects anything but `p p <non-p>`. Recipe `fe_oxidation`
+  keeps it; generic recipes must not inherit it.
+- REV-PREP-3: manual bcc100 = ASE layout; data header `# Builder: ... | seed ... | O2
+  bond ..., separation ..., vacuum ...`. Registry/placement records follow this style.
+- REV-PREP-6: `place_o2` raises when an O is at or below `z_wall_lower`. Stays in the
+  recipe (it depends on the wall).
+- REV-PREP-9/10: job script staging skip (`cmp -s`), TERM/INT traps, restart files every
+  `RESTART_INTERVAL_PS = 10`; both input templates write alternating restarts. The run
+  script text above line 516 is site text; the rest is run logic and must stay byte-
+  identical.
+
+## 5. Target modules and what each owns
+
+```
+lammpkeeper/forcefields/   registry loader, schema validation, built-in JSON entries
+lammpkeeper/prep/          Structure value object, structure sources (ase, cif, data),
+                           placement, generic data/xyz writers, recipe interface,
+                           optional manifest writer, generic_md recipe
+lammpkeeper/domains/fe_oxidation/   slab builder, regions, wall/O2 band, ACE and ReaxFF
+                           protocol renderers, Fe-O filenames and headers
+lammps_pre/                shims: PreState, FF_PRESETS (derived view), build_all,
+                           render_*, writers re-export the new code until GEN-9
+```
+`sites/` is not created in GEN-7. `lammpkeeper/domains/` and `lammpkeeper/forcefields/`
+do not exist yet (measured: `ls lammpkeeper` shows `common core io` only); GEN-4 will
+also create `domains/fe_oxidation/` for analysis code, so the two items must share
+the package marker file and avoid editing each other's modules.
+
+## 6. Strangler plan
+
+Each step is its own branch `gen/gen-7-sN-<slug>`, its own commit series and PR
+(AGENTS.md §2). "BI" = the byte-identity test of step S0 must still pass unchanged.
+The sizes and hashes in section 2 are examples; the test freezes its own values.
+
+| Step | Change | Proof | Gate |
+|---|---|---|---|
+| S0 | Add `tests/test_prep_baseline.py`: for `ace`, `reaxff2010`, `reaxff2015` render input, run.sh, regions, xyz and data (state 4x4x8, 4 O2, plus a second state with `boundary 'p p fs'`, `ncpus 12`, `ox_time 0.5`, `temperature 800`) and compare SHA-256 against hashes frozen in the test file after normalising `v{VERSION}` and the `# Builder:` line. Also freeze `FF_PRESETS` as a literal dict copy and the `get_filenames` and `get_job_name` results. No production change. | passes on `ec244c2`; fails if any generated byte changes | none (a new test; values come from today's code, not edited expectations) |
+| S1 | Add `lammpkeeper/forcefields/` (loader, validation, `importlib.resources` built-ins `ace_feo`, `reaxff2010`, `reaxff2015`), not yet used by prep. Add the package and its data to `pyproject.toml`. | schema tests (every error in ADR section (a)); built-in entries equal `FF_PRESETS` field by field after the documented mapping; slots/labels equal `mapping.FORCE_FIELDS`; no-shadowing test | ADR-0006 accepted; package list change is in the accepted ADR-0001 layout |
+| S2 | `FF_PRESETS` and `PreState.set_ff` read the registry; `FF_PRESETS` stays as a derived view with the old dict shape. | BI; frozen-dict equality from S0 | none if BI holds |
+| S3 | `templates.py` and `writers.py` take units, atom_style, pair/pair_coeff lines, element order, type digits (`g_fe type 1 2`, `g_o type 3`, `set type 1 ...`, `o_type = 3`), masses and potential file names from the registry entry. Remaining literal: protocol text. | BI plus a test that renders with a registry entry whose type labels are made-up (`A`, `B`) and checks no `Fe`/`O` tokens remain in the FF part of the output | none if BI holds |
+| S4 | Add `lammpkeeper/prep/structure.py` (`Structure`, ASE/data/CIF sources) and `placement.py`; `place_o2` calls `place_molecules` with the legacy diatomic path. | BI; coordinates of `place_o2` equal old results for 6 seeds and 3 vacuum values (old function kept in the test as oracle until S9); placement property tests with species `A2`, `X3` (no overlaps, inside region, failure raises, seed reproducible); CIF/data/ASE source tests with a made-up label | none for Fe-O; the new sources are additive |
+| S5 | Add the recipe interface and move the Fe-O code to `lammpkeeper/domains/fe_oxidation/` (slab, regions, protocols, filenames, headers); `lammps_pre.builders/templates/state/writers` re-export. | BI; `tests/test_builder_parity`, `test_fair_comparison`, `test_o2_endpoints`, `test_boundary_protocol` pass unmodified; legacy import test | module layout (AGENTS §8): inside the ADR-0001 layout, approved with ADR-0006 |
+| S6 | Registry-driven CLI: `--ff` accepts any registry name (built-ins plus `--ff-file`), `--recipe` (default `fe_oxidation`), `--config FILE`; shell `set recipe`, `config`, `show recipe`; `get_filenames`, `ff_short`, `lammps_vars` come from registry/recipe. No flag renamed or removed. | BI via CLI (`python -m lammps_pre --ff ace --write DIR` output equals S0); `test_cli_flags`, `test_lkpr_cli` unchanged | renaming/removal gate not crossed (additive); CHANGELOG entry required (AGENTS §5) |
+| S7 | Optional manifest `lkpr-run.json` writer behind `--manifest` (off by default); records recipe, species groups, placement, builder, seed, hashes of generated files. | default output file set unchanged (BI); with the flag, the manifest loads in post through the existing `load manifest` and a hash mismatch warns | new generated file (additive, off by default): ask in the same approval as the ADR |
+| S8 | `generic_md` recipe (structure from source, optional placement, registry FF, minimize + NVT/NVE protocol in steps), docs example `docs/examples/forcefields/lj_argon.json` and `argon_box.json`; test renders the argon input and checks it with the existing input parser (`parse_input`) and a structural LAMMPS-command check (units, atom_style, read_data, pair_style/pair_coeff arity, `run` N). | BI; static checks only | **new generated LAMMPS input beyond safety fixes (AGENTS §8)** and **real-LAMMPS check by the maintainer** (Done when). Not marked done until the maintainer reports the run on dirac or planck |
+| S9 | Delete the old duplicated code paths (the oracle `place_o2` copy in tests stays frozen as numbers), shims remain. | BI; full verifier on dirac/planck (`LKPR_SLOW=1`, layer 3) | deleting files (AGENTS §8) needs approval; not before maintainer confirms S8 |
+
+Order is strict: S0 first (nothing is proven without it), S1 and S4 can proceed in
+parallel branches after S0 because neither routes callers.
+
+HDNNP: no step claims byte identity for it. After the maintainer supplies a reference
+input (question 3), an extra step adds `hdnnp.json`, a protocol renderer for family
+`hdnnp` in the Fe-O recipe and its own test.
+
+## 7. Steps that cannot be finished without the maintainer
+
+- Before anything lands: acceptance of ADR-0006 (§8 first bullet), including the new
+  packages and the open questions in the ADR.
+- S8: real LAMMPS run of the argon input (expected cost: a few thousand atoms or fewer,
+  1000-5000 steps, seconds on one core, planck/dirac, `lmp -in in.argon`).
+- S7 default (manifest off or on), S9 deletions.
+- HDNNP reference input.
+
+## 8. Risks recorded
+
+- Float repr: registry `timestep_fs` 0.25 must render the native `0.00025` (metal, ps)
+  exactly as today (`state.py:36`). `0.25/1000` is checked in S1; if any entry's
+  conversion differs from the literal in the last bit, the schema's optional
+  `timestep_native` string is used for that entry (ADR (a)).
+- The 4 O2 / 4x4x8 sample is small. S0 also covers a bigger state (10x10x20, 40 O2) for
+  the data and xyz files only.
+- GEN-4 and GEN-7 both touch `domains/fe_oxidation/`; sequence the first one that lands.
+- `lammps_post.references.parse_cif` lives in the post package; prep importing it is a
+  layering debt for GEN-9, recorded rather than moved (moving is outside GEN-7).
