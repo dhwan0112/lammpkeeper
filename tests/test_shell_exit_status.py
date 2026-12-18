@@ -155,6 +155,20 @@ def test_info_shows_a_zero_surface_z():
     assert line and 'not set' not in line[0] and '0.0 A' in line[0], text
 
 
+def test_manual_dt_that_differs_from_the_log_is_warned_in_thermo_plots():
+    _util.require_numpy()
+    shell = _shell()
+    _run(shell, 'set dt 0.5')
+    _run(shell, f'load log {LOG}')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        with contextlib.redirect_stdout(io.StringIO()):
+            units, dt_fs = shell._thermo_plot_metadata()
+    text = ' '.join(str(w.message) for w in caught)
+    assert dt_fs == 1.0, dt_fs
+    assert 'Manual dt' in text and 'log' in text, text
+
+
 def test_help_lists_every_command_and_plot_type():
     _util.require_numpy()
     shell = _shell()

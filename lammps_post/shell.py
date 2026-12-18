@@ -3597,6 +3597,19 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 f"input {md.dt_fs.source} declares {input_dt!r} fs; "
                 'load matching run metadata'
             )
+        manual_dt = s.manual_overrides.get('dt')
+        if (
+            dt_fs is not None
+            and manual_dt is not None
+            and not np.isclose(dt_fs, manual_dt['value'])
+        ):
+            warnings.warn(
+                f"Manual dt {manual_dt['value']!r} fs differs from the timestep "
+                f"{dt_fs!r} fs declared by log {s.log_path}; thermo plots use the "
+                'log value while trajectory analyses use the manual value',
+                RuntimeWarning,
+                stacklevel=2,
+            )
         if dt_fs is None:
             # Precedence without a log-declared dt: a manual `set dt` override
             # (explicit user intent for this session, already warned about when
