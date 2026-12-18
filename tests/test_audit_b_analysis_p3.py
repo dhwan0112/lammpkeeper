@@ -1,3 +1,4 @@
+import pickle
 import tempfile
 import warnings
 from pathlib import Path
@@ -160,3 +161,32 @@ def test_builtin_reference_crystals_keep_their_elements():
         for element, _ in crystal['atoms']:
             assert element in {'Fe', 'O'}, element
     assert [e for e, _ in CRYSTAL_DB['alpha-Fe']['atoms']] == ['Fe', 'Fe']
+
+
+def test_species_map_is_hashable_and_consistent_with_equality():
+    from lammpkeeper.core import SpeciesMap
+
+    first = SpeciesMap({'A': [1, 2], 'B': [3]})
+    same = SpeciesMap({'B': [3], 'A': [2, 1]})
+    other = SpeciesMap({'A': [1], 'B': [3]})
+    assert first == same and hash(first) == hash(same)
+    assert first != other
+    assert {first: 'x'}[same] == 'x' and len({first, same, other}) == 2
+
+
+def test_species_map_survives_pickle_and_copy_round_trips():
+    import copy
+    from lammpkeeper.core import SpeciesMap
+
+    species = SpeciesMap.from_atom_types({2: 'A', 7: 'A', 9: 'B'}, groups={'X': [2, 9]})
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        clone = pickle.loads(pickle.dumps(species, protocol))
+        assert clone == species and hash(clone) == hash(species)
+        assert clone.type_sets() == species.type_sets()
+    assert copy.deepcopy(species) == species and copy.copy(species) == species
+    try:
+        pickle.loads(pickle.dumps(species))._label_types['Z'] = frozenset({1})
+    except TypeError:
+        pass
+    else:
+        raise AssertionError('unpickled map must stay immutable')
