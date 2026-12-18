@@ -683,8 +683,17 @@ def main(argv=None):
         or os.path.join(os.path.expanduser('~'), '.cache', 'lkpr-verify')
     )
     stamp = _dt.datetime.now().strftime('%Y%m%dT%H%M%S')
-    evid = os.path.join(root, f'{stamp}-{_git("rev-parse", "--short", "HEAD")}-refs')
-    os.makedirs(evid, exist_ok=True)
+    sha = _git('rev-parse', '--short', 'HEAD')
+    os.makedirs(root, exist_ok=True)
+    n = 1
+    while True:
+        name = f'{stamp}-{sha}-refs' if n == 1 else f'{stamp}-{n}-{sha}-refs'
+        evid = os.path.join(root, name)
+        try:
+            os.mkdir(evid)
+            break
+        except FileExistsError:
+            n += 1
     with open(os.path.join(evid, 'doctor.txt'), 'w') as fh:
         fh.write(report + '\n')
 

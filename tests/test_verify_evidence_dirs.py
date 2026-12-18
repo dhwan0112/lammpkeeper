@@ -1,5 +1,11 @@
+import contextlib
+import datetime
 import importlib.util
+import io
 import os
+import re
+import tempfile
+from types import SimpleNamespace
 
 import _util
 
@@ -14,6 +20,46 @@ def _load():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _run_twice_same_second(compute):
+    from test_verify_refs import _good_spec, _refdir
+
+    mod = _load()
+    frozen = datetime.datetime(2026, 12, 18, 12, 0, 0)
+
+    class Clock(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen
+
+    mod._dt = SimpleNamespace(datetime=Clock)
+    outputs = []
+    with tempfile.TemporaryDirectory() as root:
+        with _refdir(mod, {'fake-check.json': _good_spec()}, compute=compute):
+            for _ in range(2):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                    mod.main(['--only', 'fake-check', '--evidence-dir', root])
+                outputs.append(out.getvalue())
+        listing = sorted(os.listdir(root))
+        summaries = {
+            name: open(os.path.join(root, name, 'summary.txt')).read()
+            for name in listing
+        }
+    return listing, outputs, summaries
+
+
+def test_same_second_runs_get_distinct_evidence_directories():
+    _util.require_numpy()
+    listing, outputs, _ = _run_twice_same_second({'fake-check': lambda: {'a': 1.0}})
+    assert len(listing) == 2, listing
+    assert all(re.fullmatch(r'20261218T120000(-\d+)?-.+-refs', n) for n in listing), (
+        listing
+    )
+    printed = [re.search(r'^evidence: (.+)$', o, re.M).group(1) for o in outputs]
+    assert len(set(printed)) == 2, printed
+    assert {os.path.basename(p) for p in printed} == set(listing), (printed, listing)
 
 
 def test_skill_launch_fixes_the_evidence_dir_before_switching_home():
