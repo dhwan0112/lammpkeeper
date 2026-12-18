@@ -113,6 +113,11 @@ Answers recorded 2026-10-24 by the maintainer. The ADR was accepted the same day
    - **Answer:** deferred. Does not block the GEN items. Revisit before sharing
      the code with the group or publishing it with a paper. Python ≥ 3.9 stays
      the floor for now.
+   - **Answer (2026-12-18, closes this question):** the license is
+     `MIT OR Apache-2.0`; `LICENSE-MIT`, `LICENSE-APACHE` and
+     the `license` fields of `pyproject.toml`, `rust/lkpr-rs/Cargo.toml` and
+     `native/Cargo.toml` carry it. No PyPI release is planned; releases and tags still need the
+     maintainer. Python ≥ 3.9 stays the floor.
 5. **Second reference system** for GEN-8: which system, and from which source?
    - **Answer:** undecided. Candidates: SPC/E water, ~216 molecules (real units,
      `atom_style full`, bonds and molecules, kspace; literature RDF peaks and

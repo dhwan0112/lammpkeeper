@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### License: MIT OR Apache-2.0
+
+- LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
+
 ### Batch plots save and use recipes (REV-UI-5)
 
 - Noninteractive and batch runs of the charge, charge_z, oar, penetration, penetration_trend, dissociation and spin plots now save a recipe with the options they used, so `plot redo <name>` works after them, and they draw with a saved recipe's normalization, line width and z focus like the interactive path. Before, oar, penetration, penetration_trend, dissociation and spin used the session defaults in batch mode even when a recipe existed.
