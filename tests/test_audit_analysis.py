@@ -182,7 +182,9 @@ def test_rdf_explicit_xy_nonperiodic_and_legacy_fallback():
         fr = _frame(rows)
         for fallback in (False, True):
             with (
-                patch.object(a, '_rdf_candidate_pairs', return_value=None)
+                patch(
+                    'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
+                )
                 if fallback
                 else nullcontext()
             ):
@@ -221,7 +223,9 @@ def test_rdf_scipy_matches_fallback_all_axis_combinations():
     for pbc in itertools.product((False, True), repeat=3):
         for pair in ((4, 4), (4, 9), ({4, 9}, {9})):
             fast = a.compute_rdf(frames, COL, *pair, r_max=3, n_bins=12, pbc=pbc)
-            with patch.object(a, '_rdf_candidate_pairs', return_value=None):
+            with patch(
+                'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
+            ):
                 slow = a.compute_rdf(frames, COL, *pair, r_max=3, n_bins=12, pbc=pbc)
             np.testing.assert_array_equal(fast['g'], slow['g'])
 

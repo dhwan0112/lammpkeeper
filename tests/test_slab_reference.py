@@ -217,12 +217,14 @@ def test_slab_rdf_real_tree_matches_forced_fallback():
             observed.append(result is not None)
             return result
 
-        with patch.object(a, '_rdf_candidate_pairs', side_effect=observe):
+        with patch(
+            'lammpkeeper.analysis.rdf._rdf_candidate_pairs', side_effect=observe
+        ):
             fast = a.compute_rdf(frames, ci, 2, 2, r_max=3.0, n_bins=8, pbc=slab.PBC)
         _util.require(
             any(observed), 'scipy unavailable: real accelerated slab RDF not verified'
         )
-        with patch.object(a, '_rdf_candidate_pairs', return_value=None):
+        with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None):
             slow = a.compute_rdf(frames, ci, 2, 2, r_max=3.0, n_bins=8, pbc=slab.PBC)
         np.testing.assert_array_equal(fast['g'], slow['g'])
 

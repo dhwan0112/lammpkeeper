@@ -36,7 +36,7 @@ def _fast_and_fallback(fr, **kw):
         fast = a.compute_rdf([fr], COL, type_a=TA, type_b=TB, **kw)['g']
     except ImportError:
         pass
-    with patch.object(a, '_rdf_candidate_pairs', return_value=None):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None):
         slow = a.compute_rdf([fr], COL, type_a=TA, type_b=TB, **kw)['g']
     return fast, slow
 

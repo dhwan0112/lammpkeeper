@@ -211,7 +211,7 @@ def test_fast_and_fallback_paths_report_the_same_limit():
         r_max=6.0,
         pbc=(True, True, True),
     )
-    with patch('lammps_post.analysis._rdf_candidate_pairs', return_value=None):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None):
         slow, slow_msg = _rdf(
             _frames(pos, types, lengths=(10, 11, 12)),
             COL,
