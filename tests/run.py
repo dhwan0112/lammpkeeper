@@ -130,6 +130,7 @@ MODULES = [
     'test_main_import_guard',
     'test_exec_input_guards',
     'test_native_build_script',
+    'test_verify_evidence_dirs',
 ]
 
 
