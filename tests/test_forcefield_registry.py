@@ -835,3 +835,30 @@ def test_builtins_load_from_an_uninstalled_copy_of_the_tree():
         assert broken.returncode != 0
         assert 'ForceFieldError' in broken.stderr, broken.stderr
         assert 'missing from this installation' in broken.stderr
+
+
+def test_role_type_ids_use_the_group_holding_the_element_type():
+    ace = forcefields.get('ace')
+    assert ace.role_type_ids('Fe') == [1, 2]
+    assert ace.role_type_ids('O') == [3]
+    assert forcefields.get('reaxff2010').role_type_ids('Fe') == [1]
+    data = _label_entry(
+        types=[
+            {'type': 1, 'label': 'B', 'slot': 'B', 'mass_amu': 20.0, 'charge_e': 0.0},
+            {'type': 2, 'label': 'A_up', 'slot': 'A', 'mass_amu': 10.0},
+            {'type': 3, 'label': 'A_dn', 'slot': 'C', 'mass_amu': 10.0},
+        ],
+        groups={'M': [2, 3]},
+        element_labels={'X': 'A_up', 'Y': 'B'},
+    )
+    entry = forcefields.load_text(json.dumps(data), 'roles.json')
+    assert entry.role_type_ids('X') == [2, 3]
+    assert entry.role_type_ids('Y') == [1]
+    data['groups'] = {'M': [2, 3], 'N': [1, 2]}
+    overlapping = forcefields.load_text(json.dumps(data), 'overlap.json')
+    try:
+        overlapping.role_type_ids('X')
+    except ForceFieldError as exc:
+        assert 'several groups' in str(exc)
+    else:
+        raise AssertionError('ambiguous role was accepted')

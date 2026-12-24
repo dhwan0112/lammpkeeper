@@ -116,3 +116,28 @@ def test_state_module_keeps_its_legacy_names():
     for name in ('FF_PRESETS', 'WALL_CUTOFF', 'ACE_ELEMENTS', 'PreState'):
         assert hasattr(state_module, name), name
     assert state_module.ACE_ELEMENTS == 'Fe Mn O'
+
+
+def test_entry_of_resolves_legacy_shaped_states():
+    from types import SimpleNamespace
+
+    from lammps_pre.state import entry_of, family_of
+
+    for name in LEGACY_PRESET_NAMES:
+        stub = SimpleNamespace(ff=FF_PRESETS[name])
+        assert entry_of(stub) is FF_ENTRIES[name]
+        copy_stub = SimpleNamespace(ff=dict(FF_PRESETS[name]))
+        assert entry_of(copy_stub) is FF_ENTRIES[name]
+    assert family_of(SimpleNamespace(ff=FF_PRESETS['ace'])) == 'ace'
+    assert family_of(SimpleNamespace(ff={})) is None
+    try:
+        entry_of(SimpleNamespace(ff={'label': 'other'}))
+    except ValueError as exc:
+        assert 'neither a force-field entry' in str(exc)
+    else:
+        raise AssertionError('unknown preset dictionary was accepted')
+    state = PreState()
+    state.forcefield = None
+    state._ff_preset = {}
+    state._ff_entry = None
+    assert family_of(state) is None
