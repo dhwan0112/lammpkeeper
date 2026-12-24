@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### ACE oxidation trajectory no longer repeats the junction frame (REV-PREP-18)
+
+- **Changed generated input (ACE only):** the stage 3b dump line is now `dump_modify traj_ox2 ... delay $(step+(step%<dense interval>==0)) append yes` (default `delay $(step+(step%500==0))`). The dense dump of stage 3a already writes the junction timestep when it is a multiple of the dense interval, and the new dump wrote it again at its setup; with the default ACE settings the junction (step 680000) is a multiple of both intervals (500 and 2000), so every default ACE run had one repeated frame in `traj_oxidation_*.lammpstrj` (measured with LAMMPS 29 Aug 2024 on an LJ box with the same dump sequence). The new line skips the junction step exactly when the dense dump wrote it and writes it otherwise, so no frame is repeated or lost for any interval pair. ACE trajectories made before this change keep the repeated frame (post warns that timesteps are not strictly increasing and keeps both). ReaxFF inputs are unchanged: they have no second oxidation dump. Details: `docs/agent/REV-PREP-18.md`.
+
 ### Deprecated: lammps_pre and lammps_post (GEN-9)
 
 - **Deprecated:** the packages `lammps_pre` and `lammps_post`. Importing either emits one `DeprecationWarning` naming `lammpkeeper.prep` or `lammpkeeper.post`; both stay until the next major version. Every old module path keeps importing and is the same module object as the new one (`sys.modules` shims, as in GEN-4 and GEN-7 S5), package constants forward reads and writes, and no CLI flag or public function changed.
