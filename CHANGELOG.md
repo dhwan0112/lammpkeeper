@@ -24,6 +24,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
 
+### Shell failure status, plot validation and help (REV-UI-9 to REV-UI-15)
+
+- `load` with an undetectable type, `plot redo|edit|save_defaults` without a recipe, `plot penetration_profile` without O atoms and `cd` to a missing directory now count as command failures, so batch and one-shot runs exit 1; `--batch ""` is a usage error; `plot` validates its type and sources before creating the output directory; a zero surface z is shown; `help` lists the newer commands; a manual `set dt` that differs from the log timestep warns in thermo plots; dump-only `load` options on other sources and extra values after `set z_focus off` are rejected.
+
 ### Dump load warns only about fields it really guessed (REV-IO-14)
 
 - Loading a dump no longer reports forcefield, units and timestep as heuristic guesses when explicit input metadata already resolves them (for example `units real`, `timestep 2.0`, `pair_style lj/cut`). The warning now lists only the fields the session takes from the dump heuristic; with no input loaded it is unchanged. Resolved values and analysis results are unchanged.

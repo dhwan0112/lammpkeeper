@@ -122,6 +122,9 @@ def main(argv=None):
         # One-shot mode would silently skip the script; ambiguous ordering, so refuse.
         parser.error('--batch cannot be combined with --analyze or --plot')
 
+    if args.batch is not None and not args.batch.strip():
+        parser.error('--batch requires a script path')
+
     # Lazy import: only load the heavy shell module when needed
     from lammps_post.shell import LammpsPostShell
 

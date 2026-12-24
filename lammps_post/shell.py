@@ -262,6 +262,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             print(C.err(f"  {type(exc).__name__}: {exc}"))
             return False
 
+    def _mark_command_failed(self):
+        self.last_command_ok = False
+        self.command_failures = getattr(self, 'command_failures', 0) + 1
+
     def _invalidate_metadata(self):
         """Drop results/focus and recompute only automatically owned surfaces.
 
@@ -725,6 +729,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 print(C.warn(f"  Cannot auto-detect type for: {fpath}"))
                 print(f"  Use: load dump|log|data {fpath}")
+                self._mark_command_failed()
                 return
 
         # Ask for file type if missing
@@ -777,6 +782,11 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 i += 1
             else:
                 raise ValueError(f'Unknown or incomplete load option: {parts[i]}')
+
+        if ftype != 'dump' and len(parts) > 2:
+            raise ValueError(
+                f'Load option {parts[2]} applies only to dump files, not {ftype}'
+            )
 
         if not os.path.exists(fpath):
             raise ValueError(f"File not found: {fpath}")
@@ -1005,7 +1015,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 if self.state.has_triclinic_dump():
                     message += ' (does not enable triclinic slab analysis)'
                 progress_msg(message)
-            elif self.state.surface_z:
+            elif self.state.surface_z is not None:
                 progress_msg(f"Auto-detected surface z: {self.state.surface_z:.1f} A")
 
         elif ftype == 'log':
@@ -1408,7 +1418,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             )
 
         pairs.append(
-            ('Surface z', f"{s.surface_z:.1f} A" if s.surface_z else C.dim('not set'))
+            (
+                'Surface z',
+                f"{s.surface_z:.1f} A" if s.surface_z is not None else C.dim('not set'),
+            )
         )
         pairs.append(('Normalize', C.ok('ON') if s.normalize else C.dim('OFF')))
         zf = s.z_focus
@@ -1781,6 +1794,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             else:
                 raise ValueError('Usage: set normalize on|off')
         elif key == 'z_focus':
+            if val.lower() in ('auto', 'off', 'none', 'reset') and len(parts) != 2:
+                raise ValueError('Usage: set z_focus auto | off | <zlo> <zhi>')
             if val.lower() == 'auto':
                 zf = s.compute_z_focus()
                 if zf:
@@ -3123,6 +3138,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             recipe_key, recipe = self._resolve_recipe_name(parts[1])
             if not recipe:
                 print(C.warn(f"  No saved recipe for '{recipe_key}'."))
+                self._mark_command_failed()
                 return
             if 'normalize' in recipe:
                 self.state.normalize = recipe['normalize']
@@ -3147,6 +3163,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         f"  No saved recipe for '{redo_type}'. Run 'plot {redo_type}' first."
                     )
                 )
+                self._mark_command_failed()
                 return
             progress_msg(f"Regenerating '{redo_type}' with saved settings...")
             parts = [redo_type] + parts[2:]
@@ -3162,6 +3179,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                         f"  No saved recipe for '{edit_type}'. Run 'plot {edit_type}' first."
                     )
                 )
+                self._mark_command_failed()
                 return
             _edit_mode = True
             parts = [edit_type] + parts[2:]
@@ -3225,38 +3243,6 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             self._guard_geometry(
                 'plot ' + what, what, include_data=what in ('all', 'structure')
             )
-        # Shows current path and lets user change it (Enter to keep).
-        # Only prompt if stdin is interactive (skip in batch/one-shot mode).
-        current = s.output_dir or './lammps-post_output'
-        if not self._no_prompt:
-            new_dir = self._ask("Output directory", current)
-            if new_dir and new_dir != current:
-                s.output_dir = new_dir
-                progress_msg(f"Output directory: {s.output_dir}")
-            elif new_dir:
-                s.output_dir = new_dir
-        else:
-            s.output_dir = current
-
-        os.makedirs(s.output_dir, exist_ok=True)
-
-        # Apply current plot style settings before generating any plots
-        s.apply_plot_style()
-
-        if what == 'all':
-            if len(parts) != 1:
-                raise ValueError('plot all does not accept options')
-            if (
-                not s.cache
-                and s.log_data is None
-                and s.data_atoms is None
-                and not s.dump_frames
-            ):
-                raise ValueError('No data loaded')
-            self._plot_all()
-            return
-
-        # ── Dispatch to per-type interactive plotters ──
         plot_dispatch = {
             'thermo': self._iplot_thermo,
             'thermostat': self._iplot_thermostat,
@@ -3278,7 +3264,19 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             'snapshot': self._iplot_snapshot,
         }
 
-        if what in plot_dispatch:
+        if what == 'all':
+            if len(parts) != 1:
+                raise ValueError('plot all does not accept options')
+            if (
+                not s.cache
+                and s.log_data is None
+                and s.data_atoms is None
+                and not s.dump_frames
+            ):
+                raise ValueError('No data loaded')
+        elif what not in plot_dispatch:
+            raise ValueError(f"Unknown plot type: '{what}'")
+        else:
             if parts[1:] and what not in ('rdf', 'msd', 'snapshot'):
                 raise ValueError(f'Plot {what!r} does not accept options')
             if what in ('rdf', 'msd') and len(parts) > 2:
@@ -3289,6 +3287,30 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 raise ValueError('No data file or dump loaded')
             if what == 'penetration_profile' and not s.dump_frames:
                 raise ValueError('No dump data loaded')
+
+        # Shows current path and lets user change it (Enter to keep).
+        # Only prompt if stdin is interactive (skip in batch/one-shot mode).
+        current = s.output_dir or './lammps-post_output'
+        if not self._no_prompt:
+            new_dir = self._ask("Output directory", current)
+            if new_dir and new_dir != current:
+                s.output_dir = new_dir
+                progress_msg(f"Output directory: {s.output_dir}")
+            elif new_dir:
+                s.output_dir = new_dir
+        else:
+            s.output_dir = current
+
+        os.makedirs(s.output_dir, exist_ok=True)
+
+        # Apply current plot style settings before generating any plots
+        s.apply_plot_style()
+
+        if what == 'all':
+            self._plot_all()
+            return
+
+        if what in plot_dispatch:
             # Determine mode: redo (silent with saved recipe) or edit (interactive with saved defaults)
             is_redo = (
                 self._resolve_recipe_name(what)[1] is not None
@@ -3581,6 +3603,19 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 f"Conflicting explicit timesteps: log {s.log_path} declares {dt_fs!r} fs, "
                 f"input {md.dt_fs.source} declares {input_dt!r} fs; "
                 'load matching run metadata'
+            )
+        manual_dt = s.manual_overrides.get('dt')
+        if (
+            dt_fs is not None
+            and manual_dt is not None
+            and not np.isclose(dt_fs, manual_dt['value'])
+        ):
+            warnings.warn(
+                f"Manual dt {manual_dt['value']!r} fs differs from the timestep "
+                f"{dt_fs!r} fs declared by log {s.log_path}; thermo plots use the "
+                'log value while trajectory analyses use the manual value',
+                RuntimeWarning,
+                stacklevel=2,
             )
         if dt_fs is None:
             # Precedence without a log-declared dt: a manual `set dt` override
@@ -4160,6 +4195,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             )
             if result is None:
                 print(C.warn("  No O atoms found in trajectory."))
+                self._mark_command_failed()
                 return
             s.cache['penetration_profile'] = self._annotate_time_basis(result)
             progress_msg(
@@ -5110,6 +5146,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             print(f"  {os.getcwd()}")
         except FileNotFoundError:
             print(C.err(f"  Directory not found: {path}"))
+            self._mark_command_failed()
 
     def do_clear(self, arg):
         """Request platform terminal clearing without modifying session results."""
@@ -5169,6 +5206,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
   analyze oar                               Oxygen Absorption Rate
   analyze or                                Oxidation Rate (ReaxFF)
   analyze penetration                       O penetration depth
+  analyze penetration_trend                 Smoothed O penetration trends
   analyze density [--species X]             Density profile rho(z)
   analyze dissociation                      O2 dissociation tracking
   analyze spin                              Spin evolution (ACE)
@@ -5180,10 +5218,18 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
 {C.bold('PLOTTING')}
   plot <type>                               Generate plot (runs the analysis if missing)
+                                            thermo thermostat pressure charge charge_z
+                                            rdf oar or penetration density dissociation
+                                            spin msd performance structure
   plot snapshot [frame_indices]              z-x plane snapshots
   plot all                                  All applicable plots (log/structure/snapshots
                                             plus cached analyses)
-  plot redo|edit <type>, plot recipes       Re-run / edit / list plot recipes
+  plot penetration_trend                    O penetration depth trend
+  plot penetration_profile                  Atom-resolved O penetration profile
+  plot redo <type>                          Regenerate with the saved recipe (no prompts)
+  plot edit <type>                          Show the saved recipe, modify, regenerate
+  plot recipes                              List saved plot recipes
+  plot save_defaults <type>                 Save a recipe as session defaults
   z-range prompts accept lo:hi (also lo,hi / lo hi / lo-hi; signed; 'none'/'full')
 
 {C.bold('EXPORT')}

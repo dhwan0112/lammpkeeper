@@ -125,6 +125,7 @@ MODULES = [
     'test_spce_water_reference',
     'test_fs_conversion',
     'test_io_p3',
+    'test_shell_exit_status',
 ]
 
 
