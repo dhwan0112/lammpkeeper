@@ -38,6 +38,7 @@ MODULES = [
     'test_species_selection',
     'test_species_plot_labels',
     'test_gen4_domain_pack',
+    'test_gen9_layout',
     'test_molecules',
     'test_rdf_reference_pair',
     'test_plot_species_threshold',
