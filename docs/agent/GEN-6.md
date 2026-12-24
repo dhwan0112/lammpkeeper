@@ -148,10 +148,13 @@ S4 (selection flags, config keys, shell commands), S5, S6 and S7 are not started
 ADR-0007, Migration plan (`docs/adr/0007-hpc-site-profiles.md:427-428`): "No stage starts
 before the maintainer answers open question 1 (lift the GEN-6 deferral) and accepts this
 ADR." Open questions 1 and 2 are unanswered, and GEN-6 is still recorded as deferred
-(`docs/waiting-for-user.md:160`, `docs/decisions.tsv:51`, BACKLOG). No maintainer request
-to start S0 to S2 is recorded in the repository; an earlier revision of this devlog and of
-the `docs/decisions.tsv` row cited one without a date or source, and that wording was
-withdrawn after review. So S0 to S2 were drafted against the ADR's own gate (AGENTS.md
+(`docs/waiting-for-user.md:160`, `docs/decisions.tsv:51`, BACKLOG). The maintainer's
+message of the night of 2026-12-24 to 25 asked, for the time after the pushed work is
+done, to prepare the structure or code of the next roadmap step ahead of time
+("로드맵 다음 단계의 구조나 코드를 미리 짜 두거나"); this draft follows that request. It is
+not an answer to open questions 1 and 2. An earlier revision of this devlog cited the
+request without its date and source; review withdrew that wording, and this paragraph
+restores it with both. So S0 to S2 were drafted against the ADR's own gate (AGENTS.md
 sections 8 and 9):
 
 - the branch must not be offered for push or merge, and none of its stages counts as
@@ -289,7 +292,7 @@ were real and are fixed in new commits (no amend, no rebase):
 | A list or object as `scheduler.kind` raised `TypeError`, not `SiteError` | String check before the lookup; `[]`, `{}`, `['pbs']`, `null` and `'PBS'` in the test | `6508f5c` |
 | `schema_version: 1.0` was accepted, and its SHA-256 differed from the same profile with `1` | Integer (not bool) required; `1.0` in the test | `6508f5c` |
 | No test failed when `modules.verify`, `modules.purge`, the rendered `@@` escape, the `add_dir` file filter, the empty-builtin error or the `SiteProfile` deep copy was broken | One test for each | `dfb1f17`, `2314f14` |
-| The devlog and the decisions row cited a maintainer request that the repository does not record, and did not say that the ADR's stage gate was bypassed | Section "Stage gate" above; the decisions row reworded | this docs commit |
+| The devlog and the decisions row cited a maintainer request that the repository does not record, and did not say that the ADR's stage gate was bypassed | Section "Stage gate" above, which now records the request with its date and source; the decisions row reworded | this docs commit and the next |
 | The `slurm-generic` description said "and stubs", but no stub run exists (S5) | Description and the question 11 row reworded | `8421288` |
 | The CHANGELOG said without limits that `slurm-generic` and `local` pass shellcheck | Qualified: ACE case A renders, checked by hand at first, test function later run on kramers | this docs commit |
 | The messages of `a778c1a` and `6ff1a37` say their choices are recorded in `docs/decisions.tsv` (and the devlog), but both files were first changed in `21a621d` | Cannot be fixed without amending; noted here: those choices were recorded in `21a621d`. New commits put a decision row or devlog line in the same commit as the code it explains | n/a |
