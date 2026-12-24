@@ -122,9 +122,9 @@ class LkprShell(cmd.Cmd):
         sh = self._shells.get(name)
         if sh is None:
             if name == 'prep':
-                from lammps_pre.shell import LammpsPreShell as cls
+                from lammpkeeper.prep.shell import LammpsPreShell as cls
             else:
-                from lammps_post.shell import LammpsPostShell as cls
+                from lammpkeeper.post.shell import LammpsPostShell as cls
             sh = cls()
             sh._host = self
             self._shells[name] = sh

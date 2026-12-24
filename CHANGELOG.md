@@ -12,6 +12,13 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Deprecated: lammps_pre and lammps_post (GEN-9)
+
+- **Deprecated:** the packages `lammps_pre` and `lammps_post`. Importing either emits one `DeprecationWarning` naming `lammpkeeper.prep` or `lammpkeeper.post`; both stay until the next major version. Every old module path keeps importing and is the same module object as the new one (`sys.modules` shims, as in GEN-4 and GEN-7 S5), package constants forward reads and writes, and no CLI flag or public function changed.
+- **Moved:** the post modules (`analysis`, `cli`, `display`, `parsers`, `plotting`, `references`, `shell`, `state`, `__main__` and the package constants) to `lammpkeeper/post/`; the prep `cli`, `shell`, `display` and `__main__` to `lammpkeeper/prep/`; the Fe-O constants `A_FE_BCC`, `O2_BOND_LENGTH`, `MASS_FE`, `MASS_O` to `lammpkeeper/domains/fe_oxidation/constants.py`. `python -m lammpkeeper.prep` and `python -m lammpkeeper.post` are new aliases of the legacy entry points, which keep working together with `lammps-pre.py`, `lammps-post.py` and `lkpr`.
+- **Build note:** `native/build.sh` installs `_dumpparse.abi3.so` into `lammpkeeper/post/`; a copy built into `lammps_post/` is no longer loaded (the parser falls back to the NumPy path), so rebuild after updating.
+- **Internal:** moved files lost their comments and docstrings under the no-comments rule; the text is kept in `docs/agent/GEN-9-moved-comments.md`. No version bump (maintainer's release decision).
+
 ### New recipe `generic_md` (GEN-7 S8)
 
 - **Added (additive):** `lammps-pre --recipe generic_md --config FILE` builds any structure source (ASE builder, CIF file or LAMMPS data file), optionally places molecules, binds the species to a registry force field and writes `lammps.data`, `md.in`, `run.sh` and `structure.xyz` for a protocol of minimise, optional `velocity create` and NVT or NVE stages with lengths in steps. It has no walls, regions or Fe-O names, takes any LAMMPS-valid `boundary`, and supports the `atomic` and `charge` atom styles and orthogonal boxes. Config keys: `structure`, `placement`, `protocol`, `boundary` (see `docs/recipes/generic_md.md`). Examples: `docs/examples/forcefields/lj_argon.json` and `docs/examples/argon_box.json` (LJ argon, 864 atoms).

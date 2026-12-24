@@ -98,12 +98,12 @@ def main(argv=None):
         return shell_main()
 
     if command == 'prep':
-        from lammps_pre.cli import main as prep_main
+        from lammpkeeper.prep.cli import main as prep_main
 
         return prep_main(rest)
 
     if command == 'post':
-        from lammps_post.cli import main as post_main
+        from lammpkeeper.post.cli import main as post_main
 
         return post_main(rest)
 

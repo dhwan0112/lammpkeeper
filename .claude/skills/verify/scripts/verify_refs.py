@@ -90,7 +90,7 @@ def _quiet():
 
 def _load_fixture_state():
     """Load the ACE fixture through the same shell path real users take."""
-    from lammps_post.shell import LammpsPostShell
+    from lammpkeeper.post.shell import LammpsPostShell
 
     sh = LammpsPostShell()
     with _quiet():
@@ -118,8 +118,8 @@ COL = {'id': 0, 'type': 1, 'x': 2, 'y': 3, 'z': 4}
 def compute_fixture_ace_bulk():
     """Composition, box, PBC, timestep range and spin counts of the ACE fixture."""
     import numpy as np
-    from lammps_post import analysis as A
-    from lammps_post.parsers import pbc_from_boundary
+    from lammpkeeper.post import analysis as A
+    from lammpkeeper.post.parsers import pbc_from_boundary
 
     s = _load_fixture_state()
     f, ci = s.dump_frames, s.dump_col_idx
@@ -156,7 +156,7 @@ def compute_reference_crystal_fe3o4():
     """Fe3O4 lattice, Fe-O distances by direct image enumeration, and its reference RDF."""
     import itertools
     import numpy as np
-    from lammps_post.references import CRYSTAL_DB, compute_reference_rdf
+    from lammpkeeper.post.references import CRYSTAL_DB, compute_reference_rdf
 
     crystal = CRYSTAL_DB['Fe3O4']
     cell = np.asarray(crystal['cell'], float)
@@ -188,7 +188,7 @@ def compute_reference_crystal_fe3o4():
 
 def compute_analytic_msd():
     """MSD of hand-built frames with exactly known displacements (shift, type swap, PBC, variable box)."""
-    from lammps_post.analysis import analyze_msd
+    from lammpkeeper.post.analysis import analyze_msd
 
     out = {}
     # Every atom shifts by (1, 2, 2): MSD is exactly 9 on the second frame.
@@ -234,7 +234,7 @@ def compute_analytic_msd():
 def compute_analytic_rdf_pair():
     """RDF peak position and bin count of one isolated pair, unwrapped and split across a face."""
     import numpy as np
-    from lammps_post.analysis import compute_rdf
+    from lammpkeeper.post.analysis import compute_rdf
 
     out = {}
     box = ((0, 20), (0, 20), (0, 20))
@@ -282,8 +282,8 @@ def compute_box_geometry():
 def compute_fixture_ace_rdf_msd():
     """Snapshot values of the ACE fixture: regression against baseline_commit."""
     import numpy as np
-    from lammps_post import analysis as A
-    from lammps_post.parsers import pbc_from_boundary
+    from lammpkeeper.post import analysis as A
+    from lammpkeeper.post.parsers import pbc_from_boundary
 
     s = _load_fixture_state()
     f, ci = s.dump_frames, s.dump_col_idx

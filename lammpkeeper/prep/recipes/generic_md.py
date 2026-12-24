@@ -262,7 +262,7 @@ def _boundary_config(value):
         return None
     if not isinstance(value, str) or not value.strip():
         raise RecipeError('boundary must be a nonblank string such as "p p p"')
-    from lammps_post.parsers import parse_input_boundary
+    from lammpkeeper.post.parsers import parse_input_boundary
 
     try:
         return ' '.join(parse_input_boundary(value.split(), 'boundary'))

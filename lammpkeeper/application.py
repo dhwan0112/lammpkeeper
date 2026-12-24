@@ -215,7 +215,7 @@ def summarize_thermo_file(path, diagnostics=None, provenance=None):
     Return ``(result, warnings, fingerprint)``. Optional mutable collectors retain
     diagnostics/provenance on failure for execution adapters. No file is written.
     """
-    from lammps_post.parsers import parse_log
+    from lammpkeeper.post.parsers import parse_log
 
     diagnostics = [] if diagnostics is None else diagnostics
     provenance = {} if provenance is None else provenance
