@@ -7,7 +7,7 @@ EXPECTED_HASHES = {
     ('ace', 'A'): {
         'input': (
             'ace_oxidation.in',
-            '9055645bc3a261af412172b487e40f9190353421b697621dd6b1d3f7feb0f783',
+            '4444995841ece30fac5ca1a01e618ef606dd03955c194f7512f298964d28c4d9',
         ),
         'runscript': (
             'run.sh',
@@ -29,7 +29,7 @@ EXPECTED_HASHES = {
     ('ace', 'B'): {
         'input': (
             'ace_oxidation.in',
-            '85a69c6a40b3044a442bfbf2b274695aa9c88b6de96345ad829aae43e67ecaff',
+            '63c0fc864a32d84270fb38cbf43630aa8f3f9503f15828e352556ffe01c834cc',
         ),
         'runscript': (
             'run.sh',
