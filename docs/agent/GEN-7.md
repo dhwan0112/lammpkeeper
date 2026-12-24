@@ -468,3 +468,33 @@ legacy import forms in both import orders (subprocess), patch points, registry,
 `UnsupportedForceField` for families `generic` and `hdnnp`, recipe output equal to the
 legacy state path for the three built-ins, and a user entry of a supported family.
 
+### S6: registry-driven CLI and shell (branch `gen/gen-7-s6-cli-recipe`)
+
+Based on S5. Additive only; decisions in decisions.tsv.
+
+- `lammpkeeper/prep/config.py`: `load_config(path)` (JSON object, `schema_version` 1,
+  `recipe` default `fe_oxidation`, `forcefield`, `ff_files` relative to the file, the
+  rest is `recipe_config`; duplicate keys and NaN rejected; errors are `RecipeError`).
+- `Recipe` gains `supports_matrix` and `config_parameters(recipe_config)`;
+  `FeOxidationRecipe` adds `apply(params, mapping)` with type and range checks.
+- `lammps_pre/cli.py`: `--ff` (any registry name), `--ff-file`, `--recipe`, `--config`;
+  validation order: mixing check, ff files, recipe, config (and recipe match), `--ff`
+  name, then the shell runs `load ff`, `set recipe`, `config`, `set ff` and the old
+  quick flags. Argparse errors exit 2 as before; refusals by the shell (unsupported
+  family) exit 1.
+- `lammps_pre/shell.py`: `set recipe`, `config`, `show recipe`, `load ff`, registry
+  lookup in `set ff` (with the old "Unknown FF. Available:" text, now listing names and
+  aliases), `reset ff` through `set_ff_entry`, completion for `recipe`, and the
+  `supports_matrix` guard on `set o2` and `matrix`. The help overview lists the new
+  commands; the docstrings of the existing commands were left alone (they do not mention
+  recipe, config or `load ff`).
+- Not done on purpose: only `fe_oxidation` exists, so `--recipe`, `--config` and `set
+  recipe` can name nothing else (unknown names list the known recipes). The tests
+  register a dummy recipe to prove the `--o2` and `--matrix` rejection. `generic_md`
+  and its config keys (`structure`, `placement`, `protocol`) come with S8.
+
+Proof: `--ff ace|reaxff2010|reaxff2015 --slab 4x4x8 --o2 4 --write DIR` through
+`main()` and through `python -m lammps_pre`, and the same runs from a `--config` file,
+give the S0 case-A hashes for all five files (`test_prep_cli_recipe`, 11 tests);
+`test_cli_flags` and `test_lkpr_cli` pass unmodified.
+

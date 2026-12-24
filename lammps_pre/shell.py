@@ -14,7 +14,10 @@ from lammps_pre import VERSION
 from lammps_pre.display import C, progress_msg, print_table, print_kv
 from lammpkeeper.common.display import banner
 from lammpkeeper.common.hosted import HostedShellMixin
-from lammps_pre.state import PreState, FF_PRESETS
+from lammps_pre.state import PreState
+from lammpkeeper.forcefields import build_registry
+from lammpkeeper.prep.config import load_config
+from lammpkeeper.prep.recipe import get_recipe, recipe_names
 from lammps_pre.builders import build_all
 from lammps_pre.writers import (
     write_all,
@@ -58,7 +61,35 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         self.state = PreState()
         self.last_command_failed = False
         self.noninteractive = False
+        self.recipe_name = 'fe_oxidation'
+        self.ff_files = []
         self._setup_history('~/.lammps-pre_history')
+
+    def _registry(self):
+        return build_registry(self.ff_files)
+
+    def _recipe(self):
+        return get_recipe(self.recipe_name)
+
+    def _select_ff(self, name):
+        registry = self._registry()
+        key = name.lower()
+        if key not in registry.known_names():
+            raise ValueError(
+                f"Unknown FF. Available: {', '.join(registry.known_names())}"
+            )
+        entry = registry.get(key)
+        self._recipe().check_forcefield(entry)
+        self.state.set_ff_entry(entry)
+        return entry
+
+    def _require_matrix_recipe(self, feature):
+        recipe = self._recipe()
+        if not recipe.supports_matrix:
+            raise ValueError(
+                f'{feature} applies to the fe_oxidation recipe only '
+                f'(current recipe: {recipe.name})'
+            )
 
     def _fail(self, message):
         """Record a command failure and show its diagnostic without quitting."""
@@ -152,7 +183,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         if len(parts) < 2 and parts:
             # special case: 'set ff' with no value
             if parts[0] == 'ff':
-                print(f"  Available: {', '.join(FF_PRESETS.keys())}")
+                print(f"  Available: {', '.join(self._registry().known_names())}")
                 return
         if len(parts) < 2:
             self.last_command_failed = True
@@ -185,6 +216,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             }
             if key in positive_ints and int(parts[1]) < 1:
                 raise ValueError(f'{key} must be a positive integer')
+            if key == 'o2':
+                self._require_matrix_recipe('set o2')
             if key == 'o2' and int(parts[1]) < 0:
                 raise ValueError('o2 must be a nonnegative integer')
             if (
@@ -202,19 +235,21 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 if key in ('vacuum', 'lattice', 'a_fe') and value == 0:
                     raise ValueError(f'{key} must be positive')
             if key == 'ff' or key == 'forcefield':
-                val = parts[1].lower()
-                if s.set_ff(val):
-                    ff = s.ff
-                    progress_msg(
-                        f"Force field: {C.bold(ff['label'])} "
-                        f"({ff['unit_system']} units, "
-                        f"dt={ff['dt_display_fs']} fs, "
-                        f"atom_style={ff['atom_style']})"
-                    )
-                else:
-                    raise ValueError(
-                        f"Unknown FF. Available: {', '.join(FF_PRESETS.keys())}"
-                    )
+                self._select_ff(parts[1])
+                ff = s.ff
+                progress_msg(
+                    f"Force field: {C.bold(ff['label'])} "
+                    f"({ff['unit_system']} units, "
+                    f"dt={ff['dt_display_fs']} fs, "
+                    f"atom_style={ff['atom_style']})"
+                )
+
+            elif key == 'recipe':
+                recipe = get_recipe(parts[1])
+                if s.ff_entry is not None:
+                    recipe.check_forcefield(s.ff_entry)
+                self.recipe_name = recipe.name
+                progress_msg(f"Recipe: {recipe.name}")
 
             elif key == 'temperature' or key == 'temp':
                 s.temperature = int(parts[1])
@@ -360,6 +395,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         """
         keys = [
             'ff',
+            'recipe',
             'temperature',
             'slab',
             'surface',
@@ -393,7 +429,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         if len(tokens) >= 3:
             key = tokens[1].lower()
             if key == 'ff':
-                return [f + ' ' for f in FF_PRESETS if f.startswith(text)]
+                names = self._registry().known_names()
+                return [f + ' ' for f in names if f.startswith(text)]
+            elif key == 'recipe':
+                return [r + ' ' for r in recipe_names() if r.startswith(text)]
             elif key == 'surface':
                 return [s + ' ' for s in ('100', '110', '111') if s.startswith(text)]
             elif key == 'output':
@@ -414,6 +453,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         that the file contains the Fe/O species or a compatible potential.
         """
         parts = shlex.split(arg) if arg.strip() else []
+        if len(parts) == 2 and parts[0] == 'ff':
+            self._load_ff_file(parts[1])
+            return
         if not parts:
             fpath = self._ask("Data file path")
             if not fpath:
@@ -462,6 +504,48 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 progress_msg("Detected: atom_style atomic, 3 types (ACE)")
             else:
                 progress_msg("Detected: atom_style atomic")
+
+    def _load_ff_file(self, path):
+        if not os.path.isfile(path):
+            raise ValueError(f'File not found: {path}')
+        candidate = self.ff_files + [path]
+        registry = build_registry(candidate)
+        self.ff_files = candidate
+        entry = registry.entries()[-1]
+        progress_msg(f"Force field file: {path} -> {entry.name} ({entry.family})")
+
+    def do_config(self, arg):
+        parts = shlex.split(arg) if arg.strip() else []
+        if len(parts) != 1:
+            self._fail('Usage: config <path>')
+            return
+        config = load_config(parts[0])
+        recipe = get_recipe(config['recipe'])
+        parameters = recipe.config_parameters(config['recipe_config'])
+        candidate = self.ff_files + [
+            p for p in config['ff_files'] if p not in self.ff_files
+        ]
+        registry = build_registry(candidate)
+        entry = None
+        if config['forcefield'] is not None:
+            key = config['forcefield'].lower()
+            if key not in registry.known_names():
+                raise ValueError(
+                    f"Unknown FF. Available: {', '.join(registry.known_names())}"
+                )
+            entry = registry.get(key)
+            recipe.check_forcefield(entry)
+        elif self.state.ff_entry is not None:
+            recipe.check_forcefield(self.state.ff_entry)
+        recipe.apply(self.state, parameters)
+        self.ff_files = candidate
+        self.recipe_name = recipe.name
+        if entry is not None:
+            self.state.set_ff_entry(entry)
+        progress_msg(f"Config: {config['path']} (recipe {recipe.name})")
+
+    def complete_config(self, text, line, begidx, endidx):
+        return self._complete_path(text)
 
     @staticmethod
     def _parse_data_file(filepath):
@@ -592,6 +676,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
         if sub == 'ff':
             self._show_ff()
+        elif sub == 'recipe':
+            self._show_recipe()
         elif sub == 'hpc':
             self._show_hpc()
         elif sub == 'regions':
@@ -602,6 +688,20 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             self._show_files()
         else:
             self._show_all()
+
+    def _show_recipe(self):
+        recipe = self._recipe()
+        entry = self.state.ff_entry
+        pairs = [
+            ('Recipe', recipe.name),
+            ('Force-field families', ', '.join(recipe.families)),
+            ('Force field', entry.name if entry is not None else 'none'),
+            ('Family', entry.family if entry is not None else 'none'),
+            ('Entry source', entry.source if entry is not None else 'none'),
+            ('Entry SHA-256', entry.sha256()[:16] if entry is not None else 'none'),
+            ('Extra force-field files', ', '.join(self.ff_files) or 'none'),
+        ]
+        print_kv(pairs, title=f'Recipe: {recipe.name}')
 
     def _show_all(self):
         """Summarize configured counts and ps/step timing, plus any built regions.
@@ -772,7 +872,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
     def complete_show(self, text, line, begidx, endidx):
         """Offer view selectors shared by show and its preview completion alias."""
-        opts = ['ff', 'regions', 'hpc', 'output', 'files', 'all']
+        opts = ['ff', 'recipe', 'regions', 'hpc', 'output', 'files', 'all']
         return [o + ' ' for o in opts if o.startswith(text)]
 
     complete_preview = complete_show
@@ -878,6 +978,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         s = self.state
 
         # Parse key=value pairs
+        self._require_matrix_recipe('matrix')
         parts = shlex.split(arg) if arg.strip() else []
         temps = None
         o2s = None
@@ -955,7 +1056,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         """
         sub = arg.strip().lower()
         if sub == 'ff':
-            self.state.set_ff(self.state.forcefield)
+            self.state.set_ff_entry(self.state.ff_entry)
             progress_msg("Force field settings reset.")
         else:
             self.state.reset()
@@ -1003,7 +1104,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
         help_text = f"""
 {C.bold('STRUCTURE')}
-  set ff <name>             Force field (ace / reaxff2010 / reaxff2015)
+  set ff <name>             Force field (ace / reaxff2010 / reaxff2015 / registry name)
+  set recipe <name>         Recipe (fe_oxidation)
+  config <path>             Apply a JSON run configuration
+  load ff <path>            Register a force-field JSON file
   set slab <nx> <ny> <nz>   Supercell size
   set surface <100|110|111> Miller index
   set o2 <count>            O2 molecule count
@@ -1024,7 +1128,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   set output <dir>           Output directory
 
 {C.bold('VIEW')}
-  show [ff|regions|hpc|output|files]
+  show [ff|recipe|regions|hpc|output|files]
   preview                   Same as show
 
 {C.bold('OUTPUT')}
