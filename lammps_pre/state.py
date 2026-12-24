@@ -72,6 +72,26 @@ FF_ENTRIES = {name: _BUILTIN_FF.get(name) for name in LEGACY_PRESET_NAMES}
 FF_PRESETS = {name: _preset_from_entry(entry) for name, entry in FF_ENTRIES.items()}
 
 
+def entry_of(state):
+    entry = getattr(state, 'ff_entry', None)
+    if entry is not None:
+        return entry
+    preset = getattr(state, 'ff', None)
+    for name, known in FF_PRESETS.items():
+        if preset is known or preset == known:
+            return FF_ENTRIES[name]
+    raise ValueError(
+        'state carries neither a force-field entry nor a built-in preset dictionary'
+    )
+
+
+def family_of(state):
+    try:
+        return entry_of(state).family
+    except ValueError:
+        return None
+
+
 # ═══════════════════════════════════════════════════════════════
 # Wall cutoff — shared by every force field on purpose
 # ═══════════════════════════════════════════════════════════════
@@ -221,6 +241,11 @@ class PreState:
         self._ff_entry = FF_ENTRIES[ff_name]
         return True
 
+    def set_ff_entry(self, entry):
+        self.forcefield = entry.name
+        self._ff_preset = _preset_from_entry(entry)
+        self._ff_entry = entry
+
     # ── Convenience accessors (preset with user override) ──
 
     @property
@@ -360,8 +385,8 @@ class PreState:
         """Prefer an explicit PBS name, else label the preset/O2/temperature case."""
         if self.job_name:
             return self.job_name
-        ff_short = {'ace': 'ace', 'reaxff2010': 'rx2010', 'reaxff2015': 'rx2015'}
-        name = ff_short.get(self.forcefield, self.forcefield)
+        entry = self._ff_entry
+        name = entry.short_name if entry is not None else self.forcefield
         return f"{name}_o2_{self.n_o2}_{self.temperature}K"
 
     def ps_to_steps(self, ps):

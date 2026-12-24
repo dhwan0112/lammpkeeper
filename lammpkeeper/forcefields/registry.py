@@ -206,6 +206,19 @@ class ForceField:
             )
         return sorted(species.resolve(target))
 
+    def role_type_ids(self, symbol):
+        target = self.type_of_element(symbol)
+        groups = self.groups
+        holders = sorted(name for name, members in groups.items() if target in members)
+        if len(holders) > 1:
+            raise ForceFieldError(
+                f'{self._source}: element {symbol!r} (type {target}) belongs to '
+                f'several groups {holders}; the species set is ambiguous'
+            )
+        if holders:
+            return sorted(groups[holders[0]])
+        return [target]
+
     def pair_coeff_lines(self):
         slots = ' '.join(self.slots())
         files = {k: v['name'] for k, v in self._data.get('potential_files', {}).items()}

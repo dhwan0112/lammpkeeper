@@ -9,6 +9,7 @@ import re
 
 from lammps_pre import VERSION
 from lammps_pre.display import progress_msg, C
+from lammps_pre.state import entry_of, family_of
 
 
 def _validate_build(build, state):
@@ -48,6 +49,7 @@ def write_data_file(build, state, filepath):
     """
     _validate_build(build, state)
     ff = state.ff
+    entry = entry_of(state)
     fe_pos = build.fe_positions
     o2_pos = build.o2_positions
     n_fe = len(fe_pos)
@@ -56,9 +58,12 @@ def write_data_file(build, state, filepath):
     regions = build.regions
 
     xlo, xhi, ylo, yhi, zlo, zhi = build.box
-    atom_types = ff['atom_types']
+    atom_types = entry.type_labels()
     n_types = len(atom_types)
-    masses = ff['masses']
+    masses = entry.masses()
+    charges = entry.charges_e()
+    fe_type = entry.type_of_element('Fe')
+    o_type = entry.type_of_element('O')
 
     with open(filepath, 'w') as f:
         # Header
@@ -93,24 +98,27 @@ def write_data_file(build, state, filepath):
         f.write("\n")
 
         # Atoms section
-        if ff['atom_style'] == 'charge':
+        if entry.atom_style == 'charge':
             f.write("Atoms # charge\n\n")
             for i, pos in enumerate(fe_pos, 1):
-                f.write(f"{i:8d} 1 0.0 {pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n")
+                f.write(
+                    f"{i:8d} {fe_type} {charges[fe_type]} "
+                    f"{pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n"
+                )
             for j, pos in enumerate(o2_pos):
                 idx = n_fe + j + 1
                 f.write(
-                    f"{idx:8d} 2 0.0 {pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n"
+                    f"{idx:8d} {o_type} {charges[o_type]} "
+                    f"{pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n"
                 )
         else:
-            # atom_style atomic (ACE)
             f.write("Atoms # atomic\n\n")
-            # All Fe start as type 1 (Fe_up); spin assignment is done in input script
             for i, pos in enumerate(fe_pos, 1):
-                f.write(f"{i:8d} 1 {pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n")
+                f.write(
+                    f"{i:8d} {fe_type} {pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n"
+                )
             for j, pos in enumerate(o2_pos):
                 idx = n_fe + j + 1
-                o_type = 3  # O is type 3 in ACE
                 f.write(
                     f"{idx:8d} {o_type} {pos[0]:16.8f} {pos[1]:16.8f} {pos[2]:16.8f}\n"
                 )
@@ -189,8 +197,7 @@ def get_filenames(state):
     ACE has distinct data/region/input names; both ReaxFF versions share names
     and therefore need separate directories to avoid overwriting one another.
     """
-    ff_name = state.forcefield
-    if ff_name == 'ace':
+    if family_of(state) == 'ace':
         return {
             'data': 'lammps_ace.data',
             'regions': 'regions_ace.inc',

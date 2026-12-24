@@ -13,8 +13,9 @@ These renderers return text only; no solver, scheduler, or shell is executed.
 import math
 
 from lammps_pre import VERSION
+from lammps_pre.state import entry_of, family_of
 from lammps_pre.writers import get_filenames
-from lammpkeeper.common.mapping import element_order
+from lammpkeeper.forcefields import ForceFieldError, builtin_registry
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -43,6 +44,120 @@ def _ace_seed_lines():
         f'(((${{SEED}}-1)%{SEED_PRIME - 1}+1)*{multiplier})%{SEED_PRIME}'
         for name, multiplier in ACE_SEED_STREAMS
     )
+
+
+OXIDE_METAL = 'Fe'
+OXIDE_ANION = 'O'
+REAXFF_ALTERNATES = {'2010': 'reaxff2010', '2015': 'reaxff2015'}
+EMITTED_EXTRA_SECTIONS = ('after_pair',)
+
+
+def _entry(state):
+    if state.forcefield is None:
+        raise ValueError('no force field selected')
+    return entry_of(state)
+
+
+def _command(line):
+    command, _, rest = line.partition(' ')
+    return f'{command:<15} {rest}' if rest else command
+
+
+def _extra_lines(entry):
+    extra = entry.extra_lines
+    unsupported = sorted(set(extra) - set(EMITTED_EXTRA_SECTIONS))
+    if unsupported:
+        raise ValueError(
+            f'force field {entry.name!r}: extra_lines sections {unsupported} are not '
+            f'emitted by the Fe-O protocol templates (emitted: '
+            f'{list(EMITTED_EXTRA_SECTIONS)})'
+        )
+    return [_command(line) for line in extra.get('after_pair', [])]
+
+
+def _extra_block(entry):
+    lines = _extra_lines(entry)
+    return '\n'.join(lines) + '\n\n' if lines else ''
+
+
+def _dump_element(entry):
+    if entry.output['dump_element']:
+        return f" element {' '.join(entry.slots())}"
+    return ''
+
+
+def _roles(entry):
+    metal_up = entry.type_of_element(OXIDE_METAL)
+    anion = entry.type_of_element(OXIDE_ANION)
+    return metal_up, anion
+
+
+def _group_types(entry, symbol):
+    return ' '.join(str(t) for t in entry.role_type_ids(symbol))
+
+
+def _main_potential(entry):
+    potentials = entry.potential_files
+    if 'main' not in potentials:
+        raise ForceFieldError(
+            f"{entry.source}: potential_files needs a 'main' entry for the Fe-O "
+            f'ReaxFF protocol'
+        )
+    return potentials['main']['name']
+
+
+def _reaxff_version(entry):
+    for version, name in REAXFF_ALTERNATES.items():
+        if entry.name == name:
+            return version
+    return None
+
+
+def _reaxff_potential_selection(entry, version):
+    if version is None:
+        return f'variable        ffield string {_main_potential(entry)}'
+    registry = builtin_registry()
+    files = {v: _main_potential(registry.get(n)) for v, n in REAXFF_ALTERNATES.items()}
+    first, second = list(files)
+    return (
+        f'variable        ffield string {files[first]}\n'
+        f'if "${{FF}} == {second}" then &\n'
+        f'    "variable ffield string {files[second]}"'
+    )
+
+
+def _ace_roles(entry):
+    up, anion = _roles(entry)
+    metal = entry.role_type_ids(OXIDE_METAL)
+    down = [t for t in metal if t != up]
+    if len(down) != 1:
+        raise ForceFieldError(
+            f'{entry.source}: the ACE spin protocol needs the metal group of the '
+            f'element {OXIDE_METAL!r} to hold exactly two types (up and down), '
+            f'got {metal}'
+        )
+    return up, down[0], anion
+
+
+def _ace_type_mapping(entry, up, down):
+    labels = entry.type_labels()
+    slots = {t['type']: t['slot'] for t in entry.types}
+    masses = entry.masses()
+    slot_width = max(len(slot) for slot in slots.values()) + 2
+    label_width = max(len(labels[up]), len(labels[down]))
+    lines = []
+    for tid in sorted(labels):
+        head = f"#   Type {tid} {f'({slots[tid]})':<{slot_width}} = "
+        if tid == up:
+            lines.append(f"{head}{labels[tid]:<{label_width}} (spin up)")
+        elif tid == down:
+            lines.append(
+                f"{head}{labels[tid]:<{label_width}} (spin down)  "
+                f"[mass = {masses[tid]}]"
+            )
+        else:
+            lines.append(f"{head}{labels[tid]}")
+    return '\n'.join(lines)
 
 
 def check_boundary(text):
@@ -92,9 +207,10 @@ def render_input_script(build, state):
             raise ValueError(f'{name} must be finite and nonnegative')
     check_boundary(state.boundary)
     ff = state.forcefield
-    if ff == 'ace':
+    family = family_of(state)
+    if family == 'ace':
         return _render_ace(build, state)
-    elif ff in ('reaxff2010', 'reaxff2015'):
+    elif family == 'reaxff':
         return _render_reaxff(build, state)
     else:
         raise ValueError(f"No template for force field: {ff}")
@@ -103,10 +219,15 @@ def render_input_script(build, state):
 def _render_ace(build, state):
     s = state
     ff = s.ff
+    entry = _entry(s)
     names = get_filenames(s)
-    # Same element order as pair_coeff, straight from the shared mapping. Written
-    # into every dump so the Fe_up/Fe_down/O convention travels with the file.
-    elements = ' '.join(element_order('ace'))
+    up, down, anion = _ace_roles(entry)
+    metal_types = _group_types(entry, OXIDE_METAL)
+    pair_coeff = '\n'.join(
+        f'pair_coeff      {line}' for line in entry.pair_coeff_lines()
+    )
+    extra = _extra_block(entry)
+    dump_element = _dump_element(entry)
     nproc_x, nproc_y = s.get_processor_grid()
     seed_lines = _ace_seed_lines()
 
@@ -119,12 +240,10 @@ def _render_ace(build, state):
 # Usage:
 #   lmp -var T {s.temperature} -var SEED {s.velocity_seed} -in {names['input']}
 #
-# Potential: {ff['reference']}
+# Potential: {entry.reference}
 #
 # Type mapping (Ising spin encoding):
-#   Type 1 (Fe) = Fe_up   (spin up)
-#   Type 2 (Mn) = Fe_down (spin down)  [mass = 55.845]
-#   Type 3 (O)  = O
+{_ace_type_mapping(entry, up, down)}
 # ===================================================================
 
 # --- Default variables (overridable via command line) ---
@@ -140,8 +259,8 @@ variable        NPROC_X  index {nproc_x}
 variable        NPROC_Y  index {nproc_y}
 
 # --- Derived variables ---
-variable        dt        equal {ff['dt']}
-variable        T_damp    equal {ff['T_damp']}
+variable        dt        equal {entry.timestep_native()}
+variable        T_damp    equal {entry.thermostat_damping['expr']}
 variable        spin_steps equal round(${{SPIN_PS}}/${{dt}})
 variable        eq_steps   equal round(${{EQ_PS}}/${{dt}})
 variable        ox_steps   equal round(${{OX_PS}}/${{dt}})
@@ -157,20 +276,20 @@ variable        label     string ace_${{T}}K
 # ===================================================================
 # Basic Settings
 # ===================================================================
-units           metal
-atom_style      atomic
+units           {entry.units}
+atom_style      {entry.atom_style}
 boundary        {s.boundary}
 processors      ${{NPROC_X}} ${{NPROC_Y}} 1
 read_data       {names['data']}
 
 # --- Spin initialization: fixed layer = all Fe_down, mobile = 50/50 ---
-set             type 1 type/fraction 2 1.0 ${{seed_spin_init}}
+set             type {up} type/fraction {down} 1.0 ${{seed_spin_init}}
 
 # --- ACE potential ---
-pair_style      {ff['pair_style']}
-pair_coeff      {ff['pair_coeff']}
+pair_style      {entry.pair_style}
+{pair_coeff}
 
-neighbor        2.0 bin
+{extra}neighbor        2.0 bin
 neigh_modify    every 1 delay 0 check yes
 
 # ===================================================================
@@ -182,8 +301,8 @@ region          r_fixed block INF INF INF INF INF ${{z_fixed_top}}
 group           g_fixed region r_fixed
 group           g_mobile subtract all g_fixed
 
-group           g_fe      type 1 2
-group           g_o       type 3
+group           g_fe      type {metal_types}
+group           g_o       type {anion}
 
 region          r_lower_nvt block INF INF INF INF ${{z_fixed_top}} ${{z_lower_nvt_top}}
 region          r_nve block INF INF INF INF ${{z_lower_nvt_top}} ${{z_nve_top}}
@@ -195,7 +314,7 @@ group           g_upper_nvt region r_upper_nvt
 
 # --- Restore mobile Fe to 50/50 spin ---
 group           g_fe_mobile intersect g_fe g_mobile
-set             group g_fe_mobile type/fraction 1 0.5 ${{seed_spin_mobile}}
+set             group g_fe_mobile type/fraction {up} 0.5 ${{seed_spin_mobile}}
 
 # --- Walls ---
 fix             wall_upper all wall/reflect zhi EDGE
@@ -207,7 +326,7 @@ fix             freeze g_fixed setforce 0.0 0.0 0.0
 
 # --- MC spin swap ---
 fix             mc_spin g_fe_mobile atom/swap ${{MC_EVERY}} ${{MC_N}} ${{seed_mc_swap}} ${{T}} &
-                semi-grand yes types 1 2 mu 0.0 0.0
+                semi-grand yes types {up} {down} mu 0.0 0.0
 
 # --- Diagnostics ---
 compute         temp_mobile g_mobile temp
@@ -225,7 +344,7 @@ restart         ${{restart_steps}} restart_${{label}}.a restart_${{label}}.b
 
 dump            traj all custom {s.get_dump_interval()} traj_${{label}}.lammpstrj &
                 {ff['dump_fields']}
-dump_modify     traj sort id element {elements} format float %12.6f
+dump_modify     traj sort id{dump_element} format float %12.6f
 
 # ===================================================================
 # Stage 0: Spin Equilibration (${{SPIN_PS}} ps)
@@ -275,7 +394,7 @@ print "========== Stage 3: Oxidation (${{OX_PS}} ps at ${{T}} K) =========="
 undump          traj
 dump            traj_ox all custom {s.dump_dense_interval} traj_oxidation_${{label}}.lammpstrj &
                 {ff['dump_fields']}
-dump_modify     traj_ox sort id element {elements} format float %12.6f
+dump_modify     traj_ox sort id{dump_element} format float %12.6f
 
 unfix           wall_lower_o
 run             ${{ox_dense}}
@@ -284,7 +403,7 @@ run             ${{ox_dense}}
 undump          traj_ox
 dump            traj_ox2 all custom {s.get_dump_interval()} traj_oxidation_${{label}}.lammpstrj &
                 {ff['dump_fields']}
-dump_modify     traj_ox2 sort id element {elements} format float %12.6f append yes
+dump_modify     traj_ox2 sort id{dump_element} format float %12.6f append yes
 
 run             ${{ox_remain}}
 
@@ -312,10 +431,18 @@ def _render_reaxff(build, state):
     """
     s = state
     ff = s.ff
+    entry = _entry(s)
     names = get_filenames(s)
-
-    # Determine FF version number for label
-    ff_version = '2010' if s.forcefield == 'reaxff2010' else '2015'
+    version = _reaxff_version(entry)
+    usage_ff = f' -var FF {version}' if version else ''
+    index_ff = f'variable        FF      index {version}\n' if version else ''
+    label = 'reaxff${FF}' if version else entry.short_name
+    potential = _reaxff_potential_selection(entry, version)
+    slots = ' '.join(entry.slots())
+    anion = entry.type_of_element(OXIDE_ANION)
+    metal_types = _group_types(entry, OXIDE_METAL)
+    extra = _extra_block(entry)
+    dump_element = _dump_element(entry)
 
     return f"""\
 # ===================================================================
@@ -324,46 +451,41 @@ def _render_reaxff(build, state):
 # ===================================================================
 #
 # Usage:
-#   lmp -var T {s.temperature} -var FF {ff_version} -var SEED {s.velocity_seed} -in {names['input']}
+#   lmp -var T {s.temperature}{usage_ff} -var SEED {s.velocity_seed} -in {names['input']}
 #
-# Reference: {ff['reference']}
+# Reference: {entry.reference}
 # ===================================================================
 
 # --- Default variables (overridable via command line) ---
 variable        T       index {s.temperature}
-variable        FF      index {ff_version}
-variable        SEED    index {s.velocity_seed}
+{index_ff}variable        SEED    index {s.velocity_seed}
 variable        EQ_PS   index {s.get_eq_ps()}
 variable        OX_PS   index {s.get_ox_ps()}
 
 # --- Derived variables ---
-variable        dt      equal {ff['dt']}
+variable        dt      equal {entry.timestep_native()}
 variable        T_damp  equal 100.0*${{dt}}
 variable        eq_steps equal round(${{EQ_PS}}*1000/${{dt}})
 variable        ox_steps equal round(${{OX_PS}}*1000/${{dt}})
 
-variable        label   string reaxff${{FF}}_${{T}}K
+variable        label   string {label}_${{T}}K
 
 # --- Force field file selection ---
-variable        ffield string ffield.reax.Fe_O_C_H
-if "${{FF}} == 2015" then &
-    "variable ffield string ffield.reax.Shin2015"
+{potential}
 
 # ===================================================================
 # Basic Settings
 # ===================================================================
-units           real
-atom_style      charge
+units           {entry.units}
+atom_style      {entry.atom_style}
 boundary        {s.boundary}
 
 read_data       {names['data']}
 
-pair_style      {ff['pair_style']}
-pair_coeff      * * ${{ffield}} Fe O
+pair_style      {entry.pair_style}
+pair_coeff      * * ${{ffield}} {slots}
 
-fix             qeq all qeq/reaxff 10 0.0 10.0 1.0e-6 reaxff
-
-neighbor        2.0 bin
+{extra}neighbor        2.0 bin
 neigh_modify    every 1 delay 0 check yes
 
 # ===================================================================
@@ -375,8 +497,8 @@ region          r_fixed block INF INF INF INF INF ${{z_fixed_top}}
 group           g_fixed region r_fixed
 group           g_mobile subtract all g_fixed
 
-group           g_fe type 1
-group           g_o  type 2
+group           g_fe type {metal_types}
+group           g_o  type {anion}
 
 region          r_lower_nvt block INF INF INF INF ${{z_fixed_top}} ${{z_lower_nvt_top}}
 region          r_nve block INF INF INF INF ${{z_lower_nvt_top}} ${{z_nve_top}}
@@ -410,7 +532,7 @@ restart         ${{restart_steps}} restart_${{label}}.a restart_${{label}}.b
 
 dump            traj all custom {s.get_dump_interval()} traj_${{label}}.lammpstrj &
                 {ff['dump_fields']}
-dump_modify     traj sort id format float %12.6f
+dump_modify     traj sort id{dump_element} format float %12.6f
 
 # ===================================================================
 # Stage 1: Energy Minimization
@@ -483,7 +605,7 @@ def render_run_script(build, state):
     retained for the renderer API rather than used to regenerate coordinates.
     """
     s = state
-    ff = s.ff
+    entry = _entry(s)
     names = get_filenames(s)
     ncpus = s.get_ncpus()
     if s.has_spin:
@@ -495,18 +617,16 @@ def render_run_script(build, state):
     # Input is staged separately; these whitespace-delimited companion names
     # include the external potential, which Python's write_all does not supply.
     required = [names['data'], names['regions']]
-    if ff.get('potential_file'):
-        required.append(ff['potential_file'])
+    required.extend(item['name'] for item in entry.potential_files.values())
     required_str = ' '.join(required)
 
     # Keep runtime variables aligned with the selected template. ReaxFF's seed
     # remains embedded in its input, whereas ACE also passes it on the command.
-    if s.forcefield == 'ace':
+    version = _reaxff_version(entry)
+    if entry.family == 'ace':
         lammps_vars = f'-var T {s.temperature} -var SEED {s.velocity_seed}'
-    elif s.forcefield == 'reaxff2010':
-        lammps_vars = f'-var T {s.temperature} -var FF 2010'
-    elif s.forcefield == 'reaxff2015':
-        lammps_vars = f'-var T {s.temperature} -var FF 2015'
+    elif entry.family == 'reaxff' and version is not None:
+        lammps_vars = f'-var T {s.temperature} -var FF {version}'
     else:
         lammps_vars = f'-var T {s.temperature}'
 

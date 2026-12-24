@@ -356,3 +356,58 @@ because the templates still dispatch on the legacy key (S6 widens `--ff`). The m
 constant `ACE_ELEMENTS` stays (unused by this module now; kept for importers).
 Checks: BI unchanged and passing; see the commit message for the module run.
 
+### S3: templates and writers read the registry entry (branch `gen/gen-7-s3-templates-registry`)
+
+Based on S2. `lammps_pre/templates.py` and `writers.py` take these from
+`state.ff_entry` instead of literals or preset strings:
+
+| Output text | Source |
+|---|---|
+| `units`, `atom_style` | `entry.units`, `entry.atom_style` |
+| `pair_style`, `pair_coeff` lines (ACE) | `entry.pair_style`, `entry.pair_coeff_lines()` |
+| `pair_coeff * * ${ffield} <slots>` (ReaxFF) | `entry.slots()` |
+| `dump_modify ... element <slots>` | `entry.slots()` when `output.dump_element` |
+| `group g_fe type ...`, `group g_o type ...` | `entry.role_type_ids('Fe')`, `entry.type_of_element('O')` |
+| ACE `set type U type/fraction D`, `type/fraction U 0.5`, `atom/swap types U D`, header type mapping | up/down from `type_of_element('Fe')` and the rest of the Fe group |
+| data file: type column, charge column, Masses, `N atom types` | `type_of_element`, `charges_e()`, `masses()`, `type_labels()` |
+| QEq fix line | `extra_lines.after_pair` |
+| ReaxFF `ffield` variable and its 2015 switch | `potential_files.main` of the entries `reaxff2010` and `reaxff2015` |
+| `dt`, `T_damp` (ACE), reference text | `timestep_native()`, `thermostat_damping.expr`, `reference` |
+| run script: required files, `-var` options, job name | `potential_files`, family and alternate version, `short_name` |
+
+`PreState.set_ff_entry(entry)` installs any entry (name, derived preset dict, entry);
+`set_ff` still accepts only the legacy keys. Dispatch is on `entry.family`.
+
+Literals that remain, all protocol text: the stage layout, group names `g_fe`/`g_o`,
+walls and diagnostics, the header words "Fe Slab + O2 Oxidation", the recipe's element
+symbols `Fe` and `O` (the roles it asks the entry to bind through `element_labels` or
+equal labels), the xyz writer's Fe/O symbols, `T_damp equal 100.0*${dt}` and
+`pair_coeff * * ${ffield}` in the ReaxFF input, and the thermo/dump/minimize values
+read from `state.ff`. The old inline comments in `write_data_file` ("O is type 3 in
+ACE", "All Fe start as type 1 (Fe_up); spin assignment is done in input script",
+"atom_style atomic (ACE)") and in `_render_reaxff` ("Determine FF version number for
+label"), plus the `_render_ace` comment on the element order ("Same element order as
+pair_coeff, straight from the shared mapping. Written into every dump so the
+Fe_up/Fe_down/O convention travels with the file") were removed with the lines they
+described; the first two facts now live in the entries (`element_labels`, ACE types).
+
+S5/S6 notes: the Fe-O recipe asks `type_of_element('Fe')`, `type_of_element('O')`,
+`role_type_ids('Fe')`; an entry for another recipe needs its own roles. The
+non-alternate ReaxFF path (a reaxff-family entry with another name) renders without a
+`FF` variable; S6 may widen that. `get_filenames`, `get_job_name` and the run-script
+`-var` chain no longer compare names (planned for S6 in section 6).
+
+Byte identity: `test_prep_baseline` passes unchanged after the edit (all 36 hashes, the
+no-ASE run, the frozen presets, file names and job names). New tests render ReaxFF-like
+and ACE-like entries with labels `A`, `B` (and `A_up`, `A_down`), also with the type
+ids permuted, and check that no `Fe`/`O` token appears on any non-comment, non-`print`
+line of the input and in the Masses and Atoms sections of the data file; a mutation
+check (hard-coding `fe_type = 1` and `g_o type 2`) made two of them fail.
+
+Legacy-shaped states: `test_prep_masses` and `test_species_session` hand
+`write_data_file` a `SimpleNamespace` with only `ff=FF_PRESETS[...]`. The first S3 run
+failed on them (`no attribute 'ff_entry'`); `state.entry_of(state)` now resolves the
+entry from `ff_entry` or from the built-in preset the dictionary belongs to, and
+`family_of` returns None otherwise (old fallback names, old "No template" error). Those
+two tests are unchanged.
+
