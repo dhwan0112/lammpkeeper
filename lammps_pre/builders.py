@@ -17,6 +17,12 @@ except ImportError:
     ASE_VERSION = None
     HAS_ASE = False
 
+from lammpkeeper.io.box import Box
+from lammpkeeper.prep.placement import (
+    PlacementError,
+    PlacementRequest,
+    place_molecules,
+)
 from lammps_pre.display import progress_msg, C
 
 
@@ -265,48 +271,27 @@ def place_o2(slab_data, regions, state):
     if z_hi <= z_lo:
         raise ValueError('vacuum too small for O2 placement')
 
-    rng = np.random.default_rng(state.seed)
     bond = state.o2_bond
     min_sep = state.o2_separation
     if not np.isfinite(bond) or bond <= 0 or not np.isfinite(min_sep) or min_sep <= 0:
         raise ValueError('O2 bond length and separation must be finite and positive')
 
-    # This is a center-to-center exclusion, not an O-atom pair cutoff. Sample
-    # all centers before axes so orientation draws cannot alter center acceptance.
-    centers = []
-    max_trials = n_mol * 1000
-    for _ in range(max_trials):
-        if len(centers) >= n_mol:
-            break
-        c = np.array([rng.uniform(0, Lx), rng.uniform(0, Ly), rng.uniform(z_lo, z_hi)])
-        ok = True
-        for e in centers:
-            dx = c - e
-            dx[0] -= Lx * round(dx[0] / Lx)
-            dx[1] -= Ly * round(dx[1] / Ly)
-            if np.linalg.norm(dx) < min_sep:
-                ok = False
-                break
-        if ok:
-            centers.append(c)
-
-    if len(centers) < n_mol:
-        raise ValueError(
-            f'could only place {len(centers)}/{n_mol} O2 molecules; '
-            'increase vacuum or reduce count/separation'
-        )
-
-    o_positions = []
-    for c in centers:
-        # Uniform solid angle: cos(theta), not theta, must be uniform.
-        cos_theta = rng.uniform(-1.0, 1.0)
-        phi = rng.uniform(0, 2 * np.pi)
-        sin_theta = np.sqrt(max(0.0, 1.0 - cos_theta * cos_theta))
-        d = np.array([sin_theta * np.cos(phi), sin_theta * np.sin(phi), cos_theta])
-        half = d * bond / 2
-        o_positions.extend([c + half, c - half])
-
-    positions = np.array(o_positions) if o_positions else np.zeros((0, 3))
+    request = PlacementRequest(
+        species='O2',
+        template={'kind': 'diatomic', 'labels': ['O', 'O'], 'bond': bond},
+        count=n_mol,
+        region=((0, Lx), (0, Ly), (z_lo, z_hi)),
+        min_distance=min_sep,
+        seed=state.seed,
+    )
+    box = Box((0.0, 0.0, min(0.0, z_lo)), (Lx, Ly, z_hi), pbc=(True, True, False))
+    try:
+        placement = place_molecules(request, box)
+    except PlacementError as exc:
+        raise PlacementError(
+            f'{exc}; increase vacuum or reduce count/separation'
+        ) from None
+    positions = np.array(placement.positions)
     z_wall = regions['z_wall_lower']
     below = positions[:, 2] <= z_wall
     if np.any(below):

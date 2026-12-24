@@ -411,3 +411,17 @@ entry from `ff_entry` or from the built-in preset the dictionary belongs to, and
 `family_of` returns None otherwise (old fallback names, old "No template" error). Those
 two tests are unchanged.
 
+### S4: structure sources and molecule placement (branch `gen/gen-7-s4-structure-placement`)
+
+Based on `gen/gen-7-s0-baseline` (e0c0779). Additive package `lammpkeeper/prep/` plus one routing change: `lammps_pre.builders.place_o2` calls `place_molecules`. BI (`test_prep_baseline`) passes unchanged.
+
+Code:
+
+- `lammpkeeper/prep/structure.py`: `Structure` (frozen, `eq=False`, read-only float64 positions copy, labels without whitespace, `Box` with resolved pbc, orthogonal only), `StructureError` (a `ValueError`), `AseSource`, `CifSource`, `DataFileSource` as in ADR-0006 (b). `AseSource` resolves the builder through an explicit name table; `kwargs` are checked to be JSON values; `bulk` is repeated with `.repeat(size)`, the surface builders get `size=`. `CifSource` imports `parse_cif` inside `load`; `cod:` raises; cell off-diagonals up to 1e-9 of the largest edge are treated as zero (the cosine of 90 degrees is not exactly 0 in `parse_cif`'s cell); anything larger raises "triclinic", an upper-triangular part raises "not lower-triangular". `DataFileSource` scans section headers itself to name the ignored ones and to read the `Atoms # style` comment (only `atomic`, `charge`); labels per type: explicit entry, else Masses comment, else error listing the types; an explicit label that differs from a Masses comment warns.
+- `lammpkeeper/prep/placement.py`: `place_molecules(request, box, existing=None)` with the draw order of ADR (c). The orthogonal minimum image is applied on axes with `box.pbc` true, using Python `round` as the old code did (this keeps bit identity on half-integer ties). `np.random.default_rng` is looked up as a module attribute at call time because `test_audit_prep` patches `builders.np.random.default_rng`. A diatomic with `orientation='fixed'` lies along +z. An explicit template is rotated by Rz(phi) Ry(theta) Rz(spin), which takes template z to d. `clearance` is checked after placement and raises (no retries, so the RNG order is untouched). Seed must be an int >= 0.
+- `lammps_pre/builders.py`: `place_o2` keeps count, vacuum, band, bond and separation checks and the REV-PREP-6 wall check; it builds a `Box((0, 0, min(0, z_lo)), (Lx, Ly, z_hi), pbc=(True, True, False))`. A `PlacementError` gets `; increase vacuum or reduce count/separation` appended.
+- Comments removed from `place_o2` because the lines they sat on were replaced: "This is a center-to-center exclusion, not an O-atom pair cutoff. Sample all centers before axes so orientation draws cannot alter center acceptance." and "Uniform solid angle: cos(theta), not theta, must be uniform." (the second now describes `place_molecules`: `cos_theta` is drawn uniform on [-1, 1]).
+
+Tests (all in `tests/run.py`): `test_prep_o2_oracle` (5), `test_prep_placement` (12), `test_prep_structure` (16). The oracle is `tests/_o2_place_oracle.py`, the old `place_o2` without comments and docstring; it stays frozen until S9. The 18 comparisons (6 seeds x vacuum 12, 25, 60 on a 37.3 x 29.1 cell) compare bytes. The made-up labels are `A`, `B`, `X`, `Y`, `A2`, `X3` (ASE has no symbol `A`, so ASE tests use ASE's dummy symbol `X`).
+
+For S5: `lammps_pre.builders` now imports `lammpkeeper.io.box` and `lammpkeeper.prep.placement` at module top; keep these imports when the code moves to `domains/fe_oxidation`. `pyproject.toml` lists `lammpkeeper.prep` explicitly.
