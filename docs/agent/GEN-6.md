@@ -7,18 +7,27 @@ The next step is the maintainer's answer to the open questions of
 
 ## Why now
 
-The maintainer deferred GEN-6 until early-to-mid November 2026 or later and wrote
-that this is not an automatic restart date (BACKLOG, scheduling update of 2026-10-26).
-That date has passed and AUDIT D-9 was folded into GEN-6 on 2026-12-24, so the
-architecture review that AGENTS.md section 9 requires before any GEN item is done
-now, as a proposal only.
+GEN-6 is still deferred. The maintainer deferred it until early-to-mid November 2026
+or later and wrote that this is not an automatic restart date (BACKLOG, scheduling
+update of 2026-10-26). Later decisions restate the deferral: the 2026-12-18 GEN order
+(`docs/decisions.tsv:51`, delegated by the maintainer: "GEN-6 stays deferred"), the
+BACKLOG order line (`docs/agent/BACKLOG.md:538`) and its 2026-12-24 checkpoint (`:463`),
+and `docs/waiting-for-user.md:160` (2026-12-24). The AUDIT D-9 answer of 2026-12-24
+(`docs/decisions.tsv:109`) folds D-9 into GEN-6 but does not lift the deferral.
+
+So the November date passing is not a reason to start. ADR-0007 is a proposal made
+against that status: it does the architecture review that AGENTS.md section 9 requires
+before any GEN item, so that the maintainer can decide with a concrete design. Its
+first open question is whether to lift the deferral, and no stage starts before that
+answer.
 
 ## What was read
 
 - AGENTS.md, CLAUDE.md, `docs/adr/0000-template.md`, ADR-0001 (`sites` layer),
   ADR-0006 (section (e) and the `site_defaults` row of the registry schema).
-- BACKLOG rows GEN-6 and HPC-1 and the scheduling update; `docs/decisions.tsv` rows
-  AUDIT D-9, GEN-7 S5 and GEN-7 S8; `docs/agent/GEN-7.md` sections 3.2 and 3.3;
+- BACKLOG rows GEN-6 and HPC-1, the scheduling update, the Phase 2 order line and the
+  2026-12-24 checkpoint; `docs/decisions.tsv` rows GEN order (2026-12-18), AUDIT D-9,
+  GEN-7 S5 and GEN-7 S8; `docs/waiting-for-user.md`; `docs/agent/GEN-7.md` sections 3.2 and 3.3;
   AUDIT-20261104 D-9 and its "Not findings" note on the run script; REV-PREP-1, 5, 8,
   9 and 10 devlogs; `.cursor/rules/hpc-job-scripts.mdc`.
 - Code, in full where it emits or feeds the job script:
@@ -32,7 +41,11 @@ now, as a proposal only.
 - Tests: `tests/_prep_baseline.py`, `tests/test_prep_baseline.py`, the HPC-1 harness
   `tests/test_job_script_safety.py`, `tests/test_copyback_safety.py`,
   `tests/test_audit_prep.py` (the three that edit rendered text),
-  `tests/test_prep_generic_md.py` (argon run.sh asserts).
+  `tests/test_exclusive_claim.py`, `tests/test_job_signals.py`,
+  `tests/test_runlog_link.py` (with the three above, the six that set
+  `state.lammps_bin` to a stub), `tests/test_prep_generic_md.py` (argon run.sh asserts);
+  `domains/fe_oxidation/prep_recipe.py` (`parameter_names`, `apply`),
+  `prep/config.py` (`COMMON_KEYS`).
 
 ## Measured facts
 
@@ -52,15 +65,24 @@ now, as a proposal only.
 - Site values come from `PreState` literals (`queue`, `modules`, `lammps_bin`,
   `use_scratch`; fallbacks 24 cores, 48 GB, 72 h) and from the force-field entries'
   `site_defaults`. `use_scratch` is shown by `show hpc` and read nowhere else.
-- No shell command or CLI flag sets `modules` or `lammps_bin`; only the API does.
+- No shell command sets `modules` or `lammps_bin`, but a run config does: the
+  fe_oxidation recipe takes every public `PreState` field under `parameters`, applied by
+  `--config` and the shell `config` command. A config setting `modules: ["foo/1.0"]`,
+  `lammps_bin: "/opt/other/lmp"` and `queue: "otherq"` wrote `#PBS -q otherq` (line 3),
+  `module load foo/1.0 ...` (line 33) and `LAMMPS_EXECUTABLE="/opt/other/lmp"` (line 40)
+  with `--build --write runscript`. The Python API sets them too.
 - A file whose first line is `#!...sh` is checked as shell by `tools/check.py`, so a
   run-logic template stored as a shell file would have its `#PBS` lines reported as
-  comments; strings in Python and JSON values are not checked.
+  comments. Python files are checked for comments and for bare string statements
+  (docstrings included); an assigned or returned string and JSON values are not
+  checked.
 
 ## Prototype (throwaway, outside the repository, not committed)
 
-A renderer with the slots proposed in ADR-0007 and the `nus-pbs` values of its
-section 2, using run-logic lines cut from the rendered ACE case A script:
+A renderer with the slots of the first ADR-0007 draft (process-count line and
+launcher as free text, before the closed forms of the review revision) and the
+`nus-pbs` values of its section 2, using run-logic lines cut from the rendered ACE
+case A script:
 
 | Check | Result (measured) |
 |---|---|
@@ -82,7 +104,25 @@ explicit selection (`--site`, `--site-file`, `LKPR_SITE_PATH`, config `site`, sh
 `set site`; default `nus-pbs`; nothing detected), byte identity of `nus-pbs` proven
 by the existing frozen hashes through stages S0 to S5, and the run-time D-9 checks in a
 separately gated stage S6 that changes five places of every `nus-pbs` run.sh (listed
-exactly in ADR-0007 section 5). Eleven open questions, each with a recommendation.
+exactly in ADR-0007 section 5). User values for `queue`, `modules` and `lammps_bin`
+keep winning over the profile through 1.x (a notice, never an error, for a differing
+`modules` or `lammps_bin`). Twelve open questions, each with a recommendation; the
+first asks whether to lift the GEN-6 deferral.
+
+## Review corrections (2026-12-24)
+
+A review of the first draft found, and this revision fixes: the claim that only the
+API sets `modules` and `lammps_bin` (run configs do); an S6 mismatch error that would
+have broken the six stub harnesses, existing run configs and SemVer inside 1.x (now a
+notice only); a deprecation list that also named `queue`; no frozen hashes for
+`modules` and `lammps_bin` overrides (added to S0 and the S3 done-when); a "why now"
+that left out the 2026-12-18 and 2026-12-24 statements that GEN-6 stays deferred (now
+open question 1); free shell text in profile slots (now closed forms and character
+sets); a strict-mode rewrite of `:${NAME}` values (now an explicit `prepend` entry);
+D-9 counted as closed with `modules.verify` false (now partly fixed); the shell help
+line `shell.py:1082`, the `COMMON_KEYS` change, stateless `set site`/`show hpc` and the
+"registered but not selected" rule for config and shell; the `tools/check.py`
+description; the harness string citations; the ADR-0001 site-name spelling.
 
 ## Not done
 
