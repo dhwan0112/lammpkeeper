@@ -10,7 +10,14 @@ import _util  # noqa: F401
 
 
 def _run_verifier(
-    case, mode='full', stubs=None, extra_env=None, details=None, precreate=(), runs=1
+    case,
+    mode='full',
+    stubs=None,
+    extra_env=None,
+    details=None,
+    precreate=(),
+    runs=1,
+    with_fixture=True,
 ):
     """Run the real verifier against controlled subprocess outputs in a fake checkout.
 
@@ -34,9 +41,10 @@ def _run_verifier(
         script = checkout / '.cursor/skills/verify-lkpr/scripts/verify.sh'
         script.parent.mkdir(parents=True)
         shutil.copyfile(root / '.cursor/skills/verify-lkpr/scripts/verify.sh', script)
-        fixture = checkout / 'tests/fixtures/ace_examples/regular_MD/traj.dump'
-        fixture.parent.mkdir(parents=True)
-        fixture.write_text('synthetic fixture; fake interpreter never reads it\n')
+        if with_fixture:
+            fixture = checkout / 'tests/fixtures/ace_examples/regular_MD/traj.dump'
+            fixture.parent.mkdir(parents=True)
+            fixture.write_text('synthetic fixture; fake interpreter never reads it\n')
         fake = Path(tmp) / 'python'
         # Keep this embedded executable unchanged: the failure matrix depends
         # on its exact simulated commands, filenames and zero-exit omissions.

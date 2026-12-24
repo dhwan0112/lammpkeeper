@@ -106,6 +106,7 @@ MODULES = [
     'test_wrap_face',
     'test_wrap_nonperiodic',
     'test_empty_mask',
+    'test_verify_native_doctor',
     'test_dump_whitespace',
     'test_dump_units_time',
     'test_dump_step_order',
