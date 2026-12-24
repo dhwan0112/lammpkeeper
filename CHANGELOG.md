@@ -15,9 +15,11 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 ### License: MIT OR Apache-2.0
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
+
 ### Dump load warns only about fields it really guessed (REV-IO-14)
 
 - Loading a dump no longer reports forcefield, units and timestep as heuristic guesses when explicit input metadata already resolves them (for example `units real`, `timestep 2.0`, `pair_style lj/cut`). The warning now lists only the fields the session takes from the dump heuristic; with no input loaded it is unchanged. Resolved values and analysis results are unchanged.
+
 ### Second reference system, SPC/E water (GEN-8)
 
 - `tests/fixtures/spce_water/` holds a 216-molecule SPC/E water box with the LAMMPS script that produced it, and `tests/test_spce_water_reference.py` checks it against literature scale values (O-O RDF peak near 2.75 A, diffusive O MSD, rigid geometry) and, through the generic `analyze_molecules` and `analyze_pairs`, 216 molecules of 1 O + 2 H on every frame matching the dump `mol` column. `/verify-lkpr full` now also loads and analyses the water system (RDF O-O, MSD O, plots, exports, molecule count), reports the Fe-O domain analyses as skipped for it, and writes `systems.txt` with a status per system. Quick mode and the Fe-O checks are unchanged.
