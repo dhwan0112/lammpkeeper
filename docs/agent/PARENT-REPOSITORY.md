@@ -4,6 +4,12 @@ The maintainer plans a later move of LammpKeeper into a planned parent
 repository (2026-12-18). Nothing moves now. Structural work picks the option
 that eases the move.
 
+## Decided (2026-12-18)
+
+- **License:** `MIT OR Apache-2.0`, applied on branch
+  `chore/license-mit-apache` (ADR-0001 question 4 closed).
+- **Timing:** LammpKeeper keeps its own repository and is developed there.
+
 ## Rules for structural items
 
 - Until then, structural items follow four rules:
@@ -20,7 +26,5 @@ that eases the move.
 
 ## Open points
 
-- License: LammpKeeper has no license yet; the maintainer chooses one
-  (ADR-0001 question 4, deferred).
 - `tests/fixtures/ace_examples` comes from the ACE potential's example bundle;
   its license terms are not yet recorded.

@@ -138,3 +138,11 @@ MIGRATION.md     how the two originally-separate CLIs were unified (design recor
 
 See [`MIGRATION.md`](MIGRATION.md) for the integration history and the
 behavior-preservation decisions behind it.
+
+## License
+
+Licensed under either of the MIT license ([`LICENSE-MIT`](LICENSE-MIT)) or the
+Apache License, Version 2.0 ([`LICENSE-APACHE`](LICENSE-APACHE)), at your option
+(`MIT OR Apache-2.0`). The fixture files under
+`tests/fixtures/ace_examples/` come from the ACE Fe-O potential's example bundle;
+their own terms are not yet recorded (`docs/agent/PARENT-REPOSITORY.md`).

@@ -1,7 +1,7 @@
 # Build through setuptools without importing optional simulation/plotting tools.
 # The pure-Python wheel remains usable when the native extension is not built.
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 # Core installation intentionally needs only NumPy. Version resolution below
@@ -12,6 +12,8 @@ dynamic = ["version"]
 description = "LammpKeeper (lkpr): unified LAMMPS pre/post-processing CLI for iron-redox MLFF studies"
 readme = "README.md"
 requires-python = ">=3.9"
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE"]
 dependencies = [
     "numpy",
 ]
