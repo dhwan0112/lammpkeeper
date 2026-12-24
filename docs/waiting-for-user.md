@@ -2,202 +2,176 @@
 
 The one place for questions only the maintainer can answer (`CLAUDE.md`,
 "Autonomous work", rule 3). Work continues on everything else meanwhile.
-Updated 2026-12-19.
+Updated 2026-12-24. Earlier versions of this file (2026-12-17 to 2026-12-19)
+are in git history; their decisions are in `docs/decisions.tsv`.
 
-## Done on 2026-12-18 (answer "권장안으로 전부 진행", 04:25 KST)
+## Done on 2026-12-24 (answer "둘 다 이대로 진행", 12:54 KST)
 
-- PRs #101, #102, #67 and #103 merged in that order after the merged tree
-  passed layer 1 and the fast suite (838 / 0 / 2); `main` is `1a55908`.
-- The eight local branches were rebased onto `main` and pushed with one PR
-  each, plus the one-time `ruff format` branch (table below).
-- Pushing from a worktree showed that the pre-push hook passed git's
-  `GIT_DIR` to the tests, which made two verifier tests fail; fixed first
-  (PR #104), so every later PR sits on it.
-- Decisions recorded in `docs/decisions.tsv` (2026-12-18 rows): REV-ANALYSIS-12
-  rejection kept; no new `analyze msd` prompt options; §8 gate order D-1, D-2,
-  then REV-PREP-2/3/5/6/8; REV-UI-5, REV-REF-5, REV-IO-12 (warn only) and
-  GEN-8 (SPC/E water) as recommended. The previous session had left no
-  recommendation for the last four, so this session made and recorded one.
-- `Claude outputs/lkpr-issue-drafts-20261031.md` deleted.
+The question was: push the 27 waiting branches as PRs, accept the GEN-7 design
+(ADR-0006), and take the recommended answer to the remaining questions. Merging
+was not part of it; nothing was merged.
 
-## Waiting for your merges
+- Before pushing, all 73 commits of items 1 to 27 (patches, including content
+  added and later removed, and messages) were checked for passwords, tokens,
+  keys, personal data, lab-server access data and research data that should not
+  be public. Nothing of that kind was found in items 1 to 13. Host names
+  (dirac, planck, pauli, kramers, NSCC) and the maintainer's e-mail address were
+  already public on `main`.
+- Items 1 to 13 are open as PRs #114 to #126, each based on the branch below it
+  (table below). Items 14 to 27 are held: question 1.
+- ADR-0006 is accepted with the recommended answers to its questions 1 to 8.
+- GEN-7 steps S0 to S8 and GEN-9 are implemented on local branches; the
+  recommended answers to the remaining questions are implemented where they
+  needed code (D-11 option (b), D-13, B-5, B-6, E-8 items 3 and 4) or recorded
+  (D-9, D-12, D-R5, A-3, comma splitting).
 
-Pushed and checked by the pre-push hook (fast suite and Rust). Merge in this
-order; each PR targets `main` and shrinks to its own commits once the ones
-below it are merged.
+## Open PRs, merge in this order
+
+Pushed and checked by the pre-push hook (fast suite and Rust, 0 failed on every
+push). Each PR from #114 on is based on the branch of the PR above it, so it
+shows only its own commits. The repository does not delete branches on merge:
+after merging one, delete its branch (GitHub then retargets the next PR) or set
+the next PR's base to `main`.
 
 | PR | Branch | Item |
 |---|---|---|
-| #104 | `fix/tools-hook-test-env` | pre-push tests without the hook's `GIT_` variables; `.gitignore` matches a `.venv` symlink |
-| #105 | `fix/rev-pkg-1-latex-jinja2` | REV-PKG-1 |
-| #106 | `fix/rev-analysis-10-dt-provenance` | REV-ANALYSIS-10 (AUDIT B-2) |
-| #107 | `fix/rev-analysis-11-msd-comoving` | REV-ANALYSIS-11 (AUDIT B-1) |
-| #108 | `fix/rev-io-13-type-mass-mismatch` | REV-IO-13 |
-| #109 | `fix/rev-test-6-same-tick-rewrite` | REV-TEST-6 |
-| #110 | `fix/rev-analysis-12-log-timestep` | REV-ANALYSIS-12 |
-| #111 | `fix/rev-lint-1-ruff-f` | REV-LINT-1 |
-| #112 | `docs/waiting-20261217` | 2026-12-17 checkpoint |
-| #113 | `chore/ruff-format` | moved-comment rule, one-time `ruff format`, format check in layer 1 |
+| #104 to #113 | (2026-12-18 stack) | unchanged, see their descriptions |
+| #114 | `fix/rev-prep-9-staged-input-links` | 1, REV-PREP-9 |
+| #115 | `fix/rev-prep-10-signal-copyback` | 2, REV-PREP-10 |
+| #116 | `fix/rev-test-1-oracle-bounds` | 3, REV-TEST-1 |
+| #117 | `fix/rev-ui-7-export-provenance` | 4, REV-UI-7 |
+| #118 | `docs/answers-20261218` | 5 |
+| #119 | `fix/rev-prep-5-runlog-symlink` | 6, REV-PREP-5 |
+| #120 | `fix/rev-prep-8-exclusive-claim` | 7, REV-PREP-8 |
+| #121 | `fix/rev-prep-2-boundary-protocol` | 8, REV-PREP-2 |
+| #122 | `fix/rev-prep-6-o2-endpoints` | 9, REV-PREP-6 |
+| #123 | `fix/rev-prep-3-builder-parity` | 10, REV-PREP-3 |
+| #124 | `fix/rev-ref-5-cif-case-seam` | 11, REV-REF-5 |
+| #125 | `fix/rev-ui-5-batch-recipes` | 12, REV-UI-5 |
+| #126 | `docs/waiting-20261218` | 13 |
 
-## Branches waiting for push approval (new work, 2026-12-18)
+## Local branches, not pushed
 
-Committed locally on top of `chore/ruff-format`, one item each, layer 1 and the
-touched test modules green. CLAUDE.md rule 4 keeps new pushes to batches you
-approve.
-
-| # | Branch | Item |
-|---|---|---|
-| 1 | `fix/rev-prep-9-staged-input-links` | REV-PREP-9 = AUDIT D-1: a symlinked input no longer fails a successful run |
-| 2 | `fix/rev-prep-10-signal-copyback` | REV-PREP-10 = AUDIT D-2: SIGTERM/SIGINT copy results back; restart files every 10 ps |
-| 3 | `fix/rev-test-1-oracle-bounds` | REV-TEST-1: proven image ranges for the test oracles |
-| 4 | `fix/rev-ui-7-export-provenance` | REV-UI-7 = AUDIT C-2: exports record version, sources, species, surface, threshold |
-| 5 | `docs/answers-20261218` | the answers and delegated decisions above |
-| 6 | `fix/rev-prep-5-runlog-symlink` | REV-PREP-5: no job-log append through a `run.log` symlink |
-| 7 | `fix/rev-prep-8-exclusive-claim` | REV-PREP-8: noclobber claim of scratch and failure archive |
-| 8 | `fix/rev-prep-2-boundary-protocol` | REV-PREP-2: incompatible boundaries rejected |
-| 9 | `fix/rev-prep-6-o2-endpoints` | REV-PREP-6: O below the lower O wall rejected |
-| 10 | `fix/rev-prep-3-builder-parity` | REV-PREP-3: no-ASE slab equals ASE; data files record the builder (also AUDIT D-6) |
-| 11 | `fix/rev-ref-5-cif-case-seam` | REV-REF-5: case-insensitive CIF symmetry loops; sites merged by distance |
-| 12 | `fix/rev-ui-5-batch-recipes` | REV-UI-5: batch plots save and use recipes |
-| 13 | `docs/waiting-20261218` | this file and the BACKLOG checkpoint |
-
-Items 1, 2, 6, 7, 8, 9 and 10 change generated job scripts, inputs or
-structures under the §8 approval of 2026-12-18. Default structures and inputs
-are unchanged except the job-script hardening (items 1, 2, 6, 7), the restart
-lines (item 2) and the new comment line in data files (item 10).
-
-Layer 3 on planck (Python 3.12, NumPy 2.5.5, 1 thread per run):
-
-| Tip | NumPy `LKPR_SLOW=1` | native `LKPR_SLOW=1` | `/verify-lkpr full` | REV-TEST-6 loop (200×) |
-|---|---|---|---|---|
-| `2342d84` (items 1–10) | 919 / 2 failed / 14 skipped | 932 / 2 / 1 | tests 932 / 2 failed, post PASS, prep PASS | 200 of 200 both modes |
-| `cc159d8` (items 1–12, after two test fixes) | 932 / 0 / 14 | 945 / 0 / 1 | all PASS (945 / 0 / 1) | 200 of 200 both modes |
-
-The two failures on `2342d84` were test problems, fixed on their own branches
-before anything was pushed: a NumPy-tolerance assertion in the new
-`test_image_bounds` (planck's BLAS differs by 1.3e-8 Å on a 1e8 Å vector) and a
-writer stub in `test_species_session` without the fields REV-PREP-3 records.
-Skips: 13 native-only parity tests in NumPy mode, and the ruff format check
-because planck's environment has no ruff.
-
-## Branches waiting for push approval (new work, 2026-12-18 evening and 2026-12-19)
-
-Committed locally as one linear stack on top of item 13, one item or one
-audit area per branch, layer 1 green on every commit. Nothing is pushed.
+One linear stack on top of item 13, in this order. Items 14 to 27 are listed in
+the 2026-12-19 version of this file.
 
 | # | Branch | Tip | Item |
 |---|---|---|---|
-| 14 | `docs/handoff-20261218b` | `e6d41f0` | GEN-8 before GEN-7; later move into a planned parent repository (`docs/agent/PARENT-REPOSITORY.md`) |
-| 15 | `chore/license-mit-apache` | `43d4ad7` | `MIT OR Apache-2.0` |
-| 16 | `fix/rev-ui-8-overwrite-notice` | `c6039c7` | REV-UI-8 = C-2 remainder: plots and exports say when they replace a file |
-| 17 | `fix/rev-io-14-guess-warning` | `8f90c18` | REV-IO-14: warn only about dump fields really guessed |
-| 18 | `gen/gen-4-fe-oxidation-pack` | `5969b5b` | GEN-4: generic analyses vs the `fe_oxidation` domain pack |
-| 19 | `gen/gen-5-molecules` | `1714237` | GEN-5: generic pair and molecule detection; O2 dissociation is a preset |
-| 20 | `gen/gen-8-water-reference` | `6dc2cc2` | GEN-8: SPC/E water reference system, two-system `/verify-lkpr full` |
-| 21 | `gen/gen-7-adr` | `d4f122e` | ADR-0006 proposed (documentation only; question 2) |
-| 22 | `fix/audit-a-io-p3` | `e9aad69` | AUDIT-20261104 area A P3: REV-IO-15 to REV-IO-20 |
-| 23 | `fix/audit-b-analysis-p3` | `e27a3df` | area B P3: REV-ANALYSIS-13, REV-REF-6, REV-ANALYSIS-14, REV-REF-7 |
-| 24 | `fix/audit-c-shell-p3` | `4e87b2d` | area C P3: REV-UI-9 to REV-UI-15 |
-| 25 | `fix/audit-e-tooling-p3` | `b0e46e6` | area E P3: REV-TEST-7, REV-EXEC-4 to 6, REV-OPS-2, REV-VERIFY-4 to 6 |
-| 26 | `fix/audit-d-prep-p3` | `16a1852` | area D P3: REV-PREP-11 to 14, REV-PREP-16 (REV-PREP-15 open, question 4) |
-| 27 | `docs/waiting-20261219` | this commit | this file and the 2026-12-19 BACKLOG checkpoint |
+| 14 to 27 | `docs/handoff-20261218b` ... `docs/waiting-20261219` | `2cc4772` | held, question 1 |
+| 28 | `docs/adr-0006-accepted` | `0e90c91` | ADR-0006 accepted, 2026-12-24 decisions |
+| 29 | `fix/rev-prep-17-seeds-from-seed` | `fa803e5` | REV-PREP-17 = D-13: ACE seeds derived from SEED (changes every ACE input) |
+| 30 | `gen/gen-7-s0-baseline` | `e0c0779` | GEN-7 S0: byte-identity proof of today's prep output |
+| 31 | `gen/gen-7-s1-registry` | `6ff46f8` | S1: JSON force-field registry `lammpkeeper.forcefields` |
+| 32 | `gen/gen-7-s2-presets-view` | `9cd7a54` | S2: `FF_PRESETS` derived from the registry |
+| 33 | `gen/gen-7-s3-templates-registry` | `1192007` | S3: templates and writers read the registry entry |
+| 34 | `gen/gen-7-s4-structure-placement` | `dfcceb2` | S4: structure sources and `place_molecules` |
+| 35 | `gen/gen-7-s5-fe-oxidation-recipe` | `8b10da3` | S5: recipe interface; Fe-O prep in `domains/fe_oxidation` |
+| 36 | `gen/gen-7-s6-cli-recipe` | `6cb79a4` | S6: `--recipe`, `--config`, `--ff-file`, shell commands |
+| 37 | `gen/gen-7-s7-manifest` | `6316bd2` | S7: optional `lkpr-run.json` behind `--manifest` |
+| 38 | `gen/gen-7-s8-generic-md` | `684190e` | S8: `generic_md` recipe, LJ argon example |
+| 39 | `gen/gen-9-package-layout` | `b2b428e` | GEN-9: `lammpkeeper.prep` / `lammpkeeper.post`, deprecated `lammps_pre` / `lammps_post` shims |
+| 40 | `fix/rev-prep-15-child-path` | `5c198c7` | REV-PREP-15 = D-11 option (b) |
+| 41 | `fix/rev-geom-2-wrap-nonperiodic` | `73a97bd` | REV-GEOM-2 = B-5 |
+| 42 | `fix/rev-analysis-15-empty-mask` | `2886cb3` | REV-ANALYSIS-15 = B-6 |
+| 43 | `fix/rev-verify-7-native-doctor` | `876ff66` | REV-VERIFY-7 = E-8 items 3 and 4, plus the GEN-9 path follow-up |
+| 44 | `docs/waiting-20261224` | this commit | this file and the BACKLOG checkpoint |
 
-The four audit branches A, B, C and E were written in parallel on `d4f122e`
-and restacked on 2026-12-19 as A, B, C, E (union merge of `CHANGELOG.md`,
-`docs/decisions.tsv`, `BACKLOG.md` and `tests/run.py`; no code conflicts),
-then D on top. No branch from item 14 on changes a golden, a fixture, a
-generated LAMMPS input, structure or job script, a CLI flag name or a public
-function name.
+Items 40 to 43 were written in parallel on item 28 and restacked on item 39
+(union merge of `CHANGELOG.md`, `docs/decisions.tsv` and `tests/run.py`; the B-6
+export filter re-applied to the moved `lammpkeeper/post/shell.py`).
 
-Layer 3 on planck for this stack (Python 3.12, NumPy 2.5.5, 1 thread per run,
-tarball of the tip, so no git checkout and no installed package):
+Checks on these branches:
+
+- Byte identity (GEN-7 S0, `tests/test_prep_baseline.py`, never edited): 36
+  SHA-256 hashes of the Fe-O output (ACE, ReaxFF-2010, ReaxFF-2015; input,
+  run.sh, regions, xyz, data) pass unchanged on every step from S1 to GEN-9, with
+  and without ASE, and through the CLI and a `--config` file. Measured.
+- Fast suite on kramers: 1198 passed, 0 failed, 5 skipped on item 38; 1194
+  passed, 0 failed, 18 skipped on item 39 (13 native-only tests skipped
+  because that worktree had no native build at the new location).
+- Layer 3 on planck for the tip `876ff66`: see the table below.
+- AUDIT D-13 seeds: LAMMPS 29 Aug 2024 on planck evaluated the derived-seed
+  formula for SEED 1, 12345, 2147483646 and 2147483647 to the values frozen in
+  `tests/test_ace_seeds.py`. Measured.
+- GEN-7 S8 smoke run (agent, planck, 1 core, 12 s): the generated argon input
+  (`--recipe generic_md --config docs/examples/argon_box.json`) ran with LAMMPS
+  29 Aug 2024 without errors or warnings; 864 atoms, minimise (converged at
+  once on the perfect lattice), 5000 NVT and 10000 NVE steps at 5 fs; NVE total
+  energy -52.1319 to -52.1363 eV over 50 ps, mean temperature 90.4 K. Measured.
+  This is evidence only; question 3 keeps the real check with you.
+
+Layer 3 on planck for the tip `876ff66` (items 28 to 43; tarball of the tip,
+so no git checkout and no installed package; 1 thread per run, 5 runs at once):
 
 | Tip | NumPy `LKPR_SLOW=1` | native `LKPR_SLOW=1` | `/verify-lkpr full` | REV-TEST-6 loop (200x) |
 |---|---|---|---|---|
-| `d4f122e` (items 14 to 21) | 974 / 0 / 14 | 987 / 0 / 1 | all PASS, both reference systems | 200 of 200 both modes |
-| `415af56` (+ A, B, C, E) | 1018 / 1 / 14 | 1031 / 1 / 1 | tests 1 failed; post, prep, water PASS | 200 of 200 both modes |
-| `b0e46e6` (+ fix of that failure) | 1020 / 0 / 14 | 1033 / 0 / 1 | all PASS | 200 of 200 both modes |
-| `8579293` (+ D with D-11) | 1030 / 5 / 14 | 1043 / 5 / 1 | all PASS | 200 of 200 both modes |
-| `16a1852` (+ D without D-11) | 1032 / 0 / 14 | 1045 / 0 / 1 | all PASS, both reference systems | 200 of 200 both modes |
+| `876ff66` | 1217 / 0 / 15 | 1230 / 0 / 2 | all PASS, both reference systems (tests 1230 / 0 / 2) | 200 of 200 both modes |
 
-- The `415af56` failure was `test_same_second_runs_get_distinct_evidence_directories`
-  (REV-VERIFY-4): outside a git checkout `verify_refs.py` named its evidence
-  directory `<stamp>--refs`. Fixed by `b0e46e6` (`nogit`, as `verify.sh`).
-- The `8579293` failures were the D-11 fix (question 4); that commit was
-  dropped from the unpushed branch.
-- Skips: 13 native-only parity tests in NumPy mode, and the ruff format check
-  because planck's environment has no ruff.
+Skips: 13 native-only parity tests in NumPy mode; the ruff format check (no
+ruff in planck's environment); `test_prep_manifest`'s commit test, which needs a
+git checkout. Items 14 to 27 passed layer 3 on 2026-12-19 (`16a1852`).
 
 ## Questions
 
-1. **Push items 1 to 27 above, one PR each?** Follows: the same procedure as
-   on 2026-12-18 (pre-push hook, one PR per branch, merge in the listed order).
-   Item 21 would be a documentation-only PR with ADR-0006 in status `proposed`.
-2. **ADR-0006 (GEN-7, generic prep: JSON force-field registry, structure
-   sources, molecule placement, recipes).** Needed: accept, change or reject
-   `docs/adr/0006-generic-prep-registry-recipes.md` (its own open questions
-   1 to 5 are listed there). Follows: GEN-7 implementation, then GEN-9. Until
-   then Phase 2 is blocked: GEN-6 stays deferred and GEN-9 comes last.
+1. **Items 14 to 27 contain passages about a planned parent repository**
+   that were not meant to be public. Needed: whether they may become public.
+   Options: (a) push them as they are; (b) rewrite the unpushed branches so
+   that the parent repository appears only as "a planned parent repository",
+   then push; (c) keep everything from item 14 local. Recommended: (b).
+   Follows: a restack of items 14 to 44, the pre-push hook on each, and one
+   PR per branch as for items 1 to 13.
+2. **AUDIT D-10 is confirmed** (measured on planck, 1 core, seconds: the
+   template's dump sequence, reproduced with an LJ box, writes the junction
+   step twice, `... 48 50 50 55 ...`). With the default ACE settings the
+   junction (step 680000) is a multiple of both dump intervals (500 and
+   2000), so every default ACE run has one repeated frame in
+   `traj_oxidation_*.lammpstrj`; post warns that timesteps are not increasing
+   and keeps both. Needed: the fix. Options: (a) the stage 3b dump starts one
+   interval later (`dump_modify traj_ox2 ... delay` or a first-step offset), a
+   change of the generated ACE input; (b) post drops a frame that repeats the
+   previous timestep with identical coordinates, with a warning. Not part of
+   the recommendation you accepted; my recommendation: (a), so the file is
+   right for every reader, and keep post's warning.
+3. **GEN-7 S8: the real-LAMMPS check of the argon input is yours** (ADR-0006
+   answer 8). Command on planck or dirac (1 core, about 15 s measured):
+   `python -m lammps_pre --recipe generic_md --config docs/examples/argon_box.json --manifest --write DIR`
+   then `cd DIR && lmp -in md.in`. Follows: GEN-7 is marked done, and S9 (the
+   deletion of code paths made redundant, an AGENTS.md section 8 gate) can be
+   proposed.
+4. **HDNNP built-in entry** (ADR-0006 question 3, answer "wait"). Needed: your
+   n2p2 reference input (`pair_style hdnnp` arguments, unit factors, potential
+   directory, whether 4G charges need extra lines). Follows: `hdnnp.json`, an
+   HDNNP protocol renderer and its own test.
+5. **GEN-9 version and removal.** The version stays 1.2.0; the BACKLOG row said
+   "version bump", which is a release decision. Needed: the number for the
+   release that carries the deprecation, when `lammps_pre` / `lammps_post` are
+   removed, and whether `python -m lammps_pre` should print a visible notice
+   (the DeprecationWarning is hidden by Python's default filter there).
+   Recommended: 1.3.0 for the deprecation, removal in 2.0.0, a one-line
+   stderr notice for the two legacy `-m` entry points.
+6. **`--batch ""` exit status** (REV-UI-10). It exits 2, as other argparse usage
+   errors do. The earlier list asked whether you prefer 1 and gave no
+   recommendation, so nothing changed. Recommended: keep 2.
+7. **Manifest commit lookup** (GEN-7 S7). `lkpr-run.json` takes the commit from
+   `LKPR_COMMIT`, else from `git -C <package directory> rev-parse HEAD`, and
+   writes null outside git. PARENT-REPOSITORY.md rule 2 says package code uses
+   no `git rev-parse`; the lookup does not assume the repository root and fails
+   soft. Recommended: keep it; say if you want `LKPR_COMMIT` only.
 
-### Items that would change goldens, generated inputs, job scripts or structures (AGENTS.md section 8)
+## Found, not fixed
 
-Not implemented. Each needs your yes before work starts; details in the
-devlogs named.
-
-3. **AUDIT D-9** (run.sh hard-codes gcc-9.2.0 paths; quiet module and binary
-   fallbacks). Recommended: fold into GEN-6 site profiles, leave run.sh until
-   then. `docs/agent/REV-PREP-D-P3.md`.
-4. **AUDIT D-11 / REV-PREP-15** (the `lkpr` job child puts its cwd first on
-   `sys.path`, so a `json.py` in the run directory shadows the stdlib). The
-   simple fix broke every job started from an uninstalled checkout, because
-   the child finds `lammpkeeper` through that same cwd. Options: (a) put the
-   parent's package root on the child's `PYTHONPATH` and set
-   `PYTHONSAFEPATH=1`; (b) the same, only when the child uses the parent's own
-   interpreter; (c) keep and document. Recommended: (b). Follows: an EXEC-2 /
-   ADR-0004 child-environment change and new `test_jobs` expectations.
-5. **AUDIT D-10** (ACE oxidation dump may write the junction frame twice).
-   Recommended: confirm with a tiny run on dirac (a few minutes on 1 core,
-   estimated), then either move the stage 3b dump start or let post drop the
-   repeated frame with a warning (post today only warns that timesteps are not
-   increasing).
-6. **AUDIT D-12, structural part** (`vacuum` is the gas band depth, not the
-   vacuum thickness; the help text is corrected on item 26). Making it a true
-   thickness changes box height and gas density of every structure.
-   Recommended: keep the builder; revisit with the GEN-7 builders.
-7. **AUDIT D-13** (ACE MC and spin seeds 12345, 48271, 482793, 98765 do not
-   follow SEED; thermostat damping differs between ACE and ReaxFF; static
-   groups). Recommended: derive the MC/spin seeds from SEED in one announced
-   change; leave damping and groups as protocol choices.
-8. **AUDIT D-R5** (intermolecular O-O can start at about 1.79 A because the
-   3.0 A minimum is centre to centre). Recommended: keep until a protocol
-   review.
-9. **AUDIT B-6** (empty selections give 0.0 in charge evolution, OAR and OR
-   but NaN in penetration). Options: keep and document; NaN everywhere
-   (changes test expectations, exports and plots); keep 0 and add an `empty`
-   mask. Recommended: the mask (adds a key only). `docs/agent/AUDIT-B-P3.md`.
-
-### Other design questions
-
-10. **AUDIT A-3** (a mid-run `timestep` change makes the log unparseable; only
-    the message was improved, REV-IO-20). Options: keep rejecting; per-block
-    dt with an ADR-0005 amendment and new result keys. Recommended: keep
-    rejecting until a real run needs it. `docs/agent/REV-IO-15.md`.
-11. **AUDIT B-5** (`core.geometry.wrap_positions` changes non-periodic
-    coordinates at the 1e-15 A level and has no production caller). Options:
-    keep and document; copy non-periodic components verbatim; remove (§8
-    deletion). Recommended: copy verbatim.
-12. **Comma splitting in `load a, b`** breaks quoted paths with commas.
-    Quote-aware (`shlex`) splitting would change how existing scripts with
-    commas in names behave. Recommended: keep. `docs/agent/REV-UI-9-15.md`.
-13. **`--batch ""`** exits 2 (usage error, like other argparse errors); say
-    if you prefer 1.
-14. **AUDIT E-8 items 3 and 4**: whether `verify_refs.py` should record or
-    force the NumPy-only path, and whether `verify.sh` should fail (not SKIP)
-    when the fixture is missing. Recommended: record the native state in
-    `doctor.txt`; fail on a missing fixture. `docs/agent/REV-E-TOOLING-P3.md`.
+- `parse_input` labels the two runs of the argon input `equilibrate` and
+  `oxidation` (`lammpkeeper/post/parsers.py`), an Fe-O assumption on the post
+  side found by GEN-7 S8. Candidate backlog row for the next session.
+- After GEN-9, older devlogs, `.cursor/rules/hpc-job-scripts.mdc` and the
+  package docstring of `lammps_pre/__init__.py` still name the old module
+  paths. Documentation only; the code paths all work.
+- E-8 leftovers (`docs/agent/REV-VERIFY-7.md`): a dirty-tree marker in the
+  evidence SHA and a check that `tests/run.py` executed every module in
+  `MODULES`.
 
 ## Not blocked, next in line
 
-- Nothing on the Phase 2 path: GEN-7 waits for question 2, GEN-9 follows
-  GEN-7, GEN-6 is deferred. Every AUDIT-20261104 finding now has a row or a
-  question above.
+- After question 1: push items 14 to 44.
+- After question 3: GEN-7 S9 proposal.
+- GEN-6 (site profiles, now also AUDIT D-9) stays deferred.
