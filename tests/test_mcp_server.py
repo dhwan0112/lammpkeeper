@@ -353,6 +353,17 @@ def test_unknown_tool_invalid_arguments_and_unsupported_operation_are_rejected()
         _call(15, 'lkpr_cancel', {}),
         _call(16, 'lkpr_capabilities', {'verbose': True}),
         _call(17, 'lkpr_list_jobs'),
+        _call(
+            18,
+            'lkpr_run',
+            {'request': dict(request, operation='rdf.compute', protocol_version=2)},
+        ),
+        _call(
+            19, 'lkpr_run', {'request': dict(request, operation='rdf.compute', extra=1)}
+        ),
+        _call(20, 'lkpr_run', {'request': request, 'timeout_seconds': 10**400}),
+        _call(21, 'lkpr_result', {'job_id': 'x', 'wait_seconds': 10**400}),
+        _call(22, 'lkpr_result', {'job_id': 'x', 'wait_seconds': -(10**400)}),
     ]
     code, replies = _serve([_init('2025-11-25', 1)] + calls)
     assert code == 0
@@ -361,21 +372,76 @@ def test_unknown_tool_invalid_arguments_and_unsupported_operation_are_rejected()
     assert 'Unknown tool' in found[2]['error']['message']
     assert found[3]['error']['code'] == -32602
     assert found[4]['error']['code'] == -32602
-    for ident in (5, 6, 7, 8, 9, 10, 13, 14, 15, 16):
+    for ident in (5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 20, 21, 22):
         is_error, payload = _payload(found[ident])
         assert is_error, payload
         assert payload['error']['code'] == 'invalid_arguments', (ident, payload)
+    from lammpkeeper.jobs import start_job
+
+    for ident, expected in (
+        (11, 'invalid_request'),
+        (18, 'unsupported_version'),
+        (19, 'invalid_request'),
+    ):
+        is_error, payload = _payload(found[ident])
+        assert is_error and payload['error'] is None, payload
+        job = payload['job']
+        direct = start_job(_job_request(calls, ident)).wait(5)
+        assert job['state'] == direct['state'] == 'failed'
+        assert job['error'] == direct['error']
+        assert job['error']['code'] == expected
     is_error, payload = _payload(found[11])
-    assert is_error
-    assert payload['error']['code'] == 'unsupported_operation'
-    assert payload['supported_operations'] == ['thermo.summary']
-    assert 'rdf.compute' in payload['error']['message']
+    assert 'thermo.summary' in payload['job']['error']['message']
     is_error, payload = _payload(found[12])
     assert is_error and payload['error']['code'] == 'unknown_job'
     assert 'restart' in payload['error']['message']
     is_error, payload = _payload(found[17])
     assert not is_error
-    assert payload['jobs'] == [] and payload['active'] == 0
+    assert payload['active'] == 0
+    assert all(item['state'] == 'failed' for item in payload['jobs'])
+
+
+def _job_request(calls, ident):
+    for call in calls:
+        if call.get('id') == ident:
+            return call['params']['arguments']['request']
+    raise AssertionError(ident)
+
+
+def test_message_size_limit_is_the_body_without_its_terminator():
+    from lammpkeeper.mcp_server import MAX_MESSAGE_BYTES
+
+    def padded(ident, size):
+        head = (
+            b'{"jsonrpc":"2.0","id":"' + ident.encode() + b'","method":"ping","pad":"'
+        )
+        tail = b'"}'
+        body = head + b'x' * (size - len(head) - len(tail)) + tail
+        assert len(body) == size
+        return body
+
+    code, replies = _serve(
+        [
+            padded('exact', MAX_MESSAGE_BYTES) + b'\n',
+            padded('crlf', MAX_MESSAGE_BYTES) + b'\r\n',
+            padded('over', MAX_MESSAGE_BYTES + 1) + b'\n',
+            padded('over-crlf', MAX_MESSAGE_BYTES + 1) + b'\r\n',
+            _message('ping', 'after'),
+            padded('last', MAX_MESSAGE_BYTES),
+        ]
+    )
+    assert code == 0
+    found = {}
+    nulls = []
+    for reply in replies:
+        if reply['id'] is None:
+            nulls.append(reply['error'])
+        else:
+            found[reply['id']] = reply
+    assert sorted(found) == ['after', 'crlf', 'exact', 'last']
+    assert all(reply['result'] == {} for reply in found.values())
+    assert [error['code'] for error in nulls] == [-32600, -32600]
+    assert all(str(MAX_MESSAGE_BYTES) in error['message'] for error in nulls)
 
 
 def test_server_stays_dependency_free():
@@ -574,6 +640,50 @@ def test_concurrent_jobs_have_distinct_owned_handles_and_an_active_limit():
             client.kill()
 
 
+def test_non_blocking_tools_are_outside_the_in_flight_limit():
+    from lammpkeeper.mcp_server import MAX_INFLIGHT_CALLS
+
+    with _util.scratch_dir() as tmp:
+        root = Path(tmp)
+        fake = _fake(root, execution=BLOCK)
+        client = _Client(root, ['--python', fake])
+        try:
+            client.initialize()
+            is_error, payload = client.call('lkpr_run', {'request': _request()})
+            job_id = payload['job']['job_id']
+            pid = int(_await_file(root / 'execution.started'))
+            waits = [f'wait-{index}' for index in range(MAX_INFLIGHT_CALLS)]
+            for ident in waits:
+                client.send(
+                    _call(ident, 'lkpr_result', {'job_id': job_id, 'wait_seconds': 30})
+                )
+            is_error, payload = _payload(
+                client.request(
+                    _call(
+                        'extra', 'lkpr_result', {'job_id': job_id, 'wait_seconds': 30}
+                    )
+                )
+            )
+            assert is_error and payload['error']['code'] == 'server_busy'
+            start = time.monotonic()
+            is_error, payload = client.call('lkpr_status', {'job_id': job_id})
+            assert not is_error and payload['job']['state'] == 'running'
+            is_error, payload = client.call('lkpr_list_jobs')
+            assert not is_error and payload['active'] == 1
+            is_error, payload = client.call('lkpr_capabilities')
+            assert not is_error
+            is_error, payload = client.call('lkpr_cancel', {'job_id': job_id})
+            assert not is_error and payload['was_active'] is True
+            assert time.monotonic() - start < 10
+            for ident in waits:
+                is_error, payload = _payload(client.response(ident, timeout=20))
+                assert is_error and payload['job']['state'] == 'cancelled'
+            _assert_stopped(pid)
+            assert client.close() == 0
+        finally:
+            client.kill()
+
+
 def test_duplicate_cancel_is_idempotent_and_reaps_the_backend():
     with _util.scratch_dir() as tmp:
         root = Path(tmp)
@@ -736,6 +846,52 @@ def test_stdin_eof_cancels_owned_jobs_and_keeps_stdout_protocol_only():
         assert 'backend noise' not in b''.join(client.raw).decode()
         for line in client.raw:
             assert json.loads(line)['jsonrpc'] == '2.0'
+
+
+def test_closed_stdout_stops_the_server_without_further_input():
+    with _util.scratch_dir() as tmp:
+        root = Path(tmp)
+        fake = _fake(root, execution=BLOCK)
+        log = root / 'server.err'
+        with open(log, 'wb') as errors:
+            process = subprocess.Popen(
+                [sys.executable, '-m', 'lammpkeeper.mcp_server', '--python', fake],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=errors,
+                cwd=root,
+                env=_env(root),
+            )
+        try:
+            for message in (
+                _init('2025-11-25', 'init'),
+                _message('notifications/initialized'),
+                _call('run', 'lkpr_run', {'request': _request()}),
+            ):
+                process.stdin.write(json.dumps(message).encode() + b'\n')
+            process.stdin.flush()
+            replies = [json.loads(process.stdout.readline()) for _ in range(2)]
+            assert [reply['id'] for reply in replies] == ['init', 'run']
+            job_id = _payload(replies[1])[1]['job']['job_id']
+            pid = int(_await_file(root / 'execution.started'))
+            process.stdout.close()
+            process.stdin.write(
+                json.dumps(
+                    _call('wait', 'lkpr_result', {'job_id': job_id, 'wait_seconds': 1})
+                ).encode()
+                + b'\n'
+            )
+            process.stdin.flush()
+            assert process.wait(15) == 0
+            _assert_stopped(pid)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(5)
+            process.stdin.close()
+        stderr = log.read_text()
+        assert 'Shutting down (stdout closed); cancelling 1 active job(s)' in stderr
+        assert 'ended cancelled; cleanup complete' in stderr
 
 
 def test_sigterm_cancels_owned_jobs_and_exits():

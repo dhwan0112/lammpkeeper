@@ -33,6 +33,9 @@ MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 MAX_ACTIVE_JOBS = 4
 MAX_RETAINED_JOBS = 64
 MAX_INFLIGHT_CALLS = 16
+INLINE_TOOLS = frozenset(
+    ('lkpr_capabilities', 'lkpr_status', 'lkpr_cancel', 'lkpr_list_jobs')
+)
 MAX_JOB_ID = 64
 DEFAULT_TIMEOUT_SECONDS = 60.0
 MAX_TIMEOUT_SECONDS = 3600.0
@@ -43,7 +46,6 @@ FAILED_STATES = frozenset(('failed', 'cancelled', 'timed_out'))
 
 TOOL_ERROR_CODES = (
     'invalid_arguments',
-    'unsupported_operation',
     'unknown_job',
     'too_many_jobs',
     'job_active',
@@ -54,10 +56,9 @@ TOOL_ERROR_CODES = (
 
 
 class _ToolError(Exception):
-    def __init__(self, code, message, **extra):
+    def __init__(self, code, message):
         self.code = code
         self.message = str(message)[: execution.MAX_DIAGNOSTIC]
-        self.extra = extra
         super().__init__(self.message)
 
 
@@ -78,6 +79,14 @@ def _loads(raw):
         parse_constant=execution._constant,
         parse_float=execution._float,
     )
+
+
+def _body(line):
+    if line.endswith(b'\n'):
+        line = line[:-1]
+    if line.endswith(b'\r'):
+        line = line[:-1]
+    return line
 
 
 def _valid_id(value):
@@ -117,7 +126,7 @@ def _seconds(arguments, name, default, maximum, allow_zero):
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not math.isfinite(value)
+        or (isinstance(value, float) and not math.isfinite(value))
         or value < 0
         or (value == 0 and not allow_zero)
         or value > maximum
@@ -203,8 +212,9 @@ def _tool_definitions():
             'description': (
                 'Start one local job for a complete EXEC-1 request (the same JSON '
                 'that `lkpr run --request` takes) and return its job_id and state '
-                'without waiting. Operations the backend does not advertise are '
-                'rejected with unsupported_operation. The job belongs to this '
+                'without waiting. A request the backend rejects, including an '
+                'operation it does not advertise, returns a job that has already '
+                'failed with the same error as `lkpr run`. The job belongs to this '
                 'server process: it is cancelled when the server exits and its '
                 'job_id is not valid after a restart. Relative input paths resolve '
                 'against cwd, or the server working directory when cwd is omitted.'
@@ -355,7 +365,8 @@ class Server:
 
     def on_signal(self, signum, frame):
         name = signal.Signals(signum).name
-        self._stop_reason = name
+        if self._stop_reason is None:
+            self._stop_reason = name
         if self._reading:
             raise _Stop(name)
 
@@ -367,12 +378,13 @@ class Server:
                 try:
                     if self._stop_reason is not None:
                         break
-                    line = self._in.readline(MAX_MESSAGE_BYTES + 1)
+                    line = self._in.readline(MAX_MESSAGE_BYTES + 2)
                 finally:
                     self._reading = False
                 if not line:
                     break
-                if len(line) > MAX_MESSAGE_BYTES:
+                body = _body(line)
+                if len(body) > MAX_MESSAGE_BYTES:
                     if not line.endswith(b'\n'):
                         self._discard_line()
                     self._send(
@@ -383,10 +395,7 @@ class Server:
                         )
                     )
                     continue
-                self._receive(line)
-                if self._disconnected:
-                    reason = 'stdout closed'
-                    break
+                self._receive(body)
         except _Stop as exc:
             reason = exc.args[0]
         except KeyboardInterrupt:
@@ -409,6 +418,7 @@ class Server:
         if message is None:
             return
         data = _dumps(message) + b'\n'
+        failure = None
         with self._write_lock:
             if self._disconnected:
                 return
@@ -417,7 +427,24 @@ class Server:
                 self._out.flush()
             except (OSError, ValueError) as exc:
                 self._disconnected = True
-                LOGGER.warning('Client output closed: %s', exc)
+                failure = exc
+        if failure is not None:
+            LOGGER.warning('Client output closed: %s', failure)
+            self._wake('stdout closed')
+
+    def _wake(self, reason):
+        main = threading.main_thread()
+        with self._lock:
+            if self._stop_reason is None:
+                self._stop_reason = reason
+            if (
+                self._closing.is_set()
+                or threading.current_thread() is main
+                or not hasattr(signal, 'pthread_kill')
+                or signal.getsignal(signal.SIGTERM) != self.on_signal
+            ):
+                return
+            signal.pthread_kill(main.ident, signal.SIGTERM)
 
     def _result(self, ident, result):
         return {'jsonrpc': '2.0', 'id': ident, 'result': result}
@@ -432,10 +459,7 @@ class Server:
             },
         }
 
-    def _receive(self, line):
-        raw = line[:-1] if line.endswith(b'\n') else line
-        if raw.endswith(b'\r'):
-            raw = raw[:-1]
+    def _receive(self, raw):
         if not raw.strip():
             return
         try:
@@ -548,9 +572,9 @@ class Server:
             if not _valid_id(target):
                 return
             with self._lock:
-                event = self._inflight.get(_id_key(target))
-            if event is not None:
-                event.set()
+                entry = self._inflight.get(_id_key(target))
+            if entry is not None:
+                entry[0].set()
                 LOGGER.info('Client cancelled request %s', _short(target))
             return
         LOGGER.info('Ignoring notification %s', _short(method))
@@ -629,21 +653,23 @@ class Server:
                     INVALID_REQUEST,
                     'Request id is already in use by an unfinished request',
                 )
-            if len(self._inflight) >= MAX_INFLIGHT_CALLS:
+            inline = inline or name in INLINE_TOOLS
+            waiting = sum(1 for _, quick in self._inflight.values() if not quick)
+            if not inline and waiting >= MAX_INFLIGHT_CALLS:
                 return self._result(
                     ident,
                     self._call_result(
                         {
                             'error': {
                                 'code': 'server_busy',
-                                'message': f'At most {MAX_INFLIGHT_CALLS} tool calls may be in progress',
+                                'message': f'At most {MAX_INFLIGHT_CALLS} lkpr_run and lkpr_result calls may be in progress',
                             }
                         },
                         True,
                     ),
                 )
             event = threading.Event()
-            self._inflight[key] = event
+            self._inflight[key] = (event, inline)
         if inline:
             return self._finish_call(ident, key, name, arguments, event, send=False)
         self._spawn(
@@ -686,7 +712,6 @@ class Server:
             payload, is_error = handler(arguments, event)
         except _ToolError as exc:
             payload = {'error': {'code': exc.code, 'message': exc.message}}
-            payload.update(exc.extra)
             is_error = True
         except Exception as exc:
             LOGGER.exception('Tool %s failed', name)
@@ -757,15 +782,6 @@ class Server:
         )
         cwd = _cwd(arguments)
         request = arguments['request']
-        operations = sorted(execution.capabilities()['result']['operations'])
-        operation = request.get('operation') if isinstance(request, dict) else None
-        if isinstance(operation, str) and operation not in operations:
-            raise _ToolError(
-                'unsupported_operation',
-                f'Operation {_short(operation)} is not supported by this backend; supported: '
-                + ', '.join(operations),
-                supported_operations=operations,
-            )
         with self._lock:
             if self._closing.is_set():
                 raise _ToolError('server_shutting_down', 'Server is shutting down')
