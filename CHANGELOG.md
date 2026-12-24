@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### A symlinked input no longer fails a successful job (REV-PREP-9)
+
+- Generated job scripts no longer copy back staged inputs that the run left unchanged. A run directory whose potential, data, regions or input file is a symlink (for example one shared potential linked into every run of a matrix) used to end with "failed to copy results", exit 1 and the results left in scratch although LAMMPS succeeded; such runs now copy their results and exit 0, and the link is left as it is. A staged input that the run modified is still copied back, so a symlink at that name still stops the copy visibly. The failure archive is unchanged.
+
 ### Log timestep supplies the session dt_fs (REV-ANALYSIS-12)
 
 - After `load log`, a log that echoes supported units and one numeric timestep now sets the session `dt_fs` as explicit evidence when no input script gives one. Time axes of dump analyses (spin, charge, MSD and the other time-dependent results) therefore use the log's timestep instead of the dump heuristic (for example 1 fs instead of the guessed 0.25 fs for the ACE examples); `time_basis` reports source `explicit` with the log path, units and timestep. If a loaded input (or input plus dump units) declares a different timestep or different units, the load that creates the conflict is rejected with a message naming both sources and the previous session is kept; equal values are accepted in any load order. Logs with variable, unresolved or missing timestep or units add nothing, and the shell says why. `set dt` still wins and is labelled manual; unloading the log restores the input value or the legacy guess. Results cached under the old dt are cleared on load and unload.

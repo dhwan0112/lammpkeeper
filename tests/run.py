@@ -106,6 +106,7 @@ MODULES = [
     'test_log_timestep',
     'test_msd_comoving',
     'test_type_mass_mismatch',
+    'test_staged_input_links',
 ]
 
 
