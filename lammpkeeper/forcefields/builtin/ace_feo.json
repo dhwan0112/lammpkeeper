@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "name": "ace_feo",
+  "aliases": [
+    "ace"
+  ],
+  "family": "ace",
+  "label": "ACE",
+  "reference": "Bienvenu et al., npj Comput. Mater. (2025) 11:81",
+  "short_name": "ace",
+  "units": "metal",
+  "atom_style": "atomic",
+  "types": [
+    {
+      "type": 1,
+      "label": "Fe_up",
+      "slot": "Fe",
+      "mass_amu": 55.845
+    },
+    {
+      "type": 2,
+      "label": "Fe_down",
+      "slot": "Mn",
+      "mass_amu": 55.845
+    },
+    {
+      "type": 3,
+      "label": "O",
+      "slot": "O",
+      "mass_amu": 15.999
+    }
+  ],
+  "groups": {
+    "Fe": [
+      1,
+      2
+    ]
+  },
+  "element_labels": {
+    "Fe": "Fe_up",
+    "O": "O"
+  },
+  "potential_files": {
+    "main": {
+      "name": "ACE_Fe-O.yace",
+      "kind": "file"
+    }
+  },
+  "pair_style": "pace product",
+  "pair_coeff": [
+    "* * @files.main@ @slots@"
+  ],
+  "timestep_fs": 0.25,
+  "thermostat_damping": {
+    "expr": "0.1",
+    "fs": 100.0
+  },
+  "cutoff_angstrom": 7.0,
+  "output": {
+    "dump_fields": "id type element x y z vx vy vz",
+    "dump_element": true
+  },
+  "protocol_defaults": {
+    "eq_ps": 100,
+    "ox_ps": 500,
+    "spin_ps": 20,
+    "minimize": {
+      "etol": 1e-06,
+      "ftol": 1e-08,
+      "maxiter": 5000,
+      "maxeval": 50000
+    },
+    "thermo_interval": 50,
+    "dump_interval": 2000,
+    "thermo_fields": "step c_temp_mobile pe ke etotal pxx pyy pzz c_o_z_min c_o_z_max"
+  },
+  "site_defaults": {
+    "ncpus": 48,
+    "memory_gb": 96,
+    "walltime_hr": 120,
+    "nproc_x": 6,
+    "nproc_y": 8
+  }
+}

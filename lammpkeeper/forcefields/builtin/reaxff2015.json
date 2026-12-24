@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "name": "reaxff2015",
+  "family": "reaxff",
+  "label": "ReaxFF-2015",
+  "reference": "Shin et al., ACS Catal. 5, 7226 (2015)",
+  "short_name": "rx2015",
+  "units": "real",
+  "atom_style": "charge",
+  "types": [
+    {
+      "type": 1,
+      "label": "Fe",
+      "slot": "Fe",
+      "mass_amu": 55.845
+    },
+    {
+      "type": 2,
+      "label": "O",
+      "slot": "O",
+      "mass_amu": 15.999
+    }
+  ],
+  "potential_files": {
+    "main": {
+      "name": "ffield.reax.Shin2015",
+      "kind": "file"
+    }
+  },
+  "pair_style": "reaxff NULL safezone 3.0 mincap 200",
+  "pair_coeff": [
+    "* * @files.main@ @slots@"
+  ],
+  "extra_lines": {
+    "after_pair": [
+      "fix qeq all qeq/reaxff 10 0.0 10.0 1.0e-6 reaxff"
+    ]
+  },
+  "timestep_fs": 0.25,
+  "thermostat_damping": {
+    "expr": "100.0*${dt}",
+    "fs": 25.0
+  },
+  "cutoff_angstrom": 5.0,
+  "output": {
+    "dump_fields": "id type x y z vx vy vz q",
+    "dump_element": false
+  },
+  "protocol_defaults": {
+    "eq_ps": 200,
+    "ox_ps": 200,
+    "spin_ps": 0,
+    "minimize": {
+      "etol": 0.0001,
+      "ftol": 1e-06,
+      "maxiter": 2000,
+      "maxeval": 20000
+    },
+    "thermo_interval": 500,
+    "dump_interval": 1000,
+    "thermo_fields": "step c_temp_mobile pe ke etotal press pxx pyy pzz c_o_z_min c_o_z_max"
+  },
+  "site_defaults": {
+    "ncpus": 24,
+    "memory_gb": 48,
+    "walltime_hr": 72
+  }
+}

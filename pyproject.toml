@@ -61,4 +61,7 @@ version = {attr = "lammpkeeper.VERSION"}
 # geometry must ship even in a NumPy-only install; the optional locally built
 # native extension is not implied by this explicit pure-Python package list.
 [tool.setuptools]
-packages = ["lammpkeeper", "lammpkeeper.common", "lammpkeeper.analysis", "lammpkeeper.core", "lammpkeeper.domains", "lammpkeeper.domains.fe_oxidation", "lammpkeeper.io", "lammps_pre", "lammps_post"]
+packages = ["lammpkeeper", "lammpkeeper.common", "lammpkeeper.analysis", "lammpkeeper.core", "lammpkeeper.domains", "lammpkeeper.domains.fe_oxidation", "lammpkeeper.forcefields", "lammpkeeper.io", "lammps_pre", "lammps_post"]
+
+[tool.setuptools.package-data]
+"lammpkeeper.forcefields" = ["builtin/*.json"]

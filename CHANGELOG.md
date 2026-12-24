@@ -12,6 +12,11 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Force-field registry package (GEN-7 S1)
+
+- **Added:** `lammpkeeper.forcefields`, a registry of force fields as JSON data (ADR-0006 (a)). Built-in entries `ace_feo` (alias `ace`), `reaxff2010` and `reaxff2015` ship as package data (`builtin/*.json`, read with `importlib.resources`). `get(name)`, `names()`, `describe(name)` (SHA-256 over canonical JSON), `load_file(path)`, `build_registry(ff_files, ...)` and the `LKPR_FF_PATH` directory list are library functions; a user entry may not reuse a built-in or other user name or alias (no shadowing, no implicit scan of the current or home directory), and every malformed entry raises `ForceFieldError` naming the file and field.
+- Nothing in prep, post or the CLI reads the registry yet: generated files are unchanged.
+
 ### ACE protocol seeds follow SEED (REV-PREP-17)
 
 - **Changed generated input:** the ACE spin initialisation, mobile-spin reset, MC atom/swap and Stage 0 velocity seeds (fixed 12345, 48271, 482793, 98765 until now) are derived from the `SEED` variable, so `set velocity_seed` and `-var SEED` change every random stream of an ACE run. ACE runs made before this change cannot be repeated with a current input; use the `v1.2.0-thesis` tag for the thesis inputs. ReaxFF inputs are unchanged.
