@@ -246,10 +246,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 progress_msg(f"Lattice constant: {s.a_fe} A")
 
             elif key == 'boundary':
-                if len(parts) >= 4:
-                    s.boundary = f"{parts[1]} {parts[2]} {parts[3]}"
-                else:
-                    s.boundary = parts[1]
+                from lammps_pre.templates import check_boundary
+
+                s.boundary = check_boundary(' '.join(parts[1:]))
                 progress_msg(f"Boundary: {s.boundary}")
 
             elif key == 'dt':

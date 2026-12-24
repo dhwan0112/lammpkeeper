@@ -112,6 +112,7 @@ MODULES = [
     'test_export_provenance',
     'test_runlog_link',
     'test_exclusive_claim',
+    'test_boundary_protocol',
 ]
 
 

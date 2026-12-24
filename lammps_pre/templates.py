@@ -23,6 +23,34 @@ from lammpkeeper.common.mapping import element_order
 
 
 RESTART_INTERVAL_PS = 10.0
+BOUNDARY_STYLES = frozenset('pfsm')
+
+
+def check_boundary(text):
+    fields = str(text).split()
+    if len(fields) != 3:
+        raise ValueError(f'boundary needs three fields (x y z), got {text!r}')
+    for axis, field in zip('xyz', fields):
+        if (
+            not 1 <= len(field) <= 2
+            or set(field) - BOUNDARY_STYLES
+            or ('p' in field and field != 'p')
+        ):
+            raise ValueError(
+                f'boundary {axis} field {field!r} is not a LAMMPS boundary style '
+                '(p, f, s, m, or a lo/hi pair such as fs)'
+            )
+    if fields[0] != 'p' or fields[1] != 'p':
+        raise ValueError(
+            f'boundary {text!r}: slab and gas placement assume periodic x and y; '
+            'use "p p f"'
+        )
+    if 'p' in fields[2]:
+        raise ValueError(
+            f'boundary {text!r}: the reflecting z walls (fix wall/reflect) need a '
+            'nonperiodic z; use f, s or m for z'
+        )
+    return ' '.join(fields)
 
 
 def render_input_script(build, state):
@@ -43,6 +71,7 @@ def render_input_script(build, state):
     ):
         if not math.isfinite(value) or value < 0:
             raise ValueError(f'{name} must be finite and nonnegative')
+    check_boundary(state.boundary)
     ff = state.forcefield
     if ff == 'ace':
         return _render_ace(build, state)
