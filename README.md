@@ -44,9 +44,10 @@ lkpr prep
 lkpr post --dump traj.lammpstrj --log log.lammps --analyze all --plot all --theme publication
 ```
 
-Run `lkpr prep -h` / `lkpr post -h` for the full option list. The legacy entry
-points (`python -m lammps_pre`, `python -m lammps_post`, and the `lammps-pre.py`
-/ `lammps-post.py` wrapper scripts) still work unchanged.
+Run `lkpr prep -h` / `lkpr post -h` for the full option list. The new module
+entry points are `python -m lammpkeeper.prep` and `python -m lammpkeeper.post`.
+The legacy entry points (`python -m lammps_pre`, `python -m lammps_post`, and the
+`lammps-pre.py` / `lammps-post.py` wrapper scripts) still work unchanged.
 
 ### Optional Rust CLI (`lkpr-rs`)
 
@@ -101,7 +102,7 @@ Unsupported tilted slab/O₂ analyses and plots fail visibly, so use individual
 `analyze rdf` / `analyze msd` commands rather than `analyze all` for these cells.
 
 Python callers can opt into `parse_dump(..., box_model=True)` or use
-`read_data_file(...)` from `lammps_post.parsers`. Frames carry an immutable
+`read_data_file(...)` from `lammpkeeper.post.parsers`. Frames carry an immutable
 `lammpkeeper.io.Box` in `frame['cell']`; compatibility bounds alone are not the
 cell geometry. Legacy reader defaults remain orthogonal-only. General rotated
 cells, scaled/unwrapped conversion, image reconstruction and deforming-cell
@@ -128,13 +129,38 @@ are not a claim that every scientific input or optional path is validated.
 ## Layout
 
 ```
-lammpkeeper/     unified CLI + core/ (species, geometry) + io/ (Box) + common/
-lammps_pre/      structure building & LAMMPS input generation
-lammps_post/     trajectory analysis & plotting
-rust/lkpr-rs/    optional Rust CLI front end (drives the Python backend)
-tests/           regression suite + fixtures
-MIGRATION.md     how the two originally-separate CLIs were unified (design record)
+lammpkeeper/            unified CLI (lkpr), router and hosted shell
+  core/ io/ analysis/   generic species, geometry, readers and analyses
+  forcefields/          force-field registry (JSON data)
+  domains/              Fe-O domain pack (labels, constants, prep builders)
+  common/               shared display, mapping, hosted-shell and legacy helpers
+  prep/                 lammps-pre: cli.py, shell.py, recipes/, structure sources
+  post/                 lammps-post: cli.py, shell.py, parsers.py, plotting.py ...
+lammps_pre/             deprecated shim for lammpkeeper.prep
+lammps_post/            deprecated shim for lammpkeeper.post
+rust/lkpr-rs/           optional Rust CLI front end (drives the Python backend)
+tests/                  regression suite + fixtures
+MIGRATION.md            how the two originally-separate CLIs were unified (design record)
 ```
+
+### Deprecated import paths
+
+`lammps_pre` and `lammps_post` are compatibility shims until the next major
+version. Importing either package emits one `DeprecationWarning` that names the
+new package (`lammpkeeper.prep`, `lammpkeeper.post`). Every old module path
+(`lammps_post.parsers`, `lammps_pre.shell`, `lammps_pre.state`, and so on) still
+imports and is the same module object as the new one, so existing code and
+monkeypatching through the old path keep working. Package constants such as
+`lammps_post.VERSION` or `lammps_pre.A_FE_BCC` forward reads and writes to the
+new location. The `python -m lammps_pre`, `python -m lammps_post`,
+`lammps-pre.py` and `lammps-post.py` entry points are unchanged. New code should
+import from `lammpkeeper.prep` and `lammpkeeper.post`; inside the repository,
+nothing imports the legacy packages, so `python -W error::DeprecationWarning`
+runs the new paths cleanly.
+
+The optional native dump parser is now installed by `native/build.sh` into
+`lammpkeeper/post/`; rebuild it after updating, since an object built into
+`lammps_post/` is no longer loaded.
 
 See [`MIGRATION.md`](MIGRATION.md) for the integration history and the
 behavior-preservation decisions behind it.
