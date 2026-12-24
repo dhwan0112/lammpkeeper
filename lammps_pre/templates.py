@@ -24,6 +24,25 @@ from lammpkeeper.common.mapping import element_order
 
 RESTART_INTERVAL_PS = 10.0
 BOUNDARY_STYLES = frozenset('pfsm')
+SEED_PRIME = 2147483647
+ACE_SEED_STREAMS = (
+    ('seed_spin_init', 48271),
+    ('seed_spin_mobile', 69621),
+    ('seed_mc_swap', 40692),
+    ('seed_spin_velocity', 39373),
+)
+
+
+def derived_seed(seed, multiplier):
+    return (((seed - 1) % (SEED_PRIME - 1) + 1) * multiplier) % SEED_PRIME
+
+
+def _ace_seed_lines():
+    return '\n'.join(
+        f'variable        {name} equal '
+        f'(((${{SEED}}-1)%{SEED_PRIME - 1}+1)*{multiplier})%{SEED_PRIME}'
+        for name, multiplier in ACE_SEED_STREAMS
+    )
 
 
 def check_boundary(text):
@@ -82,26 +101,6 @@ def render_input_script(build, state):
 
 
 def _render_ace(build, state):
-    """Render ACE spin equilibration, minimization, thermal EQ, and oxidation.
-
-    Metal units make native dt and requested durations both ps. Fe types 1/2
-    encode up/down states, not two chemical species; the Mn slot carries Fe
-    mass. Fixed Fe is set down, mobile Fe starts approximately half up, and
-    semi-grand atom swaps operate only on mobile Fe. A compatible lateral MPI
-    grid is resolved before rendering, with one processor layer along z.
-
-    Structure placement uses state.seed elsewhere. Here velocity_seed controls
-    thermal EQ only: spin initialization, MC swaps, and the stage-0 velocity
-    creation retain independent fixed seeds in the unchanged protocol body.
-
-    Region includes provide Angstrom heights. Initial static groups partition
-    frozen Fe, lower NVT Fe, middle NVE Fe, and upper NVT gas; the lower oxygen
-    wall isolates gas until oxidation, while the upper wall remains. Dense and
-    ordinary oxidation dumps append to one file without negative run lengths.
-    Dump element order follows the shared spin mapping, and IDs are sorted.
-    ``build`` is API context; geometry is read through the generated data/include
-    files rather than interpolated from its coordinate arrays here.
-    """
     s = state
     ff = s.ff
     names = get_filenames(s)
@@ -109,6 +108,7 @@ def _render_ace(build, state):
     # into every dump so the Fe_up/Fe_down/O convention travels with the file.
     elements = ' '.join(element_order('ace'))
     nproc_x, nproc_y = s.get_processor_grid()
+    seed_lines = _ace_seed_lines()
 
     return f"""\
 # ===================================================================
@@ -150,6 +150,7 @@ variable        ox_dense_req equal round(${{DENSE_PS}}/${{dt}})
 variable        ox_dense_pos equal ternary(${{ox_dense_req}}>0,${{ox_dense_req}},0)
 variable        ox_dense   equal ternary(${{ox_steps}}<${{ox_dense_pos}},${{ox_steps}},${{ox_dense_pos}})
 variable        ox_remain  equal ternary(${{ox_steps}}-${{ox_dense}}>0,${{ox_steps}}-${{ox_dense}},0)
+{seed_lines}
 
 variable        label     string ace_${{T}}K
 
@@ -163,7 +164,7 @@ processors      ${{NPROC_X}} ${{NPROC_Y}} 1
 read_data       {names['data']}
 
 # --- Spin initialization: fixed layer = all Fe_down, mobile = 50/50 ---
-set             type 1 type/fraction 2 1.0 12345
+set             type 1 type/fraction 2 1.0 ${{seed_spin_init}}
 
 # --- ACE potential ---
 pair_style      {ff['pair_style']}
@@ -194,7 +195,7 @@ group           g_upper_nvt region r_upper_nvt
 
 # --- Restore mobile Fe to 50/50 spin ---
 group           g_fe_mobile intersect g_fe g_mobile
-set             group g_fe_mobile type/fraction 1 0.5 48271
+set             group g_fe_mobile type/fraction 1 0.5 ${{seed_spin_mobile}}
 
 # --- Walls ---
 fix             wall_upper all wall/reflect zhi EDGE
@@ -205,7 +206,7 @@ velocity        g_fixed set 0.0 0.0 0.0
 fix             freeze g_fixed setforce 0.0 0.0 0.0
 
 # --- MC spin swap ---
-fix             mc_spin g_fe_mobile atom/swap ${{MC_EVERY}} ${{MC_N}} 482793 ${{T}} &
+fix             mc_spin g_fe_mobile atom/swap ${{MC_EVERY}} ${{MC_N}} ${{seed_mc_swap}} ${{T}} &
                 semi-grand yes types 1 2 mu 0.0 0.0
 
 # --- Diagnostics ---
@@ -231,7 +232,7 @@ dump_modify     traj sort id element {elements} format float %12.6f
 # ===================================================================
 print "========== Stage 0: Spin Equilibration (${{SPIN_PS}} ps at ${{T}} K) =========="
 timestep        ${{dt}}
-velocity        g_mobile create ${{T}} 98765 dist gaussian
+velocity        g_mobile create ${{T}} ${{seed_spin_velocity}} dist gaussian
 
 fix             nvt_lower g_lower_nvt nvt temp ${{T}} ${{T}} ${{T_damp}}
 fix             nve_middle g_nve nve
