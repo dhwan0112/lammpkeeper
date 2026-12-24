@@ -122,6 +122,7 @@ MODULES = [
     'test_o2_endpoints',
     'test_ace_seeds',
     'test_prep_baseline',
+    'test_prep_recipe',
     'test_forcefield_registry',
     'test_presets_view',
     'test_templates_registry',
