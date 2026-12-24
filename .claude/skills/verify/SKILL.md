@@ -21,8 +21,9 @@ or `snapshot`. Features that still lack reference values are listed in
 ## Launch
 
 There is no server. Launch means: use this checkout's code with an isolated HOME
-(the shell writes history files; `tests/run.py` has the same rule) and the
-NumPy-only core. From the repo root:
+(the shell writes history files; `tests/run.py` has the same rule). The
+script does not force the NumPy path: the doctor's `native parser:` line says
+whether the optional Rust parser was loaded for the run. From the repo root:
 
 ```bash
 export LKPR_VERIFY_DIR="${LKPR_VERIFY_DIR:-$HOME/.cache/lkpr-verify}"   # evidence outside the throwaway HOME
@@ -31,7 +32,7 @@ HOME="$LKPR_HOME" python3 .claude/skills/verify/scripts/verify_refs.py --doctor
 ```
 
 Ready means the doctor prints `ok numpy`, `ok lammpkeeper 1.2.0 from <this repo>`,
-`fixture: present`, a `reference files` list and an empty
+`fixture: present`, a `native parser:` line, a `reference files` list and an empty
 `compute functions with MISSING reference (ERROR)` list. Optional modules
 (scipy, ase, matplotlib, pandas, MDAnalysis) may be MISSING; that only limits
 what can be verified, and the report must say so.

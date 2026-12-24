@@ -579,6 +579,26 @@ def load_specs(ref_dir=None):
 # ── doctor ─────────────────────────────────────────────────────────────────
 
 
+def native_parser_line():
+    if os.environ.get('LKPR_NO_NATIVE'):
+        return (
+            '  native parser: not available (disabled by LKPR_NO_NATIVE; '
+            'atom blocks use the NumPy path)'
+        )
+    try:
+        from lammps_post import parsers
+    except Exception as exc:
+        return f'  native parser: unknown (lammps_post.parsers failed to import: {exc})'
+    native = getattr(parsers, '_native', None)
+    if native is None:
+        return (
+            '  native parser: not available (extension not built or not importable; '
+            'atom blocks use the NumPy path)'
+        )
+    where = getattr(native, '__file__', 'unknown location')
+    return f'  native parser: available (loaded from {where}; atom blocks use the native path)'
+
+
 def doctor():
     """Report environment, fixture and reference files; ok is False if a hard prerequisite is missing."""
     lines = [
@@ -598,6 +618,7 @@ def doctor():
         )
     except Exception as exc:
         lines.append(f'  MISSING lammpkeeper ({exc})')
+    lines.append(native_parser_line())
     lines.append(
         f'  fixture: {"present" if os.path.exists(FIXTURE) else "MISSING"} {FIXTURE}'
     )

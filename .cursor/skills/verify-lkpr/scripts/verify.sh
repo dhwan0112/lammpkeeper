@@ -172,7 +172,9 @@ if [ -f "$FIXTURE" ]; then
   # outputs.txt inventories disposable artifacts; only logs and the copied
   # analysis summary survive cleanup, not the plots or generated preparation.
 else
-  record SKIP post "fixture missing"
+  FEO_STATUS=FAIL
+  echo "FAIL post — fixture missing: $FIXTURE" >&2
+  record FAIL post "fixture missing: $FIXTURE; the Fe-O post drive did not run"
 fi
 
 # ── Drive: prep smoke (full mode, needs ASE) ────────────────────────────
