@@ -13,6 +13,9 @@ from unittest.mock import patch
 import _util
 
 
+CLI_LIMIT_S = 120
+
+
 def _dump(path, charge):
     """Write two charged species with explicit labels and a finite slab box."""
     path.write_text(
@@ -95,6 +98,7 @@ def test_charge_cli_rejects_nonfinite_and_accepts_finite():
                     HOME=str(home),
                     LKPR_NO_HISTORY='1',
                     PYTHONPATH=_util.REPO_ROOT,
+                    **_util.shared_matplotlib_cache(),
                 )
                 result = subprocess.run(
                     [
@@ -114,7 +118,7 @@ def test_charge_cli_rejects_nonfinite_and_accepts_finite():
                     input='',
                     text=True,
                     capture_output=True,
-                    timeout=30,
+                    timeout=CLI_LIMIT_S,
                 )
                 output = result.stdout + result.stderr
                 assert (result.returncode == 0) == success, (analysis, charge, output)
@@ -152,11 +156,12 @@ def test_batch_success_after_bad_charge_does_not_hide_failure():
                 HOME=str(home),
                 LKPR_NO_HISTORY='1',
                 PYTHONPATH=_util.REPO_ROOT,
+                **_util.shared_matplotlib_cache(),
             ),
             input='',
             text=True,
             capture_output=True,
-            timeout=30,
+            timeout=CLI_LIMIT_S,
         )
         assert result.returncode != 0, result.stdout + result.stderr
         assert 'nonfinite' in (result.stdout + result.stderr).lower()

@@ -113,7 +113,12 @@ def _cli(root, commands):
     batch.write_text('\n'.join(commands) + '\n')
     home = root / 'home'
     home.mkdir(exist_ok=True)
-    env = dict(os.environ, HOME=str(home), MPLBACKEND='Agg')
+    env = dict(
+        os.environ,
+        HOME=str(home),
+        MPLBACKEND='Agg',
+        **_util.shared_matplotlib_cache(),
+    )
     return subprocess.run(
         [
             sys.executable,

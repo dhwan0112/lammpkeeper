@@ -61,6 +61,14 @@ def skip(reason):
     raise Skip(reason)
 
 
+def shared_matplotlib_cache():
+    if not have_module('matplotlib'):
+        return {}
+    import matplotlib.font_manager
+
+    return {'MPLCONFIGDIR': matplotlib.get_cachedir()}
+
+
 def require(condition, reason):
     """Skip the calling test unless `condition` holds."""
     if not condition:

@@ -168,6 +168,7 @@ def test_batch_cli_exits_nonzero_for_invalid_override():
                     HOME=str(home),
                     LKPR_NO_HISTORY='1',
                     PYTHONPATH=_util.REPO_ROOT,
+                    **_util.shared_matplotlib_cache(),
                 ),
                 input='',
                 text=True,
