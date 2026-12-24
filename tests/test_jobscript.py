@@ -387,3 +387,13 @@ def test_job_is_frozen_and_keeps_tuples():
         pass
     else:
         raise AssertionError('Job is mutable')
+
+
+def test_an_empty_user_module_list_renders_as_today():
+    _util.require_numpy()
+    state = _site_baseline.state_for('default')
+    state.modules = []
+    old = _old(state, _site_baseline.shared_build())
+    new = render_job_script(fe_job(state), _nus())
+    assert new == old
+    assert 'module load  2>/dev/null || echo "Warning: module load failed"\n' in new
