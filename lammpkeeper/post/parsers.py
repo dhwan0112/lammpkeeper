@@ -1254,15 +1254,13 @@ def parse_log(filepath):
                 kind = 'md'
                 if stage == 'minimize':
                     stage = 'md'
-            if 'stage 0' in low or (
-                'spin' in low and ('equil' in low or 'stage' in low)
-            ):
+            if 'spin' in low and ('equil' in low or 'stage' in low):
                 stage = 'spin_eq'
-            elif 'stage 1' in low or 'minimiz' in low:
+            elif 'minimiz' in low:
                 stage = 'minimize'
-            elif 'stage 2' in low or 'equilibrat' in low:
+            elif 'equilibrat' in low:
                 stage = 'equilibrate'
-            elif 'stage 3' in low or 'oxidat' in low:
+            elif 'oxidat' in low:
                 stage = 'oxidation'
 
             if line.startswith('Loop time of'):
@@ -1868,6 +1866,8 @@ def parse_input(filepath):
             raise ValueError(f"{fpath}: unterminated line continuation")
 
     current_stage = 'init'
+    run_count = 0
+    guessed_labels = []
     timestep_raw = None
     mappings = {}
     reference = re.compile(r'\$\{(\w+)\}|\$(\w)')
@@ -2211,22 +2211,38 @@ def parse_input(filepath):
             except (ValueError, IndexError):
                 pass
         elif cmd == 'run' and len(parts) >= 2:
+            run_count += 1
+            label = current_stage
+            if label is None:
+                label = f'run{run_count}'
+                guessed_labels.append(label)
             try:
-                config['runs'].append({'steps': int(parts[1]), 'stage': current_stage})
+                config['runs'].append({'steps': int(parts[1]), 'stage': label})
             except ValueError:
                 pass
         elif cmd == 'print' and len(parts) >= 2:
             msg = ' '.join(parts[1:]).strip('"').strip("'")
             msg_low = msg.lower()
             config['stages'].append(msg)
-            if 'spin' in msg_low and ('eq' in msg_low or 'stage 0' in msg_low):
+            if 'spin' in msg_low and 'eq' in msg_low:
                 current_stage = 'spin_eq'
-            elif 'minim' in msg_low or 'stage 1' in msg_low:
+            elif 'minim' in msg_low:
                 current_stage = 'minimize'
-            elif 'equilibr' in msg_low or 'stage 2' in msg_low:
+            elif 'equilibr' in msg_low:
                 current_stage = 'equilibrate'
-            elif 'oxid' in msg_low or 'stage 3' in msg_low:
+            elif 'oxid' in msg_low:
                 current_stage = 'oxidation'
+            else:
+                current_stage = None
+
+    config['label_notes'] = []
+    if guessed_labels:
+        note = (
+            f"run labels guessed: no minimize/equilibrate/oxidation keyword in the "
+            f"preceding print; labelled {', '.join(guessed_labels)} by run order"
+        )
+        config['label_notes'].append(note)
+        warnings.warn(f"{filepath}: {note}", RuntimeWarning)
 
     config['z_variables'].clear()
     for name, definition in config['variables'].items():

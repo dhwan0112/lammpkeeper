@@ -885,6 +885,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
                 progress_msg(f"Reaction: {C.info(config['reaction_type'])}")
             if config['stages']:
                 progress_msg(f"Stages: {len(config['stages'])} detected")
+            for note in config.get('label_notes', []):
+                progress_msg(C.warn(note))
             if config['dumps']:
                 dump_files = [d['file'] for d in config['dumps'] if d['file']]
                 progress_msg(f"Dump files: {', '.join(dump_files)}")
