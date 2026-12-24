@@ -156,6 +156,12 @@ def compute_regions(slab_data, state):
     }
 
 
+def o2_band(regions, vacuum):
+    z_lo = regions['z_wall_lower'] + 1.0
+    z_hi = regions['z_wall_lower'] + vacuum - 2.0
+    return z_lo, z_hi
+
+
 def place_o2(slab_data, regions, state):
     n_mol = state.n_o2
     if not isinstance(n_mol, (int, np.integer)) or isinstance(n_mol, bool) or n_mol < 0:
@@ -167,8 +173,7 @@ def place_o2(slab_data, regions, state):
 
     cell = slab_data['cell']
     Lx, Ly = cell[0][0], cell[1][1]
-    z_lo = regions['z_wall_lower'] + 1.0
-    z_hi = regions['z_wall_lower'] + state.vacuum - 2.0
+    z_lo, z_hi = o2_band(regions, state.vacuum)
 
     if z_hi <= z_lo:
         raise ValueError('vacuum too small for O2 placement')

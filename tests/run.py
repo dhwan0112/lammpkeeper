@@ -124,6 +124,7 @@ MODULES = [
     'test_prep_baseline',
     'test_prep_recipe',
     'test_prep_cli_recipe',
+    'test_prep_manifest',
     'test_forcefield_registry',
     'test_presets_view',
     'test_templates_registry',

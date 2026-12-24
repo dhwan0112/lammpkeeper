@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Optional run manifest `lkpr-run.json` (GEN-7 S7)
+
+- **Added (additive, off by default):** `lammps-pre --manifest` (shell: `set manifest on|off`) writes `lkpr-run.json` next to the files of `--write` / `write all`. It carries `schema_version`, `species_groups` (the force field's `groups`), `domain`, `system` (recipe, builder, seed, placement list, recipe parameters) and `provenance` (lkpr version, commit and tree state when available, force-field name, family and entry SHA-256, seeds, SHA-256 of every generated file). No unit, boundary, pair or timestep value is copied into it. Post loads it with `load manifest`; a changed generated file is reported as a hash mismatch. Without the flag the output file set is unchanged, and `--manifest` cannot be combined with `--matrix`.
+
 ### Force-field registry package (GEN-7 S1)
 
 - **Added:** `lammpkeeper.forcefields`, a registry of force fields as JSON data (ADR-0006 (a)). Built-in entries `ace_feo` (alias `ace`), `reaxff2010` and `reaxff2015` ship as package data (`builtin/*.json`, read with `importlib.resources`). `get(name)`, `names()`, `describe(name)` (SHA-256 over canonical JSON), `load_file(path)`, `build_registry(ff_files, ...)` and the `LKPR_FF_PATH` directory list are library functions; a user entry may not reuse a built-in or other user name or alias (no shadowing, no implicit scan of the current or home directory), and every malformed entry raises `ForceFieldError` naming the file and field.
