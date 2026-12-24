@@ -107,6 +107,7 @@ MODULES = [
     'test_msd_comoving',
     'test_type_mass_mismatch',
     'test_staged_input_links',
+    'test_job_signals',
 ]
 
 
