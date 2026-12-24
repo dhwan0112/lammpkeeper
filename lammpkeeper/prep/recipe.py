@@ -12,8 +12,10 @@ class UnsupportedForceField(RecipeError):
 
 class Recipe(Protocol):
     name: str
+    domain: str
     families: tuple
     supports_matrix: bool
+    uses_state: bool
 
     def config_parameters(self, recipe_config): ...
 
@@ -28,6 +30,8 @@ class Recipe(Protocol):
     def render_input(self, build, params, ff): ...
 
     def render_run_script(self, build, params, ff): ...
+
+    def manifest_system(self, build, params, ff): ...
 
 
 BUILTIN_MODULES = {'fe_oxidation': 'lammpkeeper.domains.fe_oxidation.prep_recipe'}

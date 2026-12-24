@@ -17,6 +17,7 @@ from lammpkeeper.common.hosted import HostedShellMixin
 from lammps_pre.state import PreState
 from lammpkeeper.forcefields import build_registry
 from lammpkeeper.prep.config import load_config
+from lammpkeeper.prep.manifest import MANIFEST_NAME, write_manifest
 from lammpkeeper.prep.recipe import get_recipe, recipe_names
 from lammps_pre.builders import build_all
 from lammps_pre.writers import (
@@ -63,6 +64,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         self.noninteractive = False
         self.recipe_name = 'fe_oxidation'
         self.ff_files = []
+        self.manifest = False
         self._setup_history('~/.lammps-pre_history')
 
     def _registry(self):
@@ -361,6 +363,15 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 s.output_dir = parts[1]
                 progress_msg(f"Output directory: {s.output_dir}")
 
+            elif key == 'manifest':
+                flag = parts[1].lower()
+                if flag not in ('on', 'off'):
+                    raise ValueError('manifest must be on or off')
+                self.manifest = flag == 'on'
+                progress_msg(
+                    f"Manifest: {flag} ({MANIFEST_NAME} is written by 'write all')"
+                )
+
             elif key == 'job_name':
                 s.job_name = parts[1]
                 progress_msg(f"Job name: {s.job_name}")
@@ -414,6 +425,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             'thermo',
             'dump',
             'output',
+            'manifest',
             'job_name',
             'queue',
             'ncpus',
@@ -437,6 +449,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 return [s + ' ' for s in ('100', '110', '111') if s.startswith(text)]
             elif key == 'output':
                 return self._complete_path(text)
+            elif key == 'manifest':
+                return [v + ' ' for v in ('on', 'off') if v.startswith(text)]
         return []
 
     # ═══════════════════════════════════════════════════════════
@@ -700,6 +714,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             ('Entry source', entry.source if entry is not None else 'none'),
             ('Entry SHA-256', entry.sha256()[:16] if entry is not None else 'none'),
             ('Extra force-field files', ', '.join(self.ff_files) or 'none'),
+            ('Manifest', f'on ({MANIFEST_NAME})' if self.manifest else 'off'),
         ]
         print_kv(pairs, title=f'Recipe: {recipe.name}')
 
@@ -923,6 +938,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
         if what == 'all':
             write_all(b, s, directory)
+            self._write_manifest(b, s, directory, names)
         elif what == 'data':
             write_data_file(b, s, os.path.join(directory, names['data']))
         elif what == 'regions':
@@ -936,6 +952,21 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         else:
             print(f"  Unknown target: {what}")
             print("  Options: all, data, regions, input, runscript, xyz")
+        if self.manifest and what != 'all':
+            print(
+                C.warn(
+                    f"  {MANIFEST_NAME} is written by 'write all' only; "
+                    f"not written for target {what}"
+                )
+            )
+
+    def _write_manifest(self, build, params, directory, names):
+        if not self.manifest:
+            return
+        path = write_manifest(
+            self._recipe(), build, params, params.ff_entry, names, directory
+        )
+        progress_msg(f"Saved: {C.ok(path)} (run manifest)")
 
     def complete_write(self, text, line, begidx, endidx):
         """Complete output targets first, then literal destination path prefixes."""
@@ -1106,6 +1137,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 {C.bold('STRUCTURE')}
   set ff <name>             Force field (ace / reaxff2010 / reaxff2015 / registry name)
   set recipe <name>         Recipe (fe_oxidation)
+  set manifest on|off       Write lkpr-run.json with 'write all' (default off)
   config <path>             Apply a JSON run configuration
   load ff <path>            Register a force-field JSON file
   set slab <nx> <ny> <nz>   Supercell size

@@ -1,4 +1,4 @@
-from lammpkeeper.domains.fe_oxidation.prep_builders import build_all
+from lammpkeeper.domains.fe_oxidation.prep_builders import build_all, o2_band
 from lammpkeeper.domains.fe_oxidation.prep_state import PreState
 from lammpkeeper.domains.fe_oxidation.prep_templates import (
     render_input_script,
@@ -24,6 +24,22 @@ NONNEGATIVE_INTEGERS = ('n_o2',)
 POSITIVE_NUMBERS = ('vacuum', 'a_fe', 'o2_bond', 'o2_separation')
 NONNEGATIVE_NUMBERS = ('eq_ps', 'ox_ps', 'spin_ps')
 SURFACES = ('100', '110', '111')
+MANIFEST_PARAMETERS = (
+    'surface',
+    'nx',
+    'ny',
+    'nz',
+    'a_fe',
+    'n_o2',
+    'o2_bond',
+    'o2_separation',
+    'vacuum',
+    'n_fixed_layers',
+    'n_thermostat_layers',
+    'temperature',
+    'mc_every',
+    'mc_n',
+)
 
 
 def _is_int(value):
@@ -73,7 +89,9 @@ def parameter_names():
 
 class FeOxidationRecipe:
     name = 'fe_oxidation'
+    domain = 'fe_oxidation'
     families = ('ace', 'reaxff')
+    uses_state = True
 
     def check_forcefield(self, ff):
         ensure_family(self, ff)
@@ -128,6 +146,36 @@ class FeOxidationRecipe:
 
     def render_run_script(self, build, params, ff):
         return render_run_script(build, self.bind(params, ff))
+
+    def manifest_system(self, build, params, ff):
+        z_lo, z_hi = o2_band(build.regions, params.vacuum)
+        xlo, xhi, ylo, yhi = build.box[:4]
+        parameters = {key: getattr(params, key) for key in MANIFEST_PARAMETERS}
+        parameters['eq_ps'] = params.get_eq_ps()
+        parameters['ox_ps'] = params.get_ox_ps()
+        parameters['spin_ps'] = params.get_spin_ps()
+        return {
+            'recipe': self.name,
+            'builder': build.builder,
+            'seed': params.seed,
+            'placement': [
+                {
+                    'species': 'O2',
+                    'template': {
+                        'kind': 'diatomic',
+                        'labels': ['O', 'O'],
+                        'bond': params.o2_bond,
+                    },
+                    'count': params.n_o2,
+                    'region': [[xlo, xhi], [ylo, yhi], [z_lo, z_hi]],
+                    'min_distance': params.o2_separation,
+                    'seed': params.seed,
+                    'orientation': 'random',
+                }
+            ],
+            'parameters': parameters,
+            'seeds': {'structure': params.seed, 'velocity': params.velocity_seed},
+        }
 
 
 RECIPE = register(FeOxidationRecipe())

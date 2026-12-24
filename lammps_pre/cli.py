@@ -57,6 +57,12 @@ def main(argv=None):
         '--slab, --surface, --boundary, --seed or --matrix)',
     )
 
+    parser.add_argument(
+        '--manifest',
+        action='store_true',
+        help='Also write lkpr-run.json (species groups, placement, hashes) with --write',
+    )
+
     # ── Action flags ──
     parser.add_argument(
         '--build', action='store_true', help='Build structure from settings'
@@ -101,6 +107,8 @@ def main(argv=None):
         '--seed': args.seed,
         '--matrix': args.matrix,
     }
+    if args.manifest and args.matrix:
+        parser.error('--manifest cannot be combined with --matrix')
     if args.config is not None:
         mixed = [flag for flag, value in quick.items() if value is not None]
         if mixed:
@@ -172,6 +180,8 @@ def main(argv=None):
         return stop
 
     # ── Apply quick setup flags ──
+    if args.manifest:
+        run('set manifest on')
     for path in args.ff_file:
         run(f'load ff {shlex.quote(path)}')
     if args.recipe is not None:

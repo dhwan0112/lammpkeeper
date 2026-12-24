@@ -498,3 +498,36 @@ Proof: `--ff ace|reaxff2010|reaxff2015 --slab 4x4x8 --o2 4 --write DIR` through
 give the S0 case-A hashes for all five files (`test_prep_cli_recipe`, 11 tests);
 `test_cli_flags` and `test_lkpr_cli` pass unmodified.
 
+
+### S7: optional run manifest (branch `gen/gen-7-s7-manifest`)
+
+Based on S6 (`6cb79a4`). Additive; the default output file set is unchanged and
+`test_prep_baseline` was not edited.
+
+- `lammpkeeper/prep/manifest.py`: `build_manifest`, `write_manifest`, `source_commit`,
+  `file_sha256`, `MANIFEST_NAME = 'lkpr-run.json'`. JSON is written with sorted keys,
+  two-space indent and a final newline; NaN is refused.
+- `--manifest` (CLI) and `set manifest on|off` (shell, listed in `help`, completion and
+  `show recipe`). The file is written by `write all` only. For any other write target
+  with the flag on, the shell prints a warning and writes nothing. `--manifest` with
+  `--matrix` is an argparse error.
+- Schema (what post accepts, see `lammps_post.parsers.parse_run_manifest`):
+  `schema_version` 1, `species_groups` (FF `groups`, `{}` when none), `domain`,
+  `system`, `provenance`. `system`: `recipe`, `builder`, `seed` (the structure or
+  placement seed; `null` when a recipe has none), `placement` (list of `species`,
+  `template`, `count`, `region`, `min_distance`, `seed`, `orientation`), `parameters`
+  (recipe parameters, no boundary, units, queue, modules or paths). `provenance`:
+  `lkpr_version`, `lkpr_commit`, `lkpr_tree_dirty`, `forcefield` (`name`, `family`,
+  `sha256` of the canonical entry JSON), `seeds`, `file_hashes` (file name to SHA-256,
+  each name relative to the manifest, the manifest itself is not hashed).
+- Fe-O `system.parameters`: surface, nx, ny, nz, a_fe, n_o2, o2_bond, o2_separation,
+  vacuum, fixed and thermostat layers, temperature, mc_every, mc_n and the resolved
+  eq_ps, ox_ps, spin_ps. The O2 region is x and y over the slab cell and z from
+  `o2_band`.
+- Documented varying fields: `lkpr_version`, `lkpr_commit`, `lkpr_tree_dirty` and the
+  ASE version inside `system.builder`. There is no timestamp. `LKPR_COMMIT` overrides
+  the commit (then `lkpr_tree_dirty` is `null`).
+- Proof (see the commit message for counts): BI passes unchanged; the manifest loads
+  through `load manifest` without warnings; appending one byte to the data file makes
+  the loader emit a `RuntimeWarning` and raise `ValueError` naming the file, leaving
+  no manifest loaded; a mutation that blanks `species_groups` fails three tests.
