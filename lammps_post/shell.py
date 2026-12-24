@@ -3361,6 +3361,26 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s.plot_recipes[recipe_key] = opts.copy()
         return opts
 
+    def _batch_common_opts(self, plot_name, *, spatial=True):
+        s = self.state
+        recipe_key = plot_name.lower().replace(' ', '_').replace('-', '_')
+        prev = s.plot_recipes.get(recipe_key, {})
+        opts = {
+            'normalize': prev.get('normalize', s.normalize),
+            'z_focus': (prev['z_focus'] if 'z_focus' in prev else s.compute_z_focus())
+            if spatial
+            else None,
+            'lw': prev.get('lw', s.linewidth),
+            'figsize': prev.get('figsize', s.figsize_override),
+        }
+        s.plot_recipes[recipe_key] = opts.copy()
+        return opts
+
+    def _common_opts(self, plot_name, batch, edit_mode, *, spatial=True):
+        if batch:
+            return self._batch_common_opts(plot_name, spatial=spatial)
+        return self._iplot_common_opts(plot_name, edit_mode=edit_mode, spatial=spatial)
+
     # Plot dispatch name -> stored recipe keys. Stored keys are unchanged so
     # earlier sessions keep working; this table only lets 'plot redo/edit'
     # accept the name the user typed for 'plot <name>'. Names equal to their
@@ -3699,23 +3719,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s = self.state
         if not self._ensure_cache('charge', '_analyze_charge'):
             return
-        recipe = s.plot_recipes.get('charge_evolution', {})
-        if _batch:
-            norm = recipe.get('normalize', s.normalize)
-            lw = recipe.get('lw', s.linewidth)
-            plt.rcParams['lines.linewidth'] = lw
-            plot_charge_evolution(
-                s.cache['charge'],
-                s.output_dir,
-                s.dpi,
-                normalize=norm,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts(
-            'charge_evolution', edit_mode=_edit_mode, spatial=False
-        )
+        popts = self._common_opts('charge_evolution', _batch, _edit_mode, spatial=False)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -3736,23 +3740,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         s = self.state
         if not self._ensure_cache('charge_z', '_analyze_charge_z'):
             return
-        recipe = s.plot_recipes.get('charge_z_distribution', {})
-        if _batch:
-            norm = recipe.get('normalize', s.normalize)
-            zf = recipe.get('z_focus', s.compute_z_focus())
-            lw = recipe.get('lw', s.linewidth)
-            plt.rcParams['lines.linewidth'] = lw
-            plot_charge_z(
-                s.cache['charge_z'],
-                s.output_dir,
-                s.dpi,
-                normalize=norm,
-                z_focus=zf,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts('charge_z_distribution', edit_mode=_edit_mode)
+        popts = self._common_opts('charge_z_distribution', _batch, _edit_mode)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -4039,25 +4027,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         return ref_by_key
 
     def _iplot_oar(self, opts, _batch=False, _edit_mode=False):
-        """Render surface-relative oxygen absorption with optional count normalization.
-
-        Interactive shared options are stored under oxygen_absorption_rate;
-        the batch path uses current session normalization directly.
-        """
         s = self.state
         if not self._ensure_cache('oar', '_analyze_oar'):
             return
-        if _batch:
-            plot_oar(
-                s.cache['oar'],
-                s.output_dir,
-                s.dpi,
-                normalize=s.normalize,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts('Oxygen Absorption Rate', edit_mode=_edit_mode)
+        popts = self._common_opts('Oxygen Absorption Rate', _batch, _edit_mode)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -4093,25 +4066,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         plot_or(s.cache['or'], s.output_dir, s.dpi, figsize=s.figsize_override)
 
     def _iplot_penetration(self, opts, _batch=False, _edit_mode=False):
-        """Render cached oxygen penetration with count/fraction display selection.
-
-        Interactive common options also collect z_focus, but this renderer is
-        passed normalization and figure size only; batch uses session defaults.
-        """
         s = self.state
         if not self._ensure_cache('penetration', '_analyze_penetration'):
             return
-        if _batch:
-            plot_penetration(
-                s.cache['penetration'],
-                s.output_dir,
-                s.dpi,
-                normalize=s.normalize,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts('O Penetration', edit_mode=_edit_mode)
+        popts = self._common_opts('O Penetration', _batch, _edit_mode)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -4124,24 +4082,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         )
 
     def _iplot_penetration_trend(self, opts, _batch=False, _edit_mode=False):
-        """Render already-smoothed penetration trends without changing their window.
-
-        Interactive mode changes line width via shared options and records a
-        recipe; batch renders the existing result with current global styling.
-        """
         s = self.state
         if not self._ensure_cache('penetration_trend', '_analyze_penetration_trend'):
             return
-        if _batch:
-            plot_penetration_trend(
-                s.cache['penetration_trend'],
-                s.output_dir,
-                s.dpi,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts('O Penetration Trend', edit_mode=_edit_mode)
+        popts = self._common_opts('O Penetration Trend', _batch, _edit_mode)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -4269,25 +4213,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         )
 
     def _iplot_dissociation(self, opts, _batch=False, _edit_mode=False):
-        """Render cached O2 tracking as counts or fractions without reclassifying bonds.
-
-        Interactive preferences use the o2_dissociation key; batch draws using
-        session normalization rather than replaying those common options.
-        """
         s = self.state
         if not self._ensure_cache('dissociation', '_analyze_dissociation'):
             return
-        if _batch:
-            plot_dissociation(
-                s.cache['dissociation'],
-                s.output_dir,
-                s.dpi,
-                normalize=s.normalize,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts('O2 Dissociation', edit_mode=_edit_mode)
+        popts = self._common_opts('O2 Dissociation', _batch, _edit_mode)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
@@ -4300,27 +4229,10 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         )
 
     def _iplot_spin(self, opts, _batch=False, _edit_mode=False):
-        """Render ACE spin-channel populations with optional fractional normalization.
-
-        Cache creation owns force-field validation; interactive style choices
-        are recorded under spin_evolution, while batch uses session defaults.
-        """
         s = self.state
         if not self._ensure_cache('spin', '_analyze_spin'):
             return
-        if _batch:
-            plot_spin(
-                s.cache['spin'],
-                s.output_dir,
-                s.dpi,
-                normalize=s.normalize,
-                figsize=s.figsize_override,
-            )
-            return
-
-        popts = self._iplot_common_opts(
-            'Spin Evolution', edit_mode=_edit_mode, spatial=False
-        )
+        popts = self._common_opts('Spin Evolution', _batch, _edit_mode, spatial=False)
         if popts is None:
             return
         plt.rcParams['lines.linewidth'] = popts['lw']
