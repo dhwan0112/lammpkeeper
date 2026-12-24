@@ -108,6 +108,7 @@ MODULES = [
     'test_type_mass_mismatch',
     'test_staged_input_links',
     'test_job_signals',
+    'test_image_bounds',
 ]
 
 

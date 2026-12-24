@@ -13,6 +13,7 @@ import itertools
 from unittest.mock import patch
 import warnings
 
+import _image_bounds as image_bounds
 import _util
 
 COL = dict(id=0, type=1, x=2, y=3, z=4)
@@ -48,6 +49,7 @@ def _brute_radius(basis):
         if any(n):
             v = np.asarray(n, float) @ basis
             best = min(best, float(np.sqrt(v @ v)))
+    image_bounds.assert_lattice_ball_covered(6, basis, best, 'shortest-vector oracle')
     return best / 2
 
 
@@ -168,6 +170,10 @@ def test_below_limit_matches_all_image_oracle_and_above_limit_undercounts():
         """Count every periodic image (|n| <= 2) of each A-B pair below r_max."""
         edges = np.linspace(0, r_max, n_bins + 1)
         hist = np.zeros(n_bins)
+        spread = float(np.max(np.linalg.norm(b[None, :, :] - a[:, None, :], axis=2)))
+        image_bounds.assert_lattice_ball_covered(
+            2, np.diag(lengths), r_max + spread, 'periodic pair oracle'
+        )
         for shift in itertools.product(range(-2, 3), repeat=3):
             d = b[None, :, :] + np.asarray(shift) * lengths - a[:, None, :]
             r = np.linalg.norm(d, axis=2).ravel()
