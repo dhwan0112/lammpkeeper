@@ -1,6 +1,6 @@
 from numbers import Integral
 
-from lammps_pre import A_FE_BCC, O2_BOND_LENGTH
+from lammpkeeper.domains.fe_oxidation.constants import A_FE_BCC, O2_BOND_LENGTH
 from lammpkeeper.common.mapping import element_order
 from lammpkeeper.forcefields import builtin_registry
 

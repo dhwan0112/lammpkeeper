@@ -12,6 +12,6 @@ Usage (all equivalent):
 
 # Preserve the legacy script path while delegating argument/error handling to
 # the same CLI used by `lkpr prep`; a failed batch raises SystemExit there.
-from lammps_pre.cli import main
+from lammpkeeper.prep.cli import main
 
 main()

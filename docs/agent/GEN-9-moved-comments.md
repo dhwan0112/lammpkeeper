@@ -7286,3 +7286,734 @@ Also include Fe surface region
 Clamp to box
 ```
 
+## lammps_pre/__init__.py (now lammps_pre/__init__.py shim and lammpkeeper/domains/fe_oxidation/constants.py)
+
+### module level
+
+- Docstring or bare string at line 1:
+
+```text
+LAMMPS-PRE: Pre-Processing Interactive CLI
+Unified simulation setup for ReaxFF / ACE iron oxidation systems.
+
+These constants are Fe/O domain defaults, not a general species registry.
+Geometry uses Angstrom throughout; preset-specific time units are handled in
+``state.py`` rather than by rescaling these lengths or masses.
+
+Package structure:
+    lammps_pre/
+    ├── __init__.py       — Version, physical constants
+    ├── __main__.py       — python -m lammps_pre support
+    ├── display.py        — Terminal output helpers (shared with lammps_post)
+    ├── state.py          — PreState data container & FF_PRESETS
+    ├── builders.py       — Fe slab, O2 placement, region computation
+    ├── writers.py        — LAMMPS data/regions.inc file writers
+    ├── templates.py      — Force-field-specific input script renderers
+    ├── shell.py          — Interactive cmd.Cmd shell
+    └── cli.py            — Entry point, argparse
+```
+
+- Comment at line 22, on `from lammpkeeper import VERSION`:
+
+```text
+noqa: F401
+```
+
+- Comment at line 24, before `A_FE_BCC = 2.87  # BCC Fe lattice constant (Angstrom)`:
+
+```text
+── Physical Constants ──
+```
+
+- Comment at line 25, on `A_FE_BCC = 2.87`:
+
+```text
+BCC Fe lattice constant (Angstrom)
+```
+
+- Comment at line 26, on `O2_BOND_LENGTH = 1.21`:
+
+```text
+O-O equilibrium bond length (Angstrom)
+```
+
+- Comment at line 27, on `MASS_FE = 55.845`:
+
+```text
+Fe atomic mass (amu)
+```
+
+- Comment at line 28, on `MASS_O = 15.999`:
+
+```text
+O atomic mass (amu)
+```
+
+## lammps_pre/cli.py (now lammpkeeper/prep/cli.py)
+
+### module level
+
+- Docstring or bare string at line 1:
+
+```text
+Entry point for lammps-pre.
+
+Supports four modes:
+  1. Interactive (default): cmd.Cmd shell with tab completion
+  2. One-shot: --build/--write/--preview flags
+  3. Batch: --batch <script> executes commands from file
+  4. Pre-configured: --ff/--temp/--o2 etc. set state before shell
+```
+
+### main
+
+- Docstring or bare string at line 19:
+
+```text
+Apply CLI settings, then choose matrix, one-shot, batch, or shell mode.
+
+Matrix takes precedence over one-shot actions, which precede batch input.
+Commands share shell validation; failures raise SystemExit(1), including
+through legacy launchers that ignore return values. Paths and compound
+boundary values are shell-quoted before passing through shlex again.
+Batch quit/EOF stops command consumption rather than executing later lines.
+```
+
+- Comment at line 31, before `parser.add_argument(`:
+
+```text
+── Quick setup flags ──
+```
+
+- Comment at line 66, before `parser.add_argument(`:
+
+```text
+── Action flags ──
+```
+
+- Comment at line 81, before `parser.add_argument('--batch', help='Execute commands from script file')`:
+
+```text
+── Batch & Matrix ──
+```
+
+- Comment at line 88, before `parser.add_argument('--version', action='version', version=f'lammps-pre {VERSION}')`:
+
+```text
+── Meta ──
+```
+
+- Comment at line 168, before `from lammps_pre.shell import LammpsPreShell`:
+
+```text
+Lazy import
+```
+
+- Comment at line 193, before `if args.manifest:`:
+
+```text
+── Apply quick setup flags ──
+```
+
+- Comment at line 217, before `if args.matrix:`:
+
+```text
+── Matrix mode ──
+```
+
+- Comment at line 219, before `matrix_args = args.matrix`:
+
+```text
+Parse: "temps=300,500,800 o2=40,100,200"
+```
+
+- Comment at line 226, before `one_shot = args.build or args.write is not None or args.preview`:
+
+```text
+── One-shot mode ──
+```
+
+- Comment at line 242, before `if args.batch:`:
+
+```text
+── Batch mode ──
+```
+
+- Comment at line 257, before `try:`:
+
+```text
+── Interactive mode ──
+```
+
+### main.run
+
+- Docstring or bare string at line 181:
+
+```text
+Execute one shell command, preserving stop signals and failing fast.
+
+A truthy result means quit, not failure; the separate failure flag is
+what makes malformed setup and generation fail noninteractive callers.
+```
+
+- Comment at lines 188 to 189, before `raise SystemExit(1)`:
+
+```text
+Legacy entrypoints call main() without sys.exit(main()), so errors
+must raise rather than merely return an ignored numeric status.
+```
+
+## lammps_pre/shell.py (now lammpkeeper/prep/shell.py)
+
+### module level
+
+- Docstring or bare string at line 1:
+
+```text
+Interactive cmd.Cmd shell for lammps-pre.
+
+Provides set/build/preview/write/show commands with tab completion,
+persistent command history, and colored terminal output.
+```
+
+### LammpsPreShell
+
+- Docstring or bare string at line 50:
+
+```text
+Command dispatcher shared by standalone, hosted, and batch prep clients.
+
+A truthy command result means leave the shell; last_command_failed carries
+validation/I/O failure separately so batch callers can stop with an error
+while an interactive session remains usable.
+```
+
+- Comment at line 133, before `def _ask(self, prompt, default=None):`:
+
+```text
+── Helper: interactive prompt ──
+```
+
+- Comment at line 151, before `def _complete_path(self, text):`:
+
+```text
+── Path completion helper ──
+```
+
+- Comment at lines 178 to 180, before `def do_set(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+set
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 479 to 481, before `def do_load(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+load
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 673 to 675, before `def do_build(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+build
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 763 to 765, before `def do_preview(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+preview / show
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 994 to 996, before `def do_write(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+write
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 1096 to 1098, before `def do_matrix(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+matrix
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 1191 to 1193, before `def do_reset(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+reset
+═══════════════════════════════════════════════════════════
+```
+
+- Comment at lines 1212 to 1214, before `def do_quit(self, arg):`:
+
+```text
+═══════════════════════════════════════════════════════════
+Exit / misc
+═══════════════════════════════════════════════════════════
+```
+
+### LammpsPreShell.__init__
+
+- Docstring or bare string at line 62:
+
+```text
+Start with default state and shared history, without building structures.
+```
+
+### LammpsPreShell._fail
+
+- Docstring or bare string at line 115:
+
+```text
+Record a command failure and show its diagnostic without quitting.
+```
+
+### LammpsPreShell.onecmd
+
+- Docstring or bare string at line 120:
+
+```text
+Keep expected errors interactive, but observable by batch callers.
+
+Reset the flag for each command and translate common validation/I/O
+exceptions to diagnostics. Do not turn the command's quit signal into
+an error or swallow unrelated exception types.
+```
+
+### LammpsPreShell._ask
+
+- Docstring or bare string at line 136:
+
+```text
+Prompt interactively, using a blank answer's default or None on cancel.
+
+EOF/interrupt cancels this prompt rather than terminating the dispatcher.
+Noninteractive command paths must avoid requesting user input.
+```
+
+### LammpsPreShell._complete_path
+
+- Docstring or bare string at line 154:
+
+```text
+Suggest literal filesystem prefixes, marking directories with a slash.
+
+An unreadable directory gives no suggestions, not a failed command.
+Results are not shell-quoted, so completion is not a replacement for
+quoting paths with spaces when submitting a command.
+```
+
+### LammpsPreShell.do_set
+
+- Docstring or bare string at line 183:
+
+```text
+Set a parameter: set <key> <value>
+
+Structure:  ff, temperature, slab, surface, o2, vacuum, lattice, seed
+Simulation: boundary, dt, eq_time, ox_time, spin_time
+Regions:    fixed_layers, nvt_layers, wall
+Output:     thermo, dump, output
+HPC:        job_name, queue, ncpus, walltime, memory
+
+shlex preserves quoted paths/compound values. Validate recognized numeric
+ranges before assignment; geometry edits invalidate the current build
+through PreState. Durations are ps, lengths Angstrom, temperature K, and
+output intervals steps. dt and wall are informational branches rather
+than writable parameters. The boundary text is stored as supplied; it
+does not change the slab builder's lateral-periodic placement algorithm.
+```
+
+- Comment at line 204, before `if parts[0] == 'ff':`:
+
+```text
+special case: 'set ff' with no value
+```
+
+- Comment at lines 225 to 226, before `positive_ints = {`:
+
+```text
+Zero thermostat/fixed layers are unsupported by region indexing;
+zero gas molecules and zero-duration stages are supported cases.
+```
+
+- Comment at lines 284 to 285, before `if len(parts) == 4:`:
+
+```text
+nx/ny are in-plane repeats; nz is atomic layers. The builder
+subsequently checks orientation-dependent even-ny constraints.
+```
+
+- Comment at lines 327 to 328, before `progress_msg(`:
+
+```text
+Deliberately informational: preset dt stays in native units;
+there is no assignment or implicit conversion from this value.
+```
+
+### LammpsPreShell.complete_set
+
+- Docstring or bare string at line 425:
+
+```text
+Complete setting names and selected preset/surface/path values.
+
+This lightweight token split is for suggestions only; do_set owns the
+quote-aware parsing and actual validation.
+```
+
+- Comment at line 463, before `if len(tokens) >= 3:`:
+
+```text
+Value completion for specific keys
+```
+
+### LammpsPreShell.do_load
+
+- Docstring or bare string at line 484:
+
+```text
+Load an existing LAMMPS data file: load <filepath>
+
+Inspect header atom/type counts, box bounds, available masses, and the
+Atoms style comment. Quoted paths are supported. This is not a structure
+import: coordinates, selected preset, and build_result are unchanged.
+Reported style-based force-field detection is informational, not proof
+that the file contains the Fe/O species or a compatible potential.
+```
+
+- Comment at line 536, before `if info.get('atom_style') == 'charge':`:
+
+```text
+Report a workflow-specific hint, not a species mapping or state change.
+```
+
+### LammpsPreShell._parse_data_file
+
+- Docstring or bare string at line 596:
+
+```text
+Scan header metadata only, stopping at Atoms rather than reading atoms.
+
+This lightweight inspector is not a validating data reader: missing or
+malformed count fields can retain zero defaults, and tilt/PBC is not
+interpreted. The Masses section may have blank lines before its entries
+(the LAMMPS convention, and prep's own writer). A blank line after at
+least one entry, a comment line or the next section keyword ends it.
+Inline `# label` text is ignored. Never use this result to reconstruct
+coordinates or prove box support.
+```
+
+- Comment at line 632, before `in_masses = False`:
+
+```text
+A keyword or malformed line ends the section; fall through.
+```
+
+- Comment at line 661, before `if '# charge' in line:`:
+
+```text
+Detect atom_style from comment
+```
+
+- Comment at line 666, on `break`:
+
+```text
+Stop reading after Atoms header
+```
+
+### LammpsPreShell.complete_load
+
+- Docstring or bare string at line 670:
+
+```text
+Suggest data-file paths without opening or interpreting the files.
+```
+
+### LammpsPreShell.do_build
+
+- Docstring or bare string at line 678:
+
+```text
+Build the complete slab/regions/gas pipeline from current settings.
+
+``arg`` is presently ignored; this does not perform partial rebuilds.
+Invalidate any prior result before checking that a reaction layer and
+preset exist, then expose builder failure through the command flag.
+```
+
+- Comment at line 690, before `n_nve = s.nz - s.n_fixed_layers - s.n_thermostat_layers`:
+
+```text
+Validate before building
+```
+
+### LammpsPreShell.do_preview
+
+- Docstring or bare string at line 768:
+
+```text
+Alias show without building or writing: preview [ff|regions|hpc|output|files].
+```
+
+### LammpsPreShell.do_show
+
+- Docstring or bare string at line 772:
+
+```text
+Display a settings category; empty or unrecognized selectors show all.
+
+Views resolve preset defaults but do not validate a runnable simulation
+or regenerate coordinates. Built region values are shown when available.
+```
+
+### LammpsPreShell._show_all
+
+- Docstring or bare string at line 821:
+
+```text
+Summarize configured counts and ps/step timing, plus any built regions.
+
+Pre-build atom totals are estimates from layer repeats, not measurements
+from a generated data file.
+```
+
+### LammpsPreShell._show_ff
+
+- Docstring or bare string at line 858:
+
+```text
+Expose preset provenance, native units, species/spin labels, and outputs.
+```
+
+### LammpsPreShell._show_regions
+
+- Docstring or bare string at line 879:
+
+```text
+Show planned layer counts or built Angstrom boundaries and atom counts.
+
+Upper-zone counts refer to gas O atoms, not O2 molecules; displayed walls
+describe the initial protocol before the lower wall is removed.
+```
+
+### LammpsPreShell._show_hpc
+
+- Docstring or bare string at line 933:
+
+```text
+Display configured PBS resources without submitting or probing a cluster.
+
+The scratch row reflects state only; the current run template always
+stages through scratch regardless of that flag.
+```
+
+### LammpsPreShell._show_output
+
+- Docstring or bare string at line 952:
+
+```text
+Show effective step cadences and ACE's requested dense-dump ps window.
+
+The rendered protocol clamps that window to oxidation duration; this
+configuration view intentionally displays the requested value.
+```
+
+### LammpsPreShell._show_files
+
+- Docstring or bare string at line 975:
+
+```text
+List preset-specific output paths and existence, not content validity.
+```
+
+### LammpsPreShell.complete_show
+
+- Docstring or bare string at line 988:
+
+```text
+Offer view selectors shared by show and its preview completion alias.
+```
+
+### LammpsPreShell.do_write
+
+- Docstring or bare string at line 999:
+
+```text
+Write [all|data|regions|input|runscript|xyz] [quoted directory].
+
+Reject unknown targets before creating directories. Interactive callers
+may approve a missing build; batch callers fail rather than prompt.
+Writers validate signed geometry (except standalone XYZ), and existing
+output files may be overwritten. This command generates but never runs
+LAMMPS inputs or PBS jobs.
+```
+
+### LammpsPreShell.complete_write
+
+- Docstring or bare string at line 1085:
+
+```text
+Complete output targets first, then literal destination path prefixes.
+```
+
+### LammpsPreShell.do_matrix
+
+- Docstring or bare string at line 1101:
+
+```text
+Generate a temperature/O2 matrix of simulations.
+
+Usage:
+  matrix temps=300,500,800 o2=40,100,200
+  matrix temps=300,500,800 o2=40,100,200 output=./atlas/ace
+  matrix temps=300,800 o2=100     (single O2 count is fine)
+
+Creates directory structure:
+  <output>/o2_40/300K/  (data + input + regions + run.sh + xyz)
+  <output>/o2_40/500K/
+  ...
+
+Parse quoted key=value tokens, then stop on the first invalid combination
+or failed build/write instead of claiming a complete matrix. The same
+structure seed is reused for each build; temperature alone does not
+change initial coordinates. Changing O2 count moves the start of axis
+sampling in the random stream, so full molecular coordinates need not
+form nested gas configurations even when accepted centers share a prefix.
+State is intentionally left at the last attempted combination; completed
+directories are not rolled back if later generation fails.
+```
+
+- Comment at line 1124, before `self._require_matrix_recipe('matrix')`:
+
+```text
+Parse key=value pairs
+```
+
+- Comment at line 1173, before `s.n_o2 = n_o2`:
+
+```text
+Update state for this combination
+```
+
+- Comment at line 1178, before `result = build_all(s)`:
+
+```text
+Build
+```
+
+- Comment at line 1184, before `write_all(result, s, subdir)`:
+
+```text
+Write
+```
+
+### LammpsPreShell.do_reset
+
+- Docstring or bare string at line 1196:
+
+```text
+Reset settings to defaults; reset ff only reselects the current preset.
+
+Reselecting a preset does not clear separate timing/resource overrides;
+a full reset does clear overrides and the built structure.
+```
+
+### LammpsPreShell.do_quit
+
+- Docstring or bare string at line 1217:
+
+```text
+Return the cmd stop signal and mark hosted navigation as quit.
+
+Batch callers honor the same signal, so later commands are not executed.
+No generation, scheduler submission, or output cleanup happens on exit.
+```
+
+### LammpsPreShell.do_EOF
+
+- Docstring or bare string at line 1230:
+
+```text
+Translate Ctrl+D to the same quit signal used by explicit exit aliases.
+```
+
+### LammpsPreShell.emptyline
+
+- Docstring or bare string at line 1235:
+
+```text
+Ignore blank input rather than cmd.Cmd's default repeat-last behavior.
+```
+
+### LammpsPreShell.default
+
+- Docstring or bare string at line 1239:
+
+```text
+Flag unknown commands so batch automation cannot silently continue.
+```
+
+### LammpsPreShell.do_help
+
+- Docstring or bare string at line 1243:
+
+```text
+Use command docstrings for topics, or show the grouped command overview.
+
+Append hosted navigation help supplied by the shared mixin; the overview
+is display text only and never interpreted as shell commands.
+```
+
+## lammps_pre/display.py (now lammpkeeper/prep/display.py)
+
+### module level
+
+- Docstring or bare string at line 1:
+
+```text
+Terminal display helpers.
+
+Stage 2: the implementation moved to `lammpkeeper.common.display` (it was
+byte-identical in lammps_pre and lammps_post). This module is kept as a
+backward-compatible re-export so existing imports
+(`from lammps_pre.display import C, progress_msg, print_table, print_kv`)
+and the `python -m lammps_pre` / `lammps-pre.py` entry points keep working
+unchanged. The single source of truth now lives in
+lammpkeeper/common/display.py.
+
+Re-export the original objects rather than wrappers, preserving their terminal
+color handling and optional Rich behavior for legacy prep callers.
+```
+
+- Comment at line 16, on `from lammpkeeper.common.display import (`:
+
+```text
+noqa: F401
+```
+
+## lammps_pre/__main__.py (now lammpkeeper/prep/__main__.py)
+
+### module level
+
+- Docstring or bare string at line 1:
+
+```text
+Run ``python -m lammps_pre`` through the same CLI as the legacy launcher.
+
+The CLI raises SystemExit on noninteractive command failure, so this entry
+point does not need to translate a returned status code.
+```
+

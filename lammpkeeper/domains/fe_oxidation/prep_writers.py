@@ -2,7 +2,7 @@ import os
 import re
 
 from lammpkeeper import VERSION
-from lammps_pre.display import progress_msg, C
+from lammpkeeper.common.display import progress_msg, C
 from lammpkeeper.domains.fe_oxidation.prep_state import entry_of, family_of
 
 

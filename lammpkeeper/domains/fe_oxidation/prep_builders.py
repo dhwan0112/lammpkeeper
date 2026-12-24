@@ -16,7 +16,7 @@ from lammpkeeper.prep.placement import (
     PlacementRequest,
     place_molecules,
 )
-from lammps_pre.display import progress_msg, C
+from lammpkeeper.common.display import progress_msg, C
 
 
 @dataclass

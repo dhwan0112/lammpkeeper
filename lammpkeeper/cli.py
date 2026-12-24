@@ -98,7 +98,7 @@ def main(argv=None):
         return shell_main()
 
     if command == 'prep':
-        from lammps_pre.cli import main as prep_main
+        from lammpkeeper.prep.cli import main as prep_main
 
         return prep_main(rest)
 
