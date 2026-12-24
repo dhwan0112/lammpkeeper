@@ -27,3 +27,16 @@ New modules: `test_runner_baseexception`, `test_main_import_guard`, `test_exec_i
 - Item 4: `verify.sh` records `SKIP post - fixture missing` and exits 0 while `verify_refs.py` exits 2. Making it fail changes gating.
 - The evidence-directory SHA has no dirty-tree marker.
 - `tests/run.py` still does not check that executed modules equal `len(MODULES)`.
+
+## Layer 3 follow-up (2026-12-19)
+
+Planck layer 3 on the restacked tip `415af56` failed
+`test_same_second_runs_get_distinct_evidence_directories` in NumPy, native and
+`/verify-lkpr full`. planck runs from a `git archive` tarball, so
+`git rev-parse --short HEAD` prints nothing and `verify_refs.py` named the
+directory `20261219T024428--refs`. Commit `b0e46e6` uses the SHA only when it
+is 4 to 40 lowercase hex digits and `nogit` otherwise, the placeholder
+`verify.sh` writes. New test `test_evidence_directory_outside_git_is_named_nogit`
+failed first with `['20261218T120000--refs', '20261218T120000-2--refs']`.
+Layer 3 on `b0e46e6`: NumPy 1020 / 0 / 14, native 1033 / 0 / 1, all of
+`/verify-lkpr full` PASS.

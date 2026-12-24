@@ -26,4 +26,4 @@ Branch `fix/audit-d-prep-p3`, based on `fix/audit-e-tooling-p3`. Each item has a
 
 Kramers, fast suite on the code commits including the later-dropped D-11 commit: 1042 passed, 1 failed, 5 skipped. The failure, `test_session_metadata.test_info_reports_each_field_with_status_and_source`, passed when rerun alone on this branch and on `fix/audit-e-tooling-p3`, and in all three planck layer 3 runs; it is load-sensitive, not caused by these changes.
 
-Planck layer 3 (Python 3.12, NumPy 2.5.5, 1 thread per run): on 8579293 (with D-11) NumPy 1030 / 5 failed / 14 skipped, native 1043 / 5 / 1, all five failures from D-11 as above, `/verify-lkpr full` PASS (its tests set `PYTHONPATH`). The branch without D-11 is checked in `docs/waiting-for-user.md`.
+Planck layer 3 (Python 3.12, NumPy 2.5.5, 1 thread per run): on 8579293 (with D-11) NumPy 1030 / 5 failed / 14 skipped, native 1043 / 5 / 1, all five failures from D-11 as above, `/verify-lkpr full` PASS (its tests set `PYTHONPATH`). Without D-11 (16a1852): NumPy 1032 / 0 / 14, native 1045 / 0 / 1, `/verify-lkpr full` all PASS.
