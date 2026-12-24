@@ -1044,11 +1044,15 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   labels to `lammpkeeper/domains/fe_oxidation/`; old paths re-export. The grep is empty; goldens unchanged.
   See `docs/agent/GEN-4.md` and `GEN-4-moved-docstrings.md`.
 
-### GEN-5 · Generic molecule/bond tracking replaces O₂-specific detection — `open`
+### GEN-5 · Generic molecule/bond tracking replaces O₂-specific detection — `done on local branch gen/gen-5-molecules`
 - **Target:** `analysis.molecules`: pairs/molecules from per-pair cutoffs (periodic
   search, single pairing algorithm). O₂ dissociation becomes a preset
   (`species=('O','O'), cutoff=1.8`) in the domain pack. Builds on PHYS-3 and PHYS-5.
 - **Done when:** the presets reproduce PHYS-3/5 results, and an `A–B` diatomic test passes.
+- **Done (2026-12-18, local branch `gen/gen-5-molecules`):** `lammpkeeper/analysis/molecules.py`
+  (`find_pairs`, `analyze_pairs`, `find_molecules`, `analyze_molecules`); `detect_o2_dissociation` is a preset over
+  `analyze_pairs` and matches the frozen PHYS-3/5 implementation exactly on 1008 randomized periodic cases.
+  No shell command added. See `docs/agent/GEN-5.md`.
 
 ### GEN-6 · HPC site profiles — `deferred (maintainer: early-to-mid November 2026 or later)` (after HPC-1)
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the
