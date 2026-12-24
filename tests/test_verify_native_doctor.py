@@ -22,7 +22,7 @@ def _load():
 
 @contextlib.contextmanager
 def _parser_state(native, disabled):
-    import lammps_post.parsers as parsers
+    import lammpkeeper.post.parsers as parsers
 
     saved_native = parsers._native
     saved_env = os.environ.get('LKPR_NO_NATIVE')

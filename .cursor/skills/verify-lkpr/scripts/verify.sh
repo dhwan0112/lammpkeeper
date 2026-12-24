@@ -81,7 +81,7 @@ if ! {
     "$PY" -c "import $m; print('  ok  $m', getattr($m,'__version__',''))" 2>/dev/null \
       || echo "  MISSING $m"
   done
-  ls lammps_post/_dumpparse*.so >/dev/null 2>&1 && echo "  native parser: present" \
+  { ls lammpkeeper/post/_dumpparse*.so >/dev/null 2>&1 || ls lammps_post/_dumpparse*.so >/dev/null 2>&1; } && echo "  native parser: present" \
       || echo "  native parser: absent (NumPy fallback)"
   [ -f "$FIXTURE" ] && echo "  fixture: present" || echo "  fixture: MISSING"
   [ -f "$WATER_DIR/in.spce" ] && [ -f "$WATER_DIR/data.spce" ] && [ -f "$WATER_DIR/traj.dump" ] \

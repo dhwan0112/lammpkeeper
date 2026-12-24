@@ -586,9 +586,9 @@ def native_parser_line():
             'atom blocks use the NumPy path)'
         )
     try:
-        from lammps_post import parsers
+        from lammpkeeper.post import parsers
     except Exception as exc:
-        return f'  native parser: unknown (lammps_post.parsers failed to import: {exc})'
+        return f'  native parser: unknown (lammpkeeper.post.parsers failed to import: {exc})'
     native = getattr(parsers, '_native', None)
     if native is None:
         return (
