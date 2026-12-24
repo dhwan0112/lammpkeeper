@@ -508,6 +508,17 @@ class LocalJob:
                 'executable': None,
             }
             self._data['interpreter'] = _select_python(python, caller_cwd, self._env)
+            if self._data['interpreter']['executable'] == os.path.abspath(
+                sys.executable
+            ):
+                package_root = os.path.dirname(
+                    os.path.dirname(os.path.abspath(__file__))
+                )
+                inherited = self._env.get('PYTHONPATH')
+                self._env['PYTHONPATH'] = (
+                    package_root + os.pathsep + inherited if inherited else package_root
+                )
+                self._env['PYTHONSAFEPATH'] = '1'
         except _JobError as exc:
             self._finish(exc.state, {'code': exc.code, 'message': exc.message})
             return
