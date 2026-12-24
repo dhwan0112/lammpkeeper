@@ -268,3 +268,57 @@ bytes longer (ACE case A 8880 against 8871). Two runs, each in a fresh HOME and 
 temporary directory, gave the same hashes. Later steps reuse the set with
 `_prep_baseline.render(preset, case)` (returns role -> name, normalised sha256, raw
 size, mode) or `render_all()`, and must keep this test unchanged.
+
+### S1: force-field registry package (branch `gen/gen-7-s1-registry`)
+
+Based on `gen/gen-7-s0-baseline` (`e0c0779`). New code is not used by prep, post or
+the CLI, so BI is unaffected by construction (still run, see the commit message).
+
+Package `lammpkeeper/forcefields/`:
+
+- `schema.py`: field tables, `ForceFieldError(ValueError)` and `validate(data, source)`.
+  Every message starts with `<file>: <field>: ...`. Checked: unknown keys (also inside
+  `types`, `output`, `thermostat_damping`, `protocol_defaults`, `minimize`,
+  `site_defaults`), missing keys, `schema_version`, name/alias/short_name patterns,
+  `family`, `units`, `atom_style` (anything but `atomic` and `charge` is "not supported
+  by prep yet"), type ids 1..n, mass field versus units, positive finite numbers,
+  `charge_e` versus `atomic`, groups through `SpeciesMap.from_atom_types`,
+  `element_labels` targets, relative potential paths without `..`, placeholders
+  (`@slots@`, `@ntypes@`, `@files.<key>@`, `@@`), empty `pair_style`, `extra_lines`
+  sections, exactly one of `timestep_fs` and `timestep_native`.
+- `registry.py`: `ForceField` (validated, copy-on-read accessors), `Registry`,
+  `builtin_registry()`, `build_registry(ff_files=(), directories=None, environ=None)`,
+  `get`, `names`, `describe`, `load_file`, `load_text`, `env_directories`,
+  `canonical_json`. Built-ins are read with `importlib.resources.files(...)`.
+- `builtin/ace_feo.json`, `reaxff2010.json`, `reaxff2015.json`: today's `FF_PRESETS`
+  facts. Mapping used by the S1 test and to be used by the S2 view:
+
+| FF_PRESETS key | registry source |
+|---|---|
+| `label`, `reference` | `label`, `reference` |
+| `unit_system`, `atom_style`, `pair_style`, `rc` | `units`, `atom_style`, `pair_style`, `cutoff_angstrom` |
+| `potential_file` | `potential_files.main.name` |
+| `pair_coeff` | `pair_coeff_lines()[0]` (placeholders resolved) |
+| `dt`, `dt_display_fs` | `timestep_native()`, `timestep_fs` |
+| `T_damp`, `T_damp_display_fs` | `damping_native()`, `thermostat_damping.fs` |
+| `atom_types`, `masses` | `type_labels()`, `masses()` |
+| `has_spin`, `has_qeq` | `family == 'ace'`, `family == 'reaxff'` |
+| `dump_fields` | `output.dump_fields` |
+| `thermo_fields`, `thermo_interval`, `dump_interval`, `eq_ps`, `ox_ps`, `spin_ps` | `protocol_defaults.<same>` |
+| `min_etol`, `min_ftol`, `min_maxiter`, `min_maxeval` | `protocol_defaults.minimize.etol/ftol/maxiter/maxeval` |
+| `ncpus`, `memory_gb`, `walltime_hr`, `nproc_x`, `nproc_y` | `site_defaults.<same>`; a missing key is `None` |
+
+Other entry methods for S3 and later: `slots()`, `group_type_ids(symbol)` (a group or
+label named `symbol`, else the `element_labels` target), `type_of_element(symbol)`
+(single type of the `element_labels` target or of a label equal to the symbol),
+`species_map()`, `charges_e()`, `extra_lines`, `potential_files`, `sha256()`.
+
+Measured: `0.25/1000 == 0.00025` and `100.0/1000 == 0.1` exactly, so no entry needs
+`timestep_native`; the ReaxFF damping is 25.0 fs (100 dt, display value). The ADR's argon
+example has no `reference` and no `output`, so both are optional (decisions.tsv).
+Shipping proof: a wheel built with the system setuptools 78.1.1 lists
+`lammpkeeper/forcefields/builtin/*.json`; the unzipped wheel on `sys.path` with
+`python -I` finds the entries and gives the same hash as the tree
+(`f7e3f1556330...` for `ace`); the test also copies the tree to a temporary directory,
+loads from there, then deletes `builtin/` and expects `ForceFieldError`.
+
