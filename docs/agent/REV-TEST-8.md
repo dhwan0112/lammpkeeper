@@ -54,7 +54,11 @@ Fix (test only):
 
 - `tests/test_job_signals.py` starts the job script with SIGINT and SIGTERM
   reset to `SIG_DFL` in the child (`preexec_fn`, as `test_jobs` does for
-  `lkpr run` since REV-TEST-3). That is how PBS starts a job.
+  `lkpr run` since REV-TEST-3). This is the disposition a batch system is
+  expected to give a job script; it was not checked on the PBS nodes (no
+  measurement of a PBS job's `SigIgn` exists for this item), so it is an
+  assumption, not a measured fact. The commit body of `2ed4627` states it as
+  fact; this paragraph corrects it.
 - The two Rust tests reset an inherited `SIG_IGN` of SIGINT to `SIG_DFL` in the
   test process (`interrupts_reach_children`), which gives the fake backends the
   disposition the binary gives real ones. A SIGINT handler that is already
@@ -179,6 +183,34 @@ the post-signal wait. When it is fixed, the single-sleep stub above makes a
 much stronger regression test than the current 500-sleep stub, which is kept
 unchanged here so that these tests neither hide nor amplify the hang.
 
+## SIGTERM tests do not check forwarding (older than this item, not fixed)
+
+Found in review of this branch. `test_job_signals._signalled_job` sends its
+signal with `os.killpg` to the whole session, so the `mpirun` stub receives
+SIGTERM directly and runs its own trap whether or not the job script forwards
+it. The SIGTERM tests (`test_walltime_term_stops_the_solver_and_archives_its_results`,
+`test_run_log_keeps_the_lines_written_after_the_signal`,
+`test_solver_that_finishes_cleanly_after_the_signal_keeps_success`) therefore
+still pass when `forward_signal` no longer sends TERM to the solver. Only
+`test_interrupt_stops_the_solver_with_term` depends on forwarding, because the
+stub, started in the background by a non-interactive bash, has SIGINT ignored.
+Measured on kramers in a throwaway copy of this branch with the forwarding
+line of `forward_signal` replaced by `:`, with the runner's SIGINT ignored and
+at its default: the three TERM tests pass (0.1 to 0.4 s) and the INT test fails
+on its assertion (13.0 s and 13.7 s). The review saw the TERM test pass under
+the same mutation on the base `c627bed` as well, so the gap is older than this
+branch, which leaves every assertion in place.
+
+Not fixed here: a walltime kill or `qdel` on PBS is expected to send SIGTERM
+to every process of the job, not only to the script (inferred from how PBS
+describes job deletion; not checked on the PBS nodes), so the group signal is
+the case the tests should keep. A test that signals only the script's pid
+would check forwarding, but it reaches the same `wait` loop as the
+[job script hang](#job-script-hang-after-sigterm-not-fixed), so until that is
+fixed it would be a flaky test. Proposed for the maintainer together with the
+hang item: after the wait loop is fixed, add a TERM test that signals only the
+job script and asserts `solver-got-term`.
+
 ## Stress verification on planck
 
 Setup (measured 2026-12-24/25): planck, 96 logical CPUs, bash 5.0.17. Each run
@@ -198,6 +230,18 @@ and SIGQUIT ignored as in the hook. The four runs used separate CPU sets
 | fix | default | 5 of 5 | 5 of 5 |
 | fix | ignored | 4 of 5 (one: `test_run_log_keeps_the_lines_written_after_the_signal`, `TimeoutExpired` after 60 s, the job script hang) | 5 of 5 |
 
+After the bounds of the two `tui::client` cancel tests were changed from
+`INTERRUPT_GRACE` to `INTERRUPT_GRACE / 2` (measured 2026-12-25, same planck
+setup: 4 pinned CPUs with 12 busy loops each, two CPU sets, a `git archive` of
+the tip): `cargo test` of `lkpr-rs` passed 10 of 10 with SIGINT at its default
+and 10 of 10 with SIGINT and SIGQUIT ignored (38 unit and 20 CLI tests each).
+To measure the margin, a copy with both bounds set to `Duration::ZERO` ran only
+the two tests 20 times per setting, so each failed on the elapsed assertion
+after every other check had passed and printed its time. Run test (cancel sent
+at 0.6 s): 0.633 to 0.665 s with SIGINT at its default, 0.635 to 0.663 s with
+it ignored. Probe test: 0.043 to 0.069 s and 0.043 to 0.082 s. The 5 s bound
+is about 7 times the slowest run test and 60 times the slowest probe.
+
 A full fast `tests/run.py` on the base under the same stress: 1230 / 0 / 20
 with SIGINT at its default, 1229 / 1 / 20 with SIGINT ignored (the one failure
 is `test_interrupt_stops_the_solver_with_term`); `cargo test` 38 + 20 passed
@@ -215,10 +259,16 @@ settings, where the base failed the two cancel tests with SIGINT ignored.
 
 ## What was searched
 
-Every `timeout=`, `sleep`, `join(timeout=...)`, `recv_timeout`, monotonic
-deadline and elapsed assertion in `tests/*.py`, `rust/lkpr-rs/src/**` and
-`rust/lkpr-rs/tests/cli.rs` was listed and classified as a hang guard (may be
-raised) or a feature bound (kept). `native/` has no timed tests.
+The `timeout=`, `sleep`, `join(timeout=...)`, `recv_timeout`, monotonic
+deadline and elapsed assertions in `tests/*.py`, `rust/lkpr-rs/src/**` and
+`rust/lkpr-rs/tests/cli.rs` were listed and classified as a hang guard (may be
+raised) or a feature bound (kept). `native/` has no timed tests. The first
+version of this list missed `test_engine` and `test_native_build_script`;
+review found them with a grep over `tests/*.py` for `timeout=`, `time.sleep`,
+`join(timeout`, `monotonic()`, `signal.`, `SIGINT` and `killpg`, and they are
+added below. That grep names no other module that this section leaves out,
+except `test_cell_validation`, which matches only on the word "signal" in a
+comment and has no timing.
 
 Changed: see causes 1 to 3.
 
@@ -244,6 +294,12 @@ Checked and kept, Python:
 - `test_audit_parsers.test_audit_abandoned_shared_iterator_and_changed_source`,
   `join(timeout=2)`: detects a deadlocked shared pass over eight two-atom
   frames, which takes milliseconds; kept.
+- `test_engine` (`join(timeout=120)` of the four consumer threads, followed by
+  `assert not any(t.is_alive() ...)`, "shared pass deadlocked"): a hang guard
+  over a shared pass of a small fixture that takes milliseconds; kept.
+- `test_native_build_script` (`timeout=60` around `bash native/build.sh` with a
+  shell-only fake `cargo` on `PATH`): a hang guard; the build does no real
+  compilation; kept.
 - `test_jobs`: the startup waits (2, 5 and 10 s) and the feature bounds made
   load-tolerant in REV-TEST-2 (`DRAIN_WAIT <= elapsed < DRAIN_WAIT + 5`,
   `timeout <= elapsed < bound`); passed in all three hook tries and under the
