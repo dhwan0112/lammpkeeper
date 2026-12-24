@@ -1098,8 +1098,10 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
 - **Done when:** the `nus-pbs` output is byte-identical to today's script (after the
   HPC-1 fix), and the `slurm-generic` and `local` outputs pass `bash -n` and the
   stubbed failure-injection test.
+- **Also (2026-12-24, AUDIT D-9):** the hard-coded gcc-9.2.0 paths and the quiet
+  module and binary fallbacks of `run.sh` are fixed here, not before.
 
-### GEN-7 · Generic prep: structure sources and molecule placement — `open — ADR-0006 proposed (branch gen/gen-7-adr), waiting for the maintainer`
+### GEN-7 · Generic prep: structure sources and molecule placement — `in progress — ADR-0006 accepted 2026-12-24; steps S0 to S8 of docs/agent/GEN-7.md section 6`
 - **Target:** structure from an ASE builder / CIF / existing data file. Optional
   placement of N molecules of user-given species in a region. FF registry entries
   are data (units, atom_style, pair lines, element order, dt, masses), so a new FF

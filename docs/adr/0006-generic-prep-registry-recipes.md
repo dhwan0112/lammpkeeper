@@ -1,6 +1,8 @@
 # ADR-0006: Generic prep: force-field registry, structure sources, molecule placement and recipes
 
-- **Status:** proposed
+- **Status:** accepted (2026-12-24, maintainer approval "둘 다 이대로 진행", 12:54 KST, to the
+  question "GEN-7 설계(ADR-0006)를 승인하고, 나머지 질문은 권장안대로 합니다"; open
+  questions 1 to 8 answered with the recommended option, see the end of this record)
 - **Date:** 2026-12-18
 - **Deciders:** 김동환 (maintainer). Agents may draft; only the maintainer accepts.
 - **Backlog:** GEN-7 (touches GEN-6 boundary, GEN-4 and GEN-9 package moves, GEN-8 reuse)
@@ -475,6 +477,8 @@ Nothing moves now. Choices made to ease a later move (`docs/agent/PARENT-REPOSIT
 
 ## Open questions for the maintainer
 
+Answered on 2026-12-24 with the recommended option for each (section "Answers" below).
+
 1. Accept ADR-0006, including creating `lammpkeeper/forcefields/`, `lammpkeeper/prep/`
    and `lammpkeeper/domains/fe_oxidation/` during GEN-7 (with `lammps_pre` shims)?
    Recommended: yes; coordinate the shared `domains/` package marker with GEN-4.
@@ -491,3 +495,18 @@ Nothing moves now. Choices made to ease a later move (`docs/agent/PARENT-REPOSIT
    fcc = 864 atoms, ε 0.0103 eV, σ 3.405 Å) or `lj` reduced units?
 8. Who runs the real-LAMMPS check of the argon input and where? Recommended: you, on
    planck or dirac, `lmp -in` for a few thousand steps (seconds, one core).
+
+## Answers (2026-12-24)
+
+The maintainer accepted this ADR and the recommended answer to each question.
+
+| # | Answer | What follows |
+|---|---|---|
+| 1 | Accepted, including `lammpkeeper/forcefields/`, `lammpkeeper/prep/` and `lammpkeeper/domains/fe_oxidation/` with `lammps_pre` shims | GEN-7 steps S0 to S8 (`docs/agent/GEN-7.md` section 6); `domains/` is shared with GEN-4, which landed first |
+| 2 | Lookup and no-shadowing as written (`--ff-file`, `LKPR_FF_PATH`, no implicit scan) | S1 and S6 |
+| 3 | HDNNP waits; GEN-7 is done without it | Stays open: needs the maintainer's n2p2 reference input (`docs/waiting-for-user.md`) |
+| 4 | Only `atomic` and `charge` atom styles in GEN-7 | Other styles raise "not supported by prep yet" |
+| 5 | Orthogonal-only writers in GEN-7 | Triclinic sources raise `StructureError` |
+| 6 | `lkpr-run.json` only with `--manifest` | S7, off by default; the default output file set is unchanged |
+| 7 | LJ argon in `metal` units, 6x6x6 fcc (864 atoms), epsilon 0.0103 eV, sigma 3.405 A | S8 example and tests |
+| 8 | The maintainer runs the real-LAMMPS check of the argon input on planck or dirac | GEN-7 is not marked done until that run is reported; an agent smoke run on planck is evidence only |
