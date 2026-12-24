@@ -79,11 +79,16 @@ as a trapped signal arrives, so the SIGINT is acted on wherever it lands, and
 the 100-fork loop is gone. The sleep writes to `/dev/null` so that it cannot
 hold the backend's pipes.
 
-Assertions: unchanged except the two elapsed bounds. They were 8 s and 5 s, a
-mix of "the feature fired" and "the machine was fast enough". They are now
-`backend::INTERRUPT_GRACE`, the feature bound: a cancel that is not acted on is
-forced at that grace and cannot finish before it. The probe test also asserts
-that its error is not `supervisor_unresponsive`, which names the forced path
+Assertions: unchanged except the two elapsed bounds, which were 8 s (run) and
+5 s (probe). Both are now `backend::INTERRUPT_GRACE / 2` (5 s). A first
+version of this branch set them to `INTERRUPT_GRACE` itself; review showed that
+this no longer checks cancel latency, because a cancel acted on late but before
+the force passed. Measured on kramers with the poll interval of the supervisor
+in `backend.rs` raised as a mutation: at 4500 ms the run test takes 9.0 s and
+now fails (it passed with the grace bound), at 6000 ms both tests fail (12.0 s
+and 6.0 s). With the new fakes the cancel itself is immediate, so half the grace
+is a latency bound and not a load allowance. The probe test also asserts that
+its error is not `supervisor_unresponsive`, which names the forced path
 directly.
 
 ## Cause 3: matplotlib rebuilt its font cache in every fresh-HOME child (load)

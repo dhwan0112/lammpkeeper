@@ -16,7 +16,7 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 ### Pre-push tests no longer depend on an inherited SIGINT or a cold font cache (REV-TEST-8)
 
-- `test_job_signals` starts the job script with SIGINT and SIGTERM at their defaults, and the `lkpr-rs` TUI client cancel tests reset an inherited ignored SIGINT, so a test runner started as a background job (SIGINT ignored) no longer fails them. The cancel fakes wait on one interruptible sleep instead of a loop of short sleeps, which bash could leave running after a SIGINT, and their elapsed bounds are `INTERRUPT_GRACE`.
+- `test_job_signals` starts the job script with SIGINT and SIGTERM at their defaults, and the `lkpr-rs` TUI client cancel tests reset an inherited ignored SIGINT, so a test runner started as a background job (SIGINT ignored) no longer fails them. The cancel fakes wait on one interruptible sleep instead of a loop of short sleeps, which bash could leave running after a SIGINT, and their elapsed bounds are half of `INTERRUPT_GRACE` (5 s; the probe test's old bound, the run test's was 8 s).
 - Post CLI children that get a fresh HOME share the test process's matplotlib font cache (`tests/_util.shared_matplotlib_cache`), so they no longer rebuild it under their timeout; the 30 s timeouts of the two charge CLI tests and the legacy `show` batch test are 120 s.
 - Test-only; no product code changed. Found and not fixed: the generated job script can hang in its final `wait` when the solver exits while the SIGTERM trap runs (seen with bash 5.3.9 on kramers and, under CPU stress, with bash 5.0.17 on planck); details and a reproduction in `docs/agent/REV-TEST-8.md`.
 

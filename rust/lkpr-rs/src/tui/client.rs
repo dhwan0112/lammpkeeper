@@ -657,7 +657,7 @@ mod tests {
         let (value, _) = result.as_ref().unwrap();
         assert_eq!(value["state"], "cancelled", "{value}");
         assert!(
-            started.elapsed() < backend::INTERRUPT_GRACE,
+            started.elapsed() < backend::INTERRUPT_GRACE / 2,
             "{:?}",
             started.elapsed()
         );
@@ -771,7 +771,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(
-            started.elapsed() < backend::INTERRUPT_GRACE,
+            started.elapsed() < backend::INTERRUPT_GRACE / 2,
             "{:?}",
             started.elapsed()
         );
