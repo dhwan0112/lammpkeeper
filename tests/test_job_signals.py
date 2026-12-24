@@ -14,6 +14,7 @@ from lammps_pre.templates import RESTART_INTERVAL_PS, render_input_script
 from lammps_pre.writers import get_filenames
 
 REPEATS = 50
+PAST_STARTUP_DELAY = 1.0
 SLEEP_LOOP = (
     'printf "solver-started\\n" >> "$TEST_EVENTS"\n'
     'for _ in $(seq 1 500); do sleep 0.02; done\n'
@@ -45,6 +46,7 @@ def _signalled_job(
     signal_number=signal.SIGTERM,
     solver_body=SLEEP_LOOP,
     script_only=False,
+    signal_delay=0.0,
 ):
     with tempfile.TemporaryDirectory(prefix='lkpr_signal_') as tmp:
         root = Path(tmp)
@@ -102,6 +104,7 @@ def _signalled_job(
         )
         try:
             assert _wait_for(events, 'solver-started\n'), 'solver stub never started'
+            time.sleep(signal_delay)
             if script_only:
                 os.kill(process.pid, signal_number)
             else:
@@ -145,7 +148,7 @@ def _names(directory):
     return {path.name for path in directory.iterdir()}
 
 
-def _assert_term_archived(job, context=''):
+def _assert_term_archived(job, context='', signal_name='TERM'):
     message = context + job.output
     assert 'solver-got-term\n' in job.events, message
     assert 'solver-finished-unsignalled' not in job.events, message
@@ -156,7 +159,7 @@ def _assert_term_archived(job, context=''):
     assert (job.archive / 'restart_ace_300K.a').read_text() == 'restart a\n', message
     assert _names(job.archive) == job.inputs | OUTPUTS | {'.lkpr-claim'}, message
     assert not job.scratch.exists(), message
-    assert 'Interrupted by SIGTERM' in job.output, message
+    assert f'Interrupted by SIG{signal_name}' in job.output, message
     assert 'Failed: results copied to' in job.output, message
 
 
@@ -190,6 +193,27 @@ def test_term_sent_only_to_the_job_script_is_forwarded_to_the_solver():
         STOP_WITH_TERM, solver_body=SINGLE_SLEEP, script_only=True
     ) as job:
         _assert_term_archived(job)
+
+
+def test_term_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap():
+    with _signalled_job(
+        STOP_WITH_TERM,
+        solver_body=SINGLE_SLEEP,
+        script_only=True,
+        signal_delay=PAST_STARTUP_DELAY,
+    ) as job:
+        _assert_term_archived(job)
+
+
+def test_interrupt_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap():
+    with _signalled_job(
+        STOP_WITH_TERM,
+        signal.SIGINT,
+        solver_body=SINGLE_SLEEP,
+        script_only=True,
+        signal_delay=PAST_STARTUP_DELAY,
+    ) as job:
+        _assert_term_archived(job, signal_name='INT')
 
 
 def test_term_that_stops_the_solver_at_once_never_leaves_the_job_script_waiting():
