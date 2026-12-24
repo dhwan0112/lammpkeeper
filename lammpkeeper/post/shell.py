@@ -3900,7 +3900,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
     @staticmethod
     def _export_columns(what, data):
         columns = {
-            k: v for k, v in data.items() if isinstance(v, np.ndarray) and v.ndim == 1
+            k: v
+            for k, v in data.items()
+            if isinstance(v, np.ndarray) and v.ndim == 1 and k != 'empty'
         }
         if not columns:
             raise ValueError(f"Cached result '{what}' has no 1-D array data to export")
@@ -4054,6 +4056,8 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
             lines.append(f"\n--- {key} ---")
             if isinstance(data, dict):
                 for k, v in data.items():
+                    if k == 'empty':
+                        continue
                     if isinstance(v, np.ndarray):
                         lines.append(
                             f"  {k}: min={v.min():.4g}, max={v.max():.4g}, mean={v.mean():.4g}"

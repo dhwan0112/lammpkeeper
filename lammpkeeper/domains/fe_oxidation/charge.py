@@ -73,6 +73,7 @@ def analyze_charge_evolution(
         'n_total_fe': n_fe,
         'frac_oxidized': frac_ox,
         'q_thr': float(q_thr),
+        'empty': n_fe == 0,
     }
 
 
@@ -157,7 +158,7 @@ def compute_or(
         return None
 
     fe_types = _type_ids(fe_type, 'fe_type')
-    time, vals = [], []
+    time, vals, empty = [], [], []
     for fr in frames:
         if z_range is not None:
             _guard_slab_frame(fr, 'Oxidation rate z restriction')
@@ -171,5 +172,11 @@ def compute_or(
         _require_finite_charges(qs, fr, 'Oxidation rate')
         time.append(fr['timestep'] * dt_fs / 1000)
         vals.append(np.sum(qs > q_thr) / len(qs) if len(qs) > 0 else 0)
+        empty.append(len(qs) == 0)
 
-    return {'time': np.array(time), 'or': np.array(vals), 'q_thr': float(q_thr)}
+    return {
+        'time': np.array(time),
+        'or': np.array(vals),
+        'q_thr': float(q_thr),
+        'empty': np.array(empty, dtype=bool),
+    }

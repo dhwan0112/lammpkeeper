@@ -53,6 +53,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 - The `lkpr` job child (EXEC-2) used to put its working directory first on `sys.path`, so a `json.py` or `numpy/` in the run directory replaced the library module. When the child runs the parent's own interpreter (`sys.executable`), the job now sets `PYTHONSAFEPATH=1` and puts the parent's package root first on the child's `PYTHONPATH` (existing entries follow), so the child still imports the `lammpkeeper` of the parent, also from an uninstalled checkout. On Python 3.9 and 3.10, which ignore `PYTHONSAFEPATH`, `python -m lammpkeeper` drops the working-directory entry when that variable is set. A different interpreter (explicit `python=` or `LKPR_PYTHON`) keeps its environment unchanged. No result changes.
 
+### Empty selections are flagged in charge, OR, OAR and penetration results (REV-ANALYSIS-15)
+
+- `analyze_charge_evolution`, `compute_or`, `compute_oar` and `analyze_penetration` return an extra boolean array `empty` (True for frames whose Fe or O selection was empty). Existing keys and values are unchanged: charge, OR and OAR still give 0.0 and `o_min_z` still gives NaN for such frames. `export csv`, `export latex` and `export summary` do not include the new key, so exported files are identical.
+
 ### wrap_positions leaves non-periodic coordinates untouched (REV-GEOM-2)
 
 - `core.geometry.wrap_positions` copies the components of non-periodic axes verbatim in orthogonal cells (they were re-derived through fractional coordinates and could change at the 1e-15 relative level). Periodic axes and tilted cells wrap as before. The function has no production caller, so no analysis output changes.
