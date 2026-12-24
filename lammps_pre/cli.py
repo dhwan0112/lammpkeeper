@@ -153,6 +153,17 @@ def main(argv=None):
                 f"{', '.join(rejected)} apply to the fe_oxidation recipe only "
                 f'(recipe {recipe.name})'
             )
+    if recipe is not None and not getattr(recipe, 'uses_state', True):
+        rejected = [
+            flag
+            for flag, value in quick.items()
+            if value is not None and flag not in ('--ff', '--o2', '--matrix')
+        ]
+        if rejected:
+            parser.error(
+                f"{', '.join(rejected)} apply to the fe_oxidation recipe only "
+                f'(recipe {recipe.name}); set them in the config file'
+            )
 
     # Lazy import
     from lammps_pre.shell import LammpsPreShell

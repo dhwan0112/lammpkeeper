@@ -532,28 +532,32 @@ print "========== ${{label}} Complete =========="
 """
 
 
-def render_run_script(build, state):
+def render_run_script(
+    build, state, names=None, required=None, lammps_vars=None, job_name=None
+):
     s = state
     entry = _entry(s)
-    names = get_filenames(s)
+    names = get_filenames(s) if names is None else names
     ncpus = s.get_ncpus()
     if s.has_spin:
         s.get_processor_grid()
     mem = s.get_memory_gb()
     wt = s.get_walltime_hr()
-    job_name = s.get_job_name()
+    job_name = s.get_job_name() if job_name is None else job_name
 
-    required = [names['data'], names['regions']]
-    required.extend(item['name'] for item in entry.potential_files.values())
+    if required is None:
+        required = [names['data'], names['regions']]
+        required.extend(item['name'] for item in entry.potential_files.values())
     required_str = ' '.join(required)
 
-    version = _reaxff_version(entry)
-    if entry.family == 'ace':
-        lammps_vars = f'-var T {s.temperature} -var SEED {s.velocity_seed}'
-    elif entry.family == 'reaxff' and version is not None:
-        lammps_vars = f'-var T {s.temperature} -var FF {version}'
-    else:
-        lammps_vars = f'-var T {s.temperature}'
+    if lammps_vars is None:
+        version = _reaxff_version(entry)
+        if entry.family == 'ace':
+            lammps_vars = f'-var T {s.temperature} -var SEED {s.velocity_seed}'
+        elif entry.family == 'reaxff' and version is not None:
+            lammps_vars = f'-var T {s.temperature} -var FF {version}'
+        else:
+            lammps_vars = f'-var T {s.temperature}'
 
     modules_str = ' '.join(s.modules)
 

@@ -34,7 +34,10 @@ class Recipe(Protocol):
     def manifest_system(self, build, params, ff): ...
 
 
-BUILTIN_MODULES = {'fe_oxidation': 'lammpkeeper.domains.fe_oxidation.prep_recipe'}
+BUILTIN_MODULES = {
+    'fe_oxidation': 'lammpkeeper.domains.fe_oxidation.prep_recipe',
+    'generic_md': 'lammpkeeper.prep.recipes.generic_md',
+}
 _REGISTERED = {}
 
 

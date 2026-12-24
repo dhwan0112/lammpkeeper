@@ -12,6 +12,12 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### New recipe `generic_md` (GEN-7 S8)
+
+- **Added (additive):** `lammps-pre --recipe generic_md --config FILE` builds any structure source (ASE builder, CIF file or LAMMPS data file), optionally places molecules, binds the species to a registry force field and writes `lammps.data`, `md.in`, `run.sh` and `structure.xyz` for a protocol of minimise, optional `velocity create` and NVT or NVE stages with lengths in steps. It has no walls, regions or Fe-O names, takes any LAMMPS-valid `boundary`, and supports the `atomic` and `charge` atom styles and orthogonal boxes. Config keys: `structure`, `placement`, `protocol`, `boundary` (see `docs/recipes/generic_md.md`). Examples: `docs/examples/forcefields/lj_argon.json` and `docs/examples/argon_box.json` (LJ argon, 864 atoms).
+- **Limits:** its `run.sh` is the existing job script and so targets the NUS PBS site only until site profiles (GEN-6) exist; writing it prints a warning. The Fe-O quick flags `--temp`, `--slab`, `--surface`, `--boundary`, `--seed`, `--o2` and `--matrix` are rejected for it (they belong to `fe_oxidation`). Not yet checked with a real LAMMPS run (maintainer's check pending).
+- **Internal:** recipes gain `uses_state`; `render_run_script` accepts optional `names`, `required`, `lammps_vars` and `job_name` (defaults give the old bytes).
+
 ### Optional run manifest `lkpr-run.json` (GEN-7 S7)
 
 - **Added (additive, off by default):** `lammps-pre --manifest` (shell: `set manifest on|off`) writes `lkpr-run.json` next to the files of `--write` / `write all`. It carries `schema_version`, `species_groups` (the force field's `groups`), `domain`, `system` (recipe, builder, seed, placement list, recipe parameters) and `provenance` (lkpr version, commit and tree state when available, force-field name, family and entry SHA-256, seeds, SHA-256 of every generated file). No unit, boundary, pair or timestep value is copied into it. Post loads it with `load manifest`; a changed generated file is reported as a hash mismatch. Without the flag the output file set is unchanged, and `--manifest` cannot be combined with `--matrix`.

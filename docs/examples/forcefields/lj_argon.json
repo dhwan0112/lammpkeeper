@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "name": "lj_argon",
+  "family": "generic",
+  "label": "LJ argon",
+  "short_name": "ar",
+  "units": "metal",
+  "atom_style": "atomic",
+  "types": [{"type": 1, "label": "Ar", "slot": "Ar", "mass_amu": 39.948}],
+  "pair_style": "lj/cut 8.5",
+  "pair_coeff": ["1 1 0.0103 3.405"],
+  "timestep_fs": 5.0,
+  "thermostat_damping": {"expr": "100.0*${dt}", "fs": 500.0},
+  "cutoff_angstrom": 8.5,
+  "output": {"dump_fields": "id type element x y z vx vy vz", "dump_element": true},
+  "site_defaults": {"ncpus": 1, "memory_gb": 4, "walltime_hr": 1}
+}

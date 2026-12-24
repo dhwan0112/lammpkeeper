@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "recipe": "generic_md",
+  "forcefield": "lj_argon",
+  "ff_files": ["forcefields/lj_argon.json"],
+  "structure": {
+    "source": "ase",
+    "builder": "bulk",
+    "symbol": "Ar",
+    "kwargs": {"crystalstructure": "fcc", "a": 5.26, "cubic": true},
+    "size": [6, 6, 6],
+    "pbc": [true, true, true]
+  },
+  "placement": [],
+  "protocol": {
+    "temperature_K": 90,
+    "minimize": true,
+    "stages": [
+      {"ensemble": "nvt", "steps": 5000},
+      {"ensemble": "nve", "steps": 10000}
+    ]
+  },
+  "boundary": "p p p"
+}
