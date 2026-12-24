@@ -44,6 +44,7 @@ def compute_oar(frames, col_idx, z_surf, dt_fs=0.25, o_type=2):
         'oar': np.array(oar),
         'n_absorbed': np.array(n_abs),
         'n_total': np.array(n_total),
+        'empty': np.array(n_total, dtype=int) == 0,
     }
 
 
@@ -102,6 +103,7 @@ def analyze_penetration(frames, col_idx, surface_z, dt_fs=1.0, o_type=2):
         'frac_adsorbed': frac_ads,
         'frac_near_surface': frac_near,
         'surface_z': surface_z,
+        'empty': n_total == 0,
     }
 
 
