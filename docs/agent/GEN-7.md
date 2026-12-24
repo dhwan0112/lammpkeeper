@@ -322,3 +322,37 @@ Shipping proof: a wheel built with the system setuptools 78.1.1 lists
 (`f7e3f1556330...` for `ace`); the test also copies the tree to a temporary directory,
 loads from there, then deletes `builtin/` and expects `ForceFieldError`.
 
+### S2: FF_PRESETS and set_ff read the registry (branch `gen/gen-7-s2-presets-view`)
+
+Based on S1. `lammps_pre/state.py` no longer holds the preset literal:
+`FF_ENTRIES = {name: builtin_registry().get(name)}` and `FF_PRESETS = {name:
+_preset_from_entry(entry)}` for `LEGACY_PRESET_NAMES = ('ace', 'reaxff2010',
+'reaxff2015')`, in the old key order and with the old value types (the frozen literal
+in `test_prep_baseline` still passes unchanged, including `type(...)` checks in the new
+test). The mapping is the table in the S1 entry above.
+
+What callers rely on (grep of `lammps_pre`, `lammpkeeper`, `tests`): reads only.
+`PreState.ff` is the shared preset dict; `shell.py` and `writers.py` read keys;
+`test_species_session` and `test_prep_masses` read `FF_PRESETS[...]`; nobody mutates
+a preset or compares identity, but identity is kept anyway (`state.ff is FF_PRESETS[n]`,
+shared by all states), because the old docstring promised it. `set_ff` also stores the
+registry entry (`state.ff_entry`, `FF_ENTRIES`) for S3. The old `set_ff` docstring is
+removed with the lines it described; its content was: "Select a case-insensitive preset
+without changing geometry or overrides. Return False for unknown names without changing
+the active preset. The selected dictionary is shared with FF_PRESETS rather than
+deep-copied." Comments removed together with the replaced literal: (1) "This is the
+current Fe/O protocol table, including site resource defaults. Masses are amu for both
+supported unit styles. ACE's type-2 Mn potential slot is a second Fe spin state (same
+mass), while charge-style presets use Fe/O." (2) `dt` 0.00025 is ps (metal) = 0.25 fs;
+ReaxFF `dt` 0.25 and `T_damp` 25.0 are fs (T_damp = 100 dt); ACE `T_damp` 0.1 is ps =
+100 fs. (3) "'element' makes the trajectory self-describing: paired with `dump_modify ...
+element Fe Mn O` it records the spin convention in the file itself, so post reads the
+types back deterministically instead of inferring them from atom counts." (4) group
+headers "Simulation time defaults (ps)", "Minimization", "HPC defaults". All of this now
+lives in the entries' `reference`/ADR text and the schema, not in code.
+
+`set_ff` accepts only the three legacy keys: `set_ff('ace_feo')` is False as before,
+because the templates still dispatch on the legacy key (S6 widens `--ff`). The module
+constant `ACE_ELEMENTS` stays (unused by this module now; kept for importers).
+Checks: BI unchanged and passing; see the commit message for the module run.
+

@@ -9,7 +9,8 @@ timestep, and output fields when the user selects a force field.
 from numbers import Integral
 
 from lammps_pre import A_FE_BCC, O2_BOND_LENGTH
-from lammpkeeper.common.mapping import type_to_label, element_order
+from lammpkeeper.common.mapping import element_order
+from lammpkeeper.forcefields import builtin_registry
 
 # Element symbols in atom-type order, as LAMMPS wants them in `pair_coeff` and
 # `dump_modify ... element`. Sourced from the shared mapping so the convention
@@ -20,120 +21,55 @@ ACE_ELEMENTS = ' '.join(element_order('ace'))  # 'Fe Mn O'
 # Force Field Presets
 # ═══════════════════════════════════════════════════════════════
 
-# This is the current Fe/O protocol table, including site resource defaults.
-# Masses are amu for both supported unit styles. ACE's type-2 Mn potential slot
-# is a second Fe spin state (same mass), while charge-style presets use Fe/O.
-FF_PRESETS = {
-    'ace': {
-        'label': 'ACE',
-        'reference': 'Bienvenu et al., npj Comput. Mater. (2025) 11:81',
-        'unit_system': 'metal',
-        'atom_style': 'atomic',
-        'pair_style': 'pace product',
-        'potential_file': 'ACE_Fe-O.yace',
-        'pair_coeff': f'* * ACE_Fe-O.yace {ACE_ELEMENTS}',
-        'dt': 0.00025,  # ps (metal units) = 0.25 fs
-        'dt_display_fs': 0.25,
-        'T_damp': 0.1,  # ps = 100 fs
-        'T_damp_display_fs': 100.0,
-        'rc': 7.0,
-        'atom_types': type_to_label('ace'),
-        'masses': {1: 55.845, 2: 55.845, 3: 15.999},
-        'has_spin': True,
-        'has_qeq': False,
-        'thermo_interval': 50,
-        'dump_interval': 2000,
-        'thermo_fields': 'step c_temp_mobile pe ke etotal pxx pyy pzz c_o_z_min c_o_z_max',
-        # 'element' makes the trajectory self-describing: paired with
-        # `dump_modify ... element Fe Mn O` it records the spin convention in the
-        # file itself, so post reads the types back deterministically instead of
-        # inferring them from atom counts.
-        'dump_fields': 'id type element x y z vx vy vz',
-        # Simulation time defaults (ps)
-        'eq_ps': 100,
-        'ox_ps': 500,
-        'spin_ps': 20,
-        # Minimization
-        'min_etol': 1.0e-6,
-        'min_ftol': 1.0e-8,
-        'min_maxiter': 5000,
-        'min_maxeval': 50000,
-        # HPC defaults
-        'ncpus': 48,
-        'memory_gb': 96,
-        'walltime_hr': 120,
-        'nproc_x': 6,
-        'nproc_y': 8,
-    },
-    'reaxff2010': {
-        'label': 'ReaxFF-2010',
-        'reference': 'Aryanpour et al., J. Phys. Chem. A 114, 6298 (2010)',
-        'unit_system': 'real',
-        'atom_style': 'charge',
-        'pair_style': 'reaxff NULL safezone 3.0 mincap 200',
-        'potential_file': 'ffield.reax.Fe_O_C_H',
-        'pair_coeff': '* * ffield.reax.Fe_O_C_H Fe O',
-        'dt': 0.25,  # fs (real units)
-        'dt_display_fs': 0.25,
-        'T_damp': 25.0,  # fs (= 100 * dt)
-        'T_damp_display_fs': 25.0,
-        'rc': 5.0,
-        'atom_types': type_to_label('reaxff'),
-        'masses': {1: 55.845, 2: 15.999},
-        'has_spin': False,
-        'has_qeq': True,
-        'thermo_interval': 500,
-        'dump_interval': 1000,
-        'thermo_fields': 'step c_temp_mobile pe ke etotal press pxx pyy pzz c_o_z_min c_o_z_max',
-        'dump_fields': 'id type x y z vx vy vz q',
-        'eq_ps': 200,
-        'ox_ps': 200,
-        'spin_ps': 0,
-        'min_etol': 1.0e-4,
-        'min_ftol': 1.0e-6,
-        'min_maxiter': 2000,
-        'min_maxeval': 20000,
-        'ncpus': 24,
-        'memory_gb': 48,
-        'walltime_hr': 72,
-        'nproc_x': None,
-        'nproc_y': None,
-    },
-    'reaxff2015': {
-        'label': 'ReaxFF-2015',
-        'reference': 'Shin et al., ACS Catal. 5, 7226 (2015)',
-        'unit_system': 'real',
-        'atom_style': 'charge',
-        'pair_style': 'reaxff NULL safezone 3.0 mincap 200',
-        'potential_file': 'ffield.reax.Shin2015',
-        'pair_coeff': '* * ffield.reax.Shin2015 Fe O',
-        'dt': 0.25,
-        'dt_display_fs': 0.25,
-        'T_damp': 25.0,
-        'T_damp_display_fs': 25.0,
-        'rc': 5.0,
-        'atom_types': type_to_label('reaxff'),
-        'masses': {1: 55.845, 2: 15.999},
-        'has_spin': False,
-        'has_qeq': True,
-        'thermo_interval': 500,
-        'dump_interval': 1000,
-        'thermo_fields': 'step c_temp_mobile pe ke etotal press pxx pyy pzz c_o_z_min c_o_z_max',
-        'dump_fields': 'id type x y z vx vy vz q',
-        'eq_ps': 200,
-        'ox_ps': 200,
-        'spin_ps': 0,
-        'min_etol': 1.0e-4,
-        'min_ftol': 1.0e-6,
-        'min_maxiter': 2000,
-        'min_maxeval': 20000,
-        'ncpus': 24,
-        'memory_gb': 48,
-        'walltime_hr': 72,
-        'nproc_x': None,
-        'nproc_y': None,
-    },
-}
+LEGACY_PRESET_NAMES = ('ace', 'reaxff2010', 'reaxff2015')
+
+
+def _preset_from_entry(entry):
+    protocol = entry.protocol_defaults
+    minimize = protocol.get('minimize', {})
+    site = entry.site_defaults
+    potentials = entry.potential_files
+    pair_coeff = entry.pair_coeff_lines()
+    preset = {
+        'label': entry.label,
+        'reference': entry.reference,
+        'unit_system': entry.units,
+        'atom_style': entry.atom_style,
+        'pair_style': entry.pair_style,
+    }
+    if 'main' in potentials:
+        preset['potential_file'] = potentials['main']['name']
+    preset['pair_coeff'] = pair_coeff[0] if pair_coeff else ''
+    preset['dt'] = entry.timestep_native()
+    preset['dt_display_fs'] = entry.timestep_fs
+    preset['T_damp'] = entry.damping_native()
+    preset['T_damp_display_fs'] = entry.thermostat_damping['fs']
+    preset['rc'] = entry.cutoff_angstrom
+    preset['atom_types'] = entry.type_labels()
+    preset['masses'] = entry.masses()
+    preset['has_spin'] = entry.family == 'ace'
+    preset['has_qeq'] = entry.family == 'reaxff'
+    for key in ('thermo_interval', 'dump_interval', 'thermo_fields'):
+        if key in protocol:
+            preset[key] = protocol[key]
+    preset['dump_fields'] = entry.output['dump_fields']
+    for key in ('eq_ps', 'ox_ps', 'spin_ps'):
+        if key in protocol:
+            preset[key] = protocol[key]
+    for key in ('etol', 'ftol', 'maxiter', 'maxeval'):
+        if key in minimize:
+            preset[f'min_{key}'] = minimize[key]
+    for key in ('ncpus', 'memory_gb', 'walltime_hr'):
+        if key in site:
+            preset[key] = site[key]
+    preset['nproc_x'] = site.get('nproc_x')
+    preset['nproc_y'] = site.get('nproc_y')
+    return preset
+
+
+_BUILTIN_FF = builtin_registry()
+FF_ENTRIES = {name: _BUILTIN_FF.get(name) for name in LEGACY_PRESET_NAMES}
+FF_PRESETS = {name: _preset_from_entry(entry) for name, entry in FF_ENTRIES.items()}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -236,6 +172,7 @@ class PreState:
         # ── Force field (populated by set_ff) ──
         self.forcefield = None
         self._ff_preset = {}
+        self._ff_entry = None
 
         # ── Simulation ──
         self.temperature = 300
@@ -276,19 +213,19 @@ class PreState:
         self.set_ff('reaxff2010')
 
     def set_ff(self, ff_name):
-        """Select a case-insensitive preset without changing geometry or overrides.
-
-        Return False for unknown names without changing the active preset. The
-        selected dictionary is shared with FF_PRESETS rather than deep-copied.
-        """
         ff_name = ff_name.lower()
         if ff_name not in FF_PRESETS:
             return False
         self.forcefield = ff_name
         self._ff_preset = FF_PRESETS[ff_name]
+        self._ff_entry = FF_ENTRIES[ff_name]
         return True
 
     # ── Convenience accessors (preset with user override) ──
+
+    @property
+    def ff_entry(self):
+        return self._ff_entry
 
     @property
     def ff(self):
