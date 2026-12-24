@@ -450,6 +450,12 @@ main is `c845ef2` (PR #74).
 - **Untriaged, no rows yet:** `AUDIT-20261104.md` P2 B-1, B-2, C-2, D-1, D-2 (D-1/D-2 under the §8 gate).
 - **Follow-up still open:** the unreachable `elif` in `shell.py` `_export_summary`.
 
+**Checkpoint (2026-12-24, maintainer answer "둘 다 이대로 진행"):** `main` unchanged (`1a55908`). Items 1 to 13 of the waiting list are open as PRs #114 to #126, each based on the branch below it; items 14 to 27 are held for a review of passages about a planned parent repository (question 1 of `docs/waiting-for-user.md`). ADR-0006 accepted; GEN-7 S0 to S8 and GEN-9 done on local branches; the recommended answers implemented as REV-PREP-15 (D-11 option (b)), REV-PREP-17 (D-13), REV-GEOM-2 (B-5), REV-ANALYSIS-15 (B-6) and REV-VERIFY-7 (E-8 items 3 and 4). Layer 3 on planck for `876ff66`: NumPy 1217 / 0 / 15, native 1230 / 0 / 2, `/verify-lkpr full` all PASS on both reference systems, REV-TEST-6 loop 200 of 200. AUDIT D-10 confirmed by an LJ reproduction on planck (question 2).
+
+- **Review table: 108 done, 0 open.**
+- **Byte identity:** `tests/test_prep_baseline.py` (36 hashes of the Fe-O output) passes unedited from GEN-7 S1 to GEN-9.
+- **Next, not blocked:** none on the Phase 2 path; GEN-7 done needs the maintainer's argon run, S9 follows it, GEN-6 stays deferred.
+
 **Checkpoint (2026-12-19, autonomous session):** `main` unchanged (`1a55908`); nothing pushed. Layer 3 on planck passed for the 2026-12-18 stack tip `d4f122e` (UI-8, IO-14, GEN-4, GEN-5, GEN-8, ADR-0006 proposal). The four AUDIT-20261104 P3 branches (areas A, B, C, E) were restacked on it and pass layer 3 after one fix (`b0e46e6`, evidence directory `nogit` outside git); area D got its own branch (REV-PREP-11 to 14, 16). Table and numbers: `docs/waiting-for-user.md`.
 
 - **Review table: 103 done, 1 open.** Open: REV-PREP-15 (AUDIT D-11, job child import path; maintainer question). AUDIT D-9, D-10, D-12 (structure), D-13, D-R5, B-5, B-6 and A-3 (per-block dt) are questions in `docs/waiting-for-user.md`, not rows.
@@ -1105,7 +1111,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
 - **Also (2026-12-24, AUDIT D-9):** the hard-coded gcc-9.2.0 paths and the quiet
   module and binary fallbacks of `run.sh` are fixed here, not before.
 
-### GEN-7 · Generic prep: structure sources and molecule placement — `in progress — ADR-0006 accepted 2026-12-24; steps S0 to S8 of docs/agent/GEN-7.md section 6`
+### GEN-7 · Generic prep: structure sources and molecule placement — `S0 to S8 done on local branches (layer 3 passed on planck, 876ff66, 2026-12-24); waiting for the maintainer's real-LAMMPS check of the argon input, then S9`
 - **Target:** structure from an ASE builder / CIF / existing data file. Optional
   placement of N molecules of user-given species in a region. FF registry entries
   are data (units, atom_style, pair lines, element order, dt, masses), so a new FF
@@ -1119,7 +1125,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   molecule counts) with known answers.
 - **Done when:** `/verify-lkpr full` runs on both reference systems.
 
-### GEN-9 · Package layout + deprecation shims — `done on local branch gen/gen-9-package-layout, pending layer 3` (devlog `docs/agent/GEN-9.md`; version bump left to the maintainer)
+### GEN-9 · Package layout + deprecation shims — `done on local branch gen/gen-9-package-layout (layer 3 passed on planck, 876ff66, 2026-12-24)` (devlog `docs/agent/GEN-9.md`; version number left to the maintainer)
 - **Target:** the ADR-0001 layout. `lammps_pre` / `lammps_post` become shims that
   emit `DeprecationWarning`. CHANGELOG entry, version bump.
 - **Done when:** legacy entry points and imports still work (tests), and the new
