@@ -6,7 +6,6 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::thread;
@@ -30,9 +29,17 @@ fn tempdir(tag: &str) -> PathBuf {
 
 /// Write an executable fake interpreter script.
 fn fake(dir: &Path, body: &str) -> PathBuf {
+    let source = dir.join("fake python.src");
+    fs::write(&source, format!("#!/bin/bash\n{body}\n")).unwrap();
     let path = dir.join("fake python");
-    fs::write(&path, format!("#!/bin/bash\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let status = Command::new("install")
+        .arg("-m")
+        .arg("755")
+        .arg(&source)
+        .arg(&path)
+        .status()
+        .unwrap();
+    assert!(status.success(), "install failed: {status}");
     path
 }
 

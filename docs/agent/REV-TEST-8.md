@@ -119,6 +119,31 @@ whose timeouts are kept. Measured on kramers after the change: the first
 charge test 17.4 s including the one in-process build, the twelve children of
 the second 21.4 s in total.
 
+## Cause 4: the CLI tests' fake interpreter was busy when executed (race)
+
+Seen on 2026-12-25 in the pre-push hook of item 44 on kramers (load about 17):
+`lkpr-rs` `tests/cli.rs` `human_mode_write_failure_is_not_success` failed with
+`python_not_found: cannot start ".../fake python": Text file busy (os error 26)`.
+The `fake` helper of `tests/cli.rs` wrote the executable with `fs::write` from
+the test process. A parallel test that forks between that open and its exec
+inherits the write descriptor, and while that copy is open, executing the
+script fails with ETXTBSY. AUDIT-20261104-REVIEW fixed the same race in the TUI
+client's unit tests (`src/tui/client.rs`, `fake`) by writing the script to a
+`.src` file and installing it with a separate `install -m 755` process; the
+integration tests in `tests/cli.rs` had kept the old helper. They now use the
+same method, and the unused `PermissionsExt` import is gone.
+
+The race is rare (one failure in the hook runs of items 40 to 44), so no
+fail-first count was attempted. After the change, on planck (Rust 1.100.1,
+`cargo test -j 8`, isolated HOME and TMPDIR): the whole `lkpr-rs` suite once,
+38 and 20 passed, then `--test cli` 30 times, 30 of 30 passed, none with
+ETXTBSY. That shows the helper works; it does not prove the race gone, which
+rests on the mechanism above.
+
+The same hook run also failed
+`test_triclinic_session.test_triclinic_session_actual_cli_batch_success_and_visible_failures`
+on item 44, which does not yet have this item's shared font cache (cause 3).
+
 ## Job script hang after SIGTERM (not fixed)
 
 `test_job_signals.test_solver_that_finishes_cleanly_after_the_signal_keeps_success`
@@ -331,4 +356,5 @@ Checked and kept, Rust:
   `tests/test_execution_contract.py`, `tests/test_stale_cache.py`,
   `tests/test_spin_species.py`, `tests/test_session_overrides.py`,
   `tests/test_triclinic_session.py` (cause 3)
+- `rust/lkpr-rs/tests/cli.rs` (cause 4)
 - No product code changed.
