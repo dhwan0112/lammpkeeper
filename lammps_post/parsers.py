@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from lammpkeeper.common.mapping import FORCE_FIELDS, type_to_label
-from lammpkeeper.io.metadata import RunMetadata
+from lammpkeeper.io.metadata import RunMetadata, fs_per_time_unit
 
 # Legacy dump/data APIs are orthogonal only. The typed opt-in accepts restricted
 # triclinic cells, but does not convert scaled/unwrapped dump coordinate families.
@@ -66,71 +66,6 @@ def parse_dump(
     *,
     box_model=False,
 ):
-    """
-    Universal LAMMPS dump / lammpstrj trajectory file parser.
-
-    Reads the standard LAMMPS dump format, which consists of repeated
-    blocks of the form:
-        ITEM: UNITS          (optional, `dump_modify units yes`: once per file)
-        <unit style>
-        ITEM: TIME           (optional, `dump_modify time yes`: every frame)
-        <elapsed time in the unit style's time unit>
-        ITEM: TIMESTEP
-        <timestep number>
-        ITEM: NUMBER OF ATOMS
-        <N>
-        ITEM: BOX BOUNDS ...
-        <xlo xhi>
-        <ylo yhi>
-        <zlo zhi>
-        ITEM: ATOMS <col1> <col2> ...
-        <atom data lines x N>
-
-    Column names come from the first 'ITEM: ATOMS' header and must stay
-    unchanged in later frames. Retained columns other than 'element' must
-    be numeric; arbitrary labels in 'element' are stored separately, not
-    interpreted as chemical identities. Coordinates are returned as stored,
-    without scaled/unwrapped conversion or image-flag reconstruction.
-
-    Both .dump and .lammpstrj files use this identical format — file
-    extension does not matter.
-
-    Args:
-        filepath:   str — Path to the dump or lammpstrj file.
-        max_frames: int or None — Stop reading after this many frames.
-                    Useful for quick previews of large trajectories.
-        stride:     int — Read every Nth frame (default: 1 = all frames).
-                    stride=10 reads frames 1, 11, 21, ... to reduce
-                    memory usage for long trajectories.
-        columns:    iterable[str] or None — Keep only these columns
-                    (e.g. ANALYSIS_COLUMNS). None keeps every column.
-        dtype:      numpy dtype of the 'atoms' arrays (float32 halves memory).
-                    Retained id/type values must round-trip exactly in it.
-        box_model:  bool — Opt into per-frame Box metadata and restricted tilt.
-                    Tilted frames require literal Cartesian x, y, z columns.
-
-    All frames are held in memory; iterate a DumpReader instead to process
-    one frame at a time. The unit style of an 'ITEM: UNITS' item is not
-    returned here; it is `DumpReader(filepath).units`. UNITS/TIME errors and
-    the non-increasing-timestep RuntimeWarning are DumpReader's.
-
-    Returns:
-        frames:  list[dict] — One dict per frame with keys:
-                   'timestep' (int)     — MD step number
-                   'time'     (float)   — Elapsed MD time of an 'ITEM: TIME'
-                                          item, in the unit style's time unit
-                                          (ps for metal, fs for real); present
-                                          only for frames that carry the item
-                   'natoms'   (int)     — Number of atoms in this frame
-                   'box'      (ndarray) — Physical bounds, shape (3, 2); in
-                                          Box-aware mode, 'cell' and 'tilt'
-                                          retain the complete restricted cell
-                   'atoms'    (ndarray) — Shape (N, n_cols): all numeric atom data
-                   'elements' (ndarray[str] or None) — Element symbols if 'element' column exists
-        columns: list[str]  — Names of numeric columns in order (e.g., ['id','type','x','y','z','q'])
-        col_idx: dict[str, int] — Mapping from column name to index in the atoms array.
-                   Example: col_idx['z'] = 4 means atoms[:, 4] gives z-coordinates.
-    """
     reader = DumpReader(
         filepath,
         columns=columns,
@@ -341,6 +276,14 @@ def _line_before(mm, floor, end):
     newline = mm.rfind(b'\n', floor, end - 1)
     start = floor if newline == -1 else newline + 1
     return start, mm[start:end]
+
+
+def _trim_blank_tail(mm, floor, end):
+    while True:
+        line = _line_before(mm, floor, end)
+        if line is None or line[1].strip():
+            return end
+        end = line[0]
 
 
 _RACY_MARGIN_NS = 2_000_000_000
@@ -898,6 +841,7 @@ class DumpReader:
                     if pos == -1
                     else self._preamble_before(mm, start, pos, k + 1)
                 )
+                end = _trim_blank_tail(mm, start, end)
                 idx.add(timestep, natoms, box, start, end, cell=cell, time=time)
                 time = next_time
                 k += 1
@@ -1683,7 +1627,8 @@ def parse_log(filepath):
                         )
                     if timestep is not None and timestep != value:
                         raise ValueError(
-                            f"{filepath}: changing timestep requires separate thermo timelines"
+                            f"{filepath}:{lineno}: changing timestep from {timestep!r} "
+                            f"to {value!r} requires separate thermo timelines"
                         )
                     timestep = value
                     unresolved_timestep = False
@@ -1909,7 +1854,7 @@ def parse_log(filepath):
             timestep if timestep is not None and not unresolved_timestep else None
         ),
         'dt_fs': (
-            timestep * (1000.0 if unit_system == 'metal' else 1.0)
+            timestep * fs_per_time_unit(unit_system)
             if timestep is not None
             and unit_system is not None
             and not unresolved_timestep
@@ -2042,12 +1987,22 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                 tilt = values
                 continue
             if len(parts) == 2 and parts[1] == 'atoms':
-                declared_atoms = int(parts[0])
+                try:
+                    declared_atoms = int(parts[0])
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid atom count {parts[0]!r}"
+                    ) from None
                 if declared_atoms < 0:
                     raise ValueError(f"{filepath}:{lineno}: negative atom count")
                 continue
             if len(parts) == 3 and parts[1:] == ['atom', 'types']:
-                declared_types = int(parts[0])
+                try:
+                    declared_types = int(parts[0])
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid atom type count {parts[0]!r}"
+                    ) from None
                 if declared_types < 0:
                     raise ValueError(f"{filepath}:{lineno}: negative atom type count")
                 continue
@@ -2067,7 +2022,12 @@ def _parse_data_file(filepath, *, box_model=False, pbc=None, collect_species=Fal
                 ['zlo', 'zhi'],
             ):
                 axis = parts[-2][0]
-                values = list(map(float, parts[:2]))
+                try:
+                    values = list(map(float, parts[:2]))
+                except ValueError:
+                    raise ValueError(
+                        f"{filepath}:{lineno}: invalid box bounds {' '.join(parts[:2])!r}"
+                    ) from None
                 if (
                     axis in bounds
                     or not np.isfinite(values).all()
@@ -2947,12 +2907,8 @@ def parse_input(filepath):
 
     # Compute dt_fs from units + timestep
     if config['timestep'] is not None:
-        if config['units'] == 'metal':
-            # metal: timestep is in ps, convert to fs
-            config['dt_fs'] = config['timestep'] * 1000.0
-        elif config['units'] == 'real':
-            # real: timestep is already in fs
-            config['dt_fs'] = config['timestep']
+        if config['units'] in ('metal', 'real'):
+            config['dt_fs'] = config['timestep'] * fs_per_time_unit(config['units'])
         else:
             warnings.warn(
                 f"{filepath}: timestep present without explicit units; dt_fs remains unknown",
@@ -2972,10 +2928,10 @@ def parse_input(filepath):
         timestep_raw=timestep_raw,
     )
 
-    # Infer reaction type
     stages_text = ' '.join(config['stages']).lower()
-    has_o = any(v.upper() == 'O' or 'O' in v for v in config['element_map'].values())
-    has_fe = any('fe' in v.lower() for v in config['element_map'].values())
+    symbols = {v.lower() for v in config['element_map'].values()}
+    has_o = 'o' in symbols
+    has_fe = 'fe' in symbols
     if 'oxid' in stages_text and has_fe and has_o:
         config['reaction_type'] = 'Fe oxidation (slab + O₂ gas)'
     elif has_fe and has_o:

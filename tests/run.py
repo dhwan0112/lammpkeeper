@@ -122,6 +122,8 @@ MODULES = [
     'test_batch_recipes',
     'test_guess_warning',
     'test_spce_water_reference',
+    'test_fs_conversion',
+    'test_io_p3',
 ]
 
 

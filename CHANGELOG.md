@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Dump, data-file, log and input reader fixes (REV-IO-15, REV-IO-16, REV-IO-18, REV-IO-19, REV-IO-20)
+
+- `LazyFrames` now accepts dumps with blank lines between or after frames, as the streaming reader always did; data-file header errors and the changing-timestep log error name file and line; the metal/real to fs factor lives in one function (`lammpkeeper.io.metadata.fs_per_time_unit`); `parse_input` no longer labels `Fe Os` as an Fe-O run.
+
 ### License: MIT OR Apache-2.0
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
