@@ -2,7 +2,10 @@
 
 Status: **approved 2026-12-25**, done on the branch
 `fix/rev-prep-19-job-script-wait` (based on `c627bed`, item 48). The
-maintainer's answer to question 7 of `docs/waiting-for-user.md`:
+maintainer's answer of 2026-12-25 to question 7 (REV-PREP-19) of the waiting
+list. That question is not part of this PR: on this branch
+`docs/waiting-for-user.md` has no REV-PREP-19 entry, and its answer table's
+item 7 is the older manifest commit lookup question.
 
 > 질문 7(REV-PREP-19, 작업 스크립트가 마지막 wait에서 멈추는 문제)의 수정을
 > 승인합니다. 생성되는 run.sh가 바뀌는 것과, 그에 따라 시험의 해시를 다시 정하는
@@ -26,7 +29,8 @@ Files under `tests/fixtures/` that would have had to change: **none**.
 
 Found in REV-TEST-8 (`docs/agent/REV-TEST-8.md` on the branch of that item,
 not part of this PR): when SIGTERM reaches the job script and the solver at
-the same moment, the generated `run.sh` can block for ever in the
+the same moment (every hang was measured with SIGTERM; for SIGINT see
+"SIGINT" below), the generated `run.sh` can block for ever in the
 `wait "$SOLVER_PID"` that follows its wait loop. On PBS that is a walltime
 kill or `qdel` that reaches mpirun and the job script together: the script
 would never copy results back from scratch, and PBS kills it after its kill
@@ -89,7 +93,12 @@ if [ -n "$SIGNAL_NAME" ] && [ -n "$SOLVER_PID" ]; then kill -s TERM "$SOLVER_PID
 
 - **Launcher.** `trap '' TERM INT QUIT` comes first, before mpirun is
   forked, so a group TERM (PBS signals the whole job) cannot kill the
-  launcher once the solver exists, and nothing interrupts its `wait`. The
+  launcher once its trap has run, which is before the solver exists, and
+  nothing interrupts its `wait`. Before that first command there is an
+  instant in which TERM and INT are at the default in the launcher: bash
+  resets caught signals to the default in a `( ... ) &` subshell. A TERM or
+  INT in that instant kills the launcher before it forks mpirun (see the
+  fallback below). The
   launcher's status is mpirun's real exit status: 0, mpirun's own nonzero
   code, 128+n when mpirun dies of signal n, 127 when `exec` cannot find
   mpirun.
@@ -122,7 +131,10 @@ if [ -n "$SIGNAL_NAME" ] && [ -n "$SOLVER_PID" ]; then kill -s TERM "$SOLVER_PID
   pid, never to the launcher. The script polls for the pid file every 0.1 s
   while the launcher lives. A signal that arrived before the pid was known
   (`SOLVER_PID` empty in the trap) is forwarded right after the poll; the old
-  script did not forward such a signal at all.
+  script did not forward such a signal at all. So there are two forwarding
+  paths: the trap, for a signal that arrives once the script waits for the
+  launcher, and the post-poll `kill`, for one that arrives while it polls.
+  The tests cover each path separately (below).
 
 After the solver:
 
@@ -153,11 +165,24 @@ esac
 - Whenever the status file holds a number, it is the exit code, and **no
   further `wait` runs**. That is every case in which the launcher ran to its
   end.
-- Only when the file is missing or not a number (the launcher was killed
-  before it wrote it, which needs a signal it does not ignore, such as KILL,
-  or a failed write) does the script fall back to the old logic, on the
-  launcher's pid. Without a signal the loop's status is the launcher's real
-  status; after a signal the old second wait runs as before.
+- Only when the file is missing or not a number does the script fall back
+  to the old logic, on the launcher's pid. Without a signal the loop's
+  status is the launcher's real status; after a signal the old second wait
+  runs as before. The file is missing or not a number in these cases:
+  - the launcher is killed by a signal it does not ignore, such as KILL;
+  - a TERM or INT arrives in the instant between the fork of the launcher
+    and its `trap ''`: the launcher dies before it forks mpirun, so neither
+    state file exists and the solver never starts. *Measured* with that
+    instant widened by a 0.5 s pause before the `trap ''` in the standalone
+    repro and a group TERM sent during the pause ("The fork instant,
+    widened" under "Standalone repro measurements"): every run exits 143
+    through the fallback, with no hang, the same status the old script gave
+    for a group TERM at the fork of mpirun. *Inferred* why it does not hang: the script's trap runs while
+    the script polls for the pid file, not inside a `wait`, so the
+    launcher's status is recorded before the loop's `wait` asks for it;
+  - the status cannot be written, for example because scratch is full. The
+    pid file lives in the same directory, so it is empty as well. Not
+    measured.
 - **State files.** `.lkpr-solver-pid` and `.lkpr-solver-status` live in the
   fresh, claimed scratch directory, so no stale file can exist. Copyback
   skips them exactly as it skips `.lkpr-claim` (one `case` line), so they
@@ -208,6 +233,13 @@ pid file.
   3.2 constructs.
 - **Removing the state files with `rm` before copyback:** see State files
   above.
+- **Skipping the fallback's last `wait` when the pid file is empty as
+  well** (suggested in review, to keep 143 without a `wait` when the
+  launcher died in the fork instant): an empty pid file does not mean that
+  the solver never ran. With scratch full or `sh` missing the pid file stays
+  empty while mpirun runs, and skipping the `wait` there would report the
+  interrupted wait's 128+signal for a solver that exited 0, the draft's
+  wrong case. In the fork instant itself the fallback did not hang (above).
 
 ## Byte diff of one rendered run.sh (ace, case A)
 
@@ -303,26 +335,51 @@ hash changes.
 
 ## Regression tests (`tests/test_job_signals.py`)
 
-`_signalled_job` takes the solver body as a parameter and can signal the job
-script alone. The four existing signal tests keep their 500-sleep stub,
-their 10 s start and 20 s stop limits and every assertion. Three new tests
-use a stub that waits on one background `sleep 30` and leaves from its trap
-the moment it gets TERM:
+`_signalled_job` takes the solver body as a parameter, can signal the job
+script alone and can wait a given time after `solver-started` before it
+signals. The four existing signal tests keep their 500-sleep stub, their
+10 s start and 20 s stop limits and every assertion. Five new tests use a
+stub that waits on one background `sleep 30` and leaves from its trap the
+moment it gets TERM:
 
 - `test_term_sent_only_to_the_job_script_is_forwarded_to_the_solver`: TERM
-  to the script's pid only; the solver must get the forwarded TERM, status
-  143, results in `failed_signal-job`.
+  to the script's pid only, the moment the solver started; the solver must
+  get the forwarded TERM, status 143, results in `failed_signal-job`. The
+  script is then nearly always still in its pid-file poll, so this test
+  covers the post-poll `kill`, not the trap's forwarding.
+- `test_term_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap`
+  and
+  `test_interrupt_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap`:
+  TERM or INT to the script's pid only, 1.0 s (ten poll periods,
+  `PAST_STARTUP_DELAY`) after the solver started, when the script waits for
+  the launcher; the same checks, with `Interrupted by SIGINT` for INT. They
+  cover the trap's forwarding.
 - `test_term_that_stops_the_solver_at_once_never_leaves_the_job_script_waiting`:
   group TERM, 50 runs, solver exits 143.
 - `test_solver_that_exits_cleanly_at_the_signal_keeps_success_every_time`:
   group TERM, 50 runs, solver exits 0 from its trap; status 0, results in
   the submission directory, `Success`.
 
-All three compare the copied file set exactly (the four inputs, the two
+All five compare the copied file set exactly (the four inputs, the two
 outputs, and the archive's own `.lkpr-claim` or `run.log`). A run still
-waiting after 20 s fails with its attempt number. The tests send TERM only;
-the existing INT test needs SIGINT at its default disposition in the test
+waiting after 20 s fails with its attempt number. The 50-run tests send
+TERM only. The INT tests need SIGINT at its default disposition in the test
 process (REV-TEST-8), which this branch does not change.
+
+Which forwarding path each script-only test takes, *measured* with a copy
+of the fixed template that writes a marker on each path, 20 runs per test:
+
+| Test | kramers (bash 5.3.9, load 4) | planck (bash 5.0.17, load 32), driver and 8 busy loops pinned to CPUs 40 to 43 |
+|---|---|---|
+| immediate TERM | post-poll `kill` 20 of 20 | post-poll `kill` 20 of 20 |
+| TERM after 1.0 s | trap 20 of 20 | trap 20 of 20 |
+| INT after 1.0 s | trap 20 of 20 | trap 20 of 20 |
+
+Before the two delayed tests were added (review finding), removing the
+`kill` from `forward_signal` went unnoticed: the whole module passed, and
+`test_interrupt_stops_the_solver_with_term`, whose group INT the stub
+cannot trap (INT is ignored in a background job), was then forwarded by the
+post-poll `kill` too.
 
 Fail → pass, kramers (bash 5.3.9, nice 10, load 11 to 21), five module runs
 of the new tests each (*measured*):
@@ -335,20 +392,25 @@ of the new tests each (*measured*):
 
 With 30 runs the clean-exit test failed in 4 of 5 module runs on the base
 and in 7 of 8 on the draft, which is why it has 50. On the base the
-script-only test passes because the base forwards TERM; it guards the
-forwarding. Mutations of the fixed template, kramers:
+three script-only tests pass because the base forwards in its trap (the two
+delayed ones measured 2 of 2 on kramers); they guard the forwarding.
+Mutations of the fixed template, kramers unless stated:
 
 | Mutation | Result |
 |---|---|
 | `SOLVER_PID` set to the launcher's pid | script-only test fails 2 of 2 (20 s timeout) |
 | both forwarding paths (trap and post-poll) removed | script-only test fails 2 of 2 (20 s timeout) |
-| only the trap's forwarding removed | script-only test passes: the post-poll forwarding sends the TERM (the signal arrived while the script still polled) |
-| copyback exclusion of the state files removed | the three new tests fail on the copied file set |
+| only the trap's forwarding removed | immediate script-only test passes: the post-poll forwarding sends the TERM (the signal arrived while the script still polled); the two delayed script-only tests fail 2 of 2 on kramers and 2 of 2 under the planck stress (20 s timeout); `test_interrupt_stops_the_solver_with_term` passes |
+| copyback exclusion of the state files removed | the three tests added in `ba02dff` fail on the copied file set |
 | launcher writes no status file (old logic on the launcher's pid) | both 50-run tests pass 3 of 3, see below |
 
-All eight tests of the module, 20 times in a row on kramers (load 12 to 16,
-other jobs including Rust builds): 160 of 160 pass; the two 50-run tests
-take 7 s on average and at most 12 s per run of the test.
+All eight tests of the module as first committed, 20 times in a row on
+kramers (load 12 to 16, other jobs including Rust builds): 160 of 160 pass;
+the two 50-run tests take 7 s on average and at most 12 s per run of the
+test. All ten tests with the two delayed ones: 10 times in a row on kramers
+(load 4 to 13, Rust builds of other projects running), 100 of 100 pass, the
+50-run tests at most 17 s; on planck under the same 4-CPU stress, 5 times
+in a row, 50 of 50 pass, the 50-run tests at most 4.3 s.
 
 ## Standalone repro measurements
 
@@ -388,7 +450,17 @@ draft saw 1 to 33 hangs in 150 to 200 base runs under the same stress); this
 run was a high one. The draft's wrong statuses track the base's hangs
 in the exit-0 column, as expected: they are the same lost-status state.
 
-On this branch every run had its status file, so the fallback never ran.
+On this branch every run had its status file, so the fallback never ran:
+the driver signals after the solver started, so the instant between the
+launcher's fork and its `trap ''` was never hit.
+
+The fork instant, widened: the repro of this branch with `echo w >
+"$FLAG"; sleep 0.5` inserted before the launcher's `trap ''`, the group
+TERM sent as soon as the flag appears, i.e. while the launcher still has
+TERM at the default. kramers (bash 5.3.9, load 10 to 11), 100 runs: every
+run exited 143 through the fallback, none hung, none had a status file. In
+10 more runs that kept the scratch directory, it held only the flag: no
+state file, and the solver never started.
 
 A first kramers block of the same repro without the 0.2 s pause was stopped
 after 60 rounds: base 7, 9 and 9 hangs, draft 14 wrong statuses in the
@@ -418,6 +490,28 @@ exits only after mpirun has handled the signal), so the lost-status state
 becomes rare but not impossible; the status file removes the wait that can
 block. The 50-run tests cannot see this mutation (3 of 3 passes above).
 
+### SIGINT
+
+The hang and status measurements above use SIGTERM. A group SIGINT reaches
+the job script's INT trap. The solver stubs do not see it: a background job
+of a non-interactive shell starts with INT ignored, before and after this
+change, so they stop only on the TERM that the trap forwards, after the
+trap has started. The same standalone repro with a group SIGINT instead of
+SIGTERM, kramers (bash 5.3.9, nice 10, load 7 to 11), 200 runs per cell,
+the two templates interleaved (*measured*):
+
+| Template | exit 0 on TERM | exit 143 on TERM | killed by TERM |
+|---|---|---|---|
+| base | 200 status 0 | 200 status 143 | 200 status 143 |
+| this branch | 200 status 0 | 200 status 143 | 200 status 143 |
+
+No hang on either template: with SIGINT the base did not reproduce the
+hang in 600 runs, so the "SIGTERM or SIGINT" of `c463890` and of the
+CHANGELOG entry as first written overstated what was measured. The fix
+covers SIGINT by inference: INT goes through the same trap, and the status
+no longer comes from the job table. A real mpirun may install its own INT
+handler and then react to a group INT itself; not checked.
+
 ## Other observations
 
 - SIGPIPE (REV-TEST-8): a group TERM in the first moments of the job can
@@ -432,7 +526,20 @@ block. The 50-run tests cannot see this mutation (3 of 3 passes above).
 - If the pid file could not be written (`sh` missing, scratch full), the
   script polls until the launcher exits, i.e. until the solver ends, and
   cannot forward a TERM sent to the script alone; a group TERM still reaches
-  mpirun directly, and the status is still recorded. Not measured.
+  mpirun directly. With `sh` missing the status is still recorded. With
+  scratch full the status file cannot be written either (same `$tdir`), so
+  the script takes the fallback: the old logic on the launcher's pid,
+  including its last `wait` after a signal. Not measured.
+- Not caused by this branch: a second group TERM that lands during
+  copyback kills the script's foreground `cp` or `rm`, which keep the
+  default TERM disposition; the script then exits 1 (`Error: scratch
+  cleanup incomplete` or a failed copy) instead of the solver's status, and
+  scratch with the two state files is kept as designed. Measured during
+  review on planck (bash 5.0.17, 8 busy loops pinned with the driver to
+  CPUs 40 to 43, solver exits 143 on TERM, two group TERMs 10 ms apart):
+  2 of 200 runs of this branch and 1 of 200 of the base exited 1. PBS sends
+  one TERM and then KILL. Hardening copyback against group signals would be
+  a separate item.
 
 ## Not checked
 
@@ -446,12 +553,19 @@ block. The 50-run tests cannot see this mutation (3 of 3 passes above).
   to a second TERM (a signal in the instant between reading the pid and the
   post-poll forwarding can send two) was not checked.
 - macOS (`sleep 0.1` needs a `sleep` that accepts fractions; GNU and BSD do).
+- SIGINT at the solver's exit beyond the standalone SIGINT repro above and
+  the single-run INT tests: the fix covers SIGINT by inference, because INT
+  goes through the same trap and the status no longer comes from the job
+  table.
+- The fork instant with real timing (only the widened one was measured)
+  and a full scratch.
 
 ## Verification
 
 - Layer 1 (`tools/check.py pre-commit`) passed for every commit.
-- kramers: `test_job_signals` (20 × 8 tests, above) and `test_prep_baseline`
-  (4 of 4) with an isolated HOME and nice 10, plus the repro loops. No full
+- kramers: `test_job_signals` (20 × 8 tests, above, and 10 × 10 with the
+  two delayed script-only tests) and `test_prep_baseline` (4 of 4) with an
+  isolated HOME and nice 10, plus the repro loops. No full
   suite on kramers (other jobs, including Rust builds, kept the load at 9 to
   26).
 - planck: `git archive` of the tip of the code and test commits (`b341981`), bash
@@ -461,14 +575,34 @@ passed, 0 failed, 33 skipped in 396 s. The skips: 13 `cargo not installed
 (Rust CLI not built)`, 13 for the native parser not built or unavailable, 5
 `LKPR_SLOW=1 not set`, ruff not installed, and the package not in a git
 checkout (an archive).
+- planck, the same way, `git archive` of `363de47` (the two delayed
+  script-only tests added): fast `tests/run.py` 1222 passed, 0 failed, 33
+  skipped (the same skips) in 434 s.
 - Not run: layer 2 (the pre-push hook runs at push time), layer 3
   (`LKPR_SLOW=1` in NumPy and native mode, `/verify-lkpr full`), `cargo
   test` (no Rust change).
 
+## Corrections to the commit messages
+
+The branch is not pushed, but rewriting its commits is a history rewrite
+(a human gate, AGENTS.md §8), so the first commits keep their messages and
+are corrected here and in the later commits:
+
+- `ba02dff`: "It guards the forwarding that the fix must keep" holds only
+  for the post-poll `kill`; the trap's forwarding is guarded by the two
+  delayed script-only tests of `363de47`. Its reference
+  `docs/agent/REV-TEST-8.md` is on the REV-TEST-8 branch, not part of this
+  PR; the cause is in the Finding and Cause sections above.
+- `c463890`: "a group signal cannot kill it" holds once the launcher's
+  `trap ''` has run (see Launcher and the fallback cases above). "When
+  SIGTERM or SIGINT reaches the job script and the solver at the same
+  moment": the hang was measured with SIGTERM only; SIGINT is covered by
+  inference (see SIGINT above).
+
 ## Files
 
 - `lammpkeeper/domains/fe_oxidation/prep_templates.py` (fix)
-- `tests/test_job_signals.py` (three new tests, stub body and script-only
-  parameters)
+- `tests/test_job_signals.py` (five new tests, stub body, script-only and
+  signal-delay parameters)
 - `tests/test_prep_baseline.py` (six run.sh hashes, dedicated commit)
 - `CHANGELOG.md`, `docs/decisions.tsv`, `docs/agent/BACKLOG.md`, this file
