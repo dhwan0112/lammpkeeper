@@ -328,6 +328,65 @@ def test_strict_variant_changes_only_the_adr_lines():
     assert added == list(STRICT_LINES), added
 
 
+def _changed_lines(old, new):
+    matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
+    removed = []
+    added = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag != 'equal':
+            removed += old[i1:i2]
+            added += new[j1:j2]
+    return removed, added
+
+
+def test_strict_variant_without_verify_drops_only_the_module_loop():
+    _util.require_numpy()
+    job = _ace_job()
+    legacy = render_job_script(job, _nus()).split('\n')
+    no_verify = _variant(
+        _strict_nus(), lambda d: d['modules'].update(verify=False), 'no-verify'
+    )
+    lines = render_job_script(job, no_verify).split('\n')
+    removed, added = _changed_lines(legacy, lines)
+    assert removed == list(LEGACY_ONLY_LINES), removed
+    assert added == [STRICT_LINES[0]] + list(STRICT_LINES[7:]), added
+    assert not any('lkpr_module' in line for line in lines)
+    assert 'LOADEDMODULES' not in '\n'.join(lines)
+
+
+def test_purge_false_drops_only_the_module_purge_line():
+    _util.require_numpy()
+    job = _ace_job()
+    legacy = render_job_script(job, _nus()).split('\n')
+    assert 'module purge 2>/dev/null' in legacy
+    for base in (_nus(), _strict_nus()):
+        with_purge = render_job_script(job, base).split('\n')
+        no_purge = _variant(
+            base, lambda d: d['modules'].update(purge=False), 'no-purge'
+        )
+        lines = render_job_script(job, no_purge).split('\n')
+        assert _changed_lines(with_purge, lines) == (
+            ['module purge 2>/dev/null'],
+            [],
+        )
+        assert not any('module purge' in line for line in lines)
+
+
+def test_a_doubled_at_sign_in_a_header_line_renders_as_one():
+    _util.require_numpy()
+    escaped = _variant(
+        _nus(),
+        lambda d: d['scheduler']['header'].extend(
+            ['#PBS -M me@@example.org', '#PBS -N @job_name@@@x']
+        ),
+        'escaped',
+    )
+    lines = render_job_script(_ace_job(job_name='j1'), escaped).split('\n')
+    assert '#PBS -M me@example.org' in lines, lines[:10]
+    assert '#PBS -N j1@x' in lines, lines[:10]
+    assert not any('@@' in line for line in lines[:10])
+
+
 def test_missing_resources_take_the_profile_fallbacks():
     _util.require_numpy()
     job = _ace_job(ncpus=None, memory_gb=None, walltime_hr=None)
