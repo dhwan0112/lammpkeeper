@@ -11,7 +11,7 @@ Base: `c627bed`.
 
 The pre-push hook (layer 2: fast `tests/run.py` and `cargo test` of
 `rust/lkpr-rs`) failed three times in a row on kramers for one branch while
-other sessions kept the load at 8 to 20 on 8 cores:
+other work kept the load at 8 to 20 on 8 cores:
 
 | Try | Load at start | Python failures | Rust failures |
 |---|---|---|---|
@@ -202,7 +202,7 @@ faster); their failure was seen on kramers only (try 1), where the mechanism of
 cause 3 was measured.
 
 On kramers after the change (nice 10, `CARGO_BUILD_JOBS=2`, load 9 to 18 from
-other sessions): the seven modules 69 / 0 / 0 with SIGINT at its default and
+other work): the seven modules 69 / 0 / 0 with SIGINT at its default and
 68 / 1 / 0 with SIGINT ignored, the failure being
 `test_walltime_term_stops_the_solver_and_archives_its_results` timing out in
 the job script hang; `cargo test` of `lkpr-rs` 38 + 20 passed in both
