@@ -104,6 +104,7 @@ MODULES = [
     'test_prep_audit_p3',
     'test_prep_batch_flags',
     'test_wrap_face',
+    'test_wrap_nonperiodic',
     'test_dump_whitespace',
     'test_dump_units_time',
     'test_dump_step_order',
