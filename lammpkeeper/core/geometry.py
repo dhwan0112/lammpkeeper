@@ -192,6 +192,8 @@ def wrap_positions(positions, cell):
         for axis in np.flatnonzero(mask):
             back = (result[..., axis] - lo[axis]) / lengths[axis]
             result[..., axis] = np.where(back >= 1, lo[axis], result[..., axis])
+        for axis in np.flatnonzero(~mask):
+            result[..., axis] = points[..., axis]
     if not np.all(_inside(to_fractional(result, cell)[..., mask], tol)):
         raise ValueError(
             'wrap_positions could not meet the wrap convention; cell '
