@@ -375,10 +375,19 @@ def test_closed_forms_for_names_modules_queue_scratch_and_lammps():
         {'path': '/a', 'command': 'lmp'},
         {'binary': '/a'},
         '/a',
-        {'command': 'lmp mpi'},
-        {'command': '/usr/bin/lmp'},
     ):
         _raises(_mutated(lambda d: d.update(lammps=bad)), 'lammps')
+    strict = sites.get('local').to_dict()
+    assert strict['checks'] == 'strict'
+    for bad in ('lmp mpi', '/usr/bin/lmp', 'lmp);id;(', 'lmp;id', '$(id)', '', 3):
+        _raises(
+            _mutated(lambda d: d.update(lammps={'command': bad}), strict),
+            'lammps.command',
+            'is not a name',
+        )
+    for good in ('lmp', 'lmp_mpi', 'lmp-2Aug2023', 'lmp.serial'):
+        changed = _mutated(lambda d: d.update(lammps={'command': good}), strict)
+        assert SiteProfile(changed).lammps == {'command': good}
     _raises(
         _mutated(lambda d: d.update(lammps={'command': 'lmp'})),
         'lammps',
@@ -473,6 +482,29 @@ def test_the_same_real_path_is_loaded_once():
             assert 'not a directory' in str(exc)
         else:
             raise AssertionError('missing directory accepted')
+
+
+def test_a_directory_named_like_a_profile_file_is_skipped():
+    with tempfile.TemporaryDirectory() as tmp:
+        _write(tmp, 'mine.json', _mutated(lambda d: d.update(name='mine')))
+        os.mkdir(os.path.join(tmp, 'x.json'))
+        _write(tmp, 'notes.txt', 'not a profile')
+        registry = sites.build_registry(directories=[tmp])
+        assert registry.names() == sorted(BUILTIN_NAMES + ['mine'])
+
+
+def test_profile_keeps_its_own_copy_of_the_input():
+    data = _nus()
+    profile = SiteProfile(data, '<copy>')
+    want = profile.sha256()
+    data['modules']['load'].append('x/1')
+    data['environment'].clear()
+    data['scheduler']['header'].clear()
+    data['queue'] = 'other'
+    assert profile.modules['load'] == ['gcc/9.2.0', 'openmpi/4.1.2']
+    assert len(profile.environment) == 6 and len(profile.header) == 6
+    assert profile.queue == 'colo-chmlu'
+    assert profile.sha256() == want == sites.describe('nus-pbs')
 
 
 def test_unreadable_and_invalid_files_name_the_file():
@@ -590,6 +622,30 @@ def test_builtin_name_must_match_its_file_name():
         assert 'builtin:other.json' in str(exc) and "'nus-pbs'" in str(exc), str(exc)
     else:
         raise AssertionError('mismatched built-in name accepted')
+    finally:
+        site_registry.resources = saved
+    assert sites.names() == BUILTIN_NAMES
+
+
+def test_a_builtin_root_without_json_files_is_an_error():
+    class Item:
+        name = 'README.txt'
+
+    class Root:
+        def iterdir(self):
+            return [Item()]
+
+        def joinpath(self, name):
+            return self
+
+    saved = site_registry.resources
+    site_registry.resources = types.SimpleNamespace(files=lambda package: Root())
+    try:
+        site_registry._builtin_profiles()
+    except SiteError as exc:
+        assert 'hold no .json file' in str(exc), str(exc)
+    else:
+        raise AssertionError('empty built-in directory accepted')
     finally:
         site_registry.resources = saved
     assert sites.names() == BUILTIN_NAMES
