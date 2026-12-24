@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Prep input validation and warnings (REV-PREP-11 to REV-PREP-14, REV-PREP-16)
+
+- `set velocity_seed` rejects seeds LAMMPS refuses (outside 1 to 2147483647) and is listed in the `set` usage and completion; `lammps_pre --batch` with `--build`, `--write`, `--preview` or `--matrix` is a usage error; `load` warns when data-file masses differ from the preset by more than 0.05 amu; writing one ReaxFF version into a directory holding the other warns; the `set vacuum` help describes the gas band depth. No generated file changes.
+
 ### Test runner counts BaseException failures (REV-TEST-7)
 
 - `tests/run.py` no longer ends with status 0 when a test lets `SystemExit(0)` escape; it counts the test as failed and continues, and `KeyboardInterrupt` stops the run with status 130.

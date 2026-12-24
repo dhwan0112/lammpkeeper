@@ -5,6 +5,7 @@ Generates LAMMPS data files, region include files, and XYZ visualization files.
 """
 
 import os
+import re
 
 from lammps_pre import VERSION
 from lammps_pre.display import progress_msg, C
@@ -243,6 +244,30 @@ def write_run_script(build, state, filepath):
     )
 
 
+def _warn_if_other_reaxff_version(state, directory, names):
+    if state.forcefield not in ('reaxff2010', 'reaxff2015'):
+        return
+    path = os.path.join(directory, names['input'])
+    try:
+        with open(path) as f:
+            text = f.read()
+    except OSError:
+        return
+    match = re.search(r'^variable\s+FF\s+index\s+(\d+)\s*$', text, re.MULTILINE)
+    if match is None:
+        return
+    new_version = state.forcefield[len('reaxff') :]
+    if match.group(1) != new_version:
+        print(
+            C.warn(
+                f"  Warning: {os.path.abspath(directory)} already holds ReaxFF-"
+                f"{match.group(1)} output; writing ReaxFF-{new_version} replaces "
+                f"{names['input']} and {names['runscript']} (use a separate "
+                f"directory per version)"
+            )
+        )
+
+
 def write_all(build, state, directory=None):
     """Preflight templates, then write the five files using one shared geometry.
 
@@ -261,6 +286,7 @@ def write_all(build, state, directory=None):
     os.makedirs(d, exist_ok=True)
 
     names = get_filenames(state)
+    _warn_if_other_reaxff_version(state, d, names)
 
     write_data_file(build, state, os.path.join(d, names['data']))
     write_regions_inc(build, state, os.path.join(d, names['regions']))

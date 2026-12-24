@@ -26,6 +26,8 @@ from lammps_pre.writers import (
     get_filenames,
 )
 
+MASS_TOLERANCE_AMU = 0.05
+
 BANNER = (
     '\n'
     + banner(
@@ -156,8 +158,10 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             self.last_command_failed = True
             print("  Usage: set <key> <value>")
             print("  Keys: ff, temperature, slab, surface, o2, vacuum, lattice,")
-            print("        boundary, dt, eq_time, ox_time, seed, fixed_layers,")
-            print("        nvt_layers, wall, thermo, dump, output, job_name,")
+            print("        boundary, dt, eq_time, ox_time, seed, velocity_seed,")
+            print(
+                "        fixed_layers, nvt_layers, wall, thermo, dump, output, job_name,"
+            )
             print("        queue, ncpus, walltime, memory")
             return
 
@@ -183,6 +187,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 raise ValueError(f'{key} must be a positive integer')
             if key == 'o2' and int(parts[1]) < 0:
                 raise ValueError('o2 must be a nonnegative integer')
+            if (
+                key in ('velocity_seed', 'vseed')
+                and not 1 <= int(parts[1]) <= 2147483647
+            ):
+                raise ValueError(
+                    'velocity_seed must be an integer from 1 to 2147483647 '
+                    '(LAMMPS velocity create)'
+                )
             if key in ('vacuum', 'lattice', 'a_fe', 'eq_time', 'ox_time', 'spin_time'):
                 value = float(parts[1])
                 if not math.isfinite(value) or value < 0:
@@ -359,6 +371,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             'eq_time',
             'ox_time',
             'seed',
+            'velocity_seed',
             'fixed_layers',
             'nvt_layers',
             'wall',
@@ -429,6 +442,17 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         if info['masses']:
             for tid, mass in sorted(info['masses'].items()):
                 progress_msg(f"  Type {tid}: {mass} amu")
+            preset = self.state.ff
+            for tid, mass in sorted(info['masses'].items()):
+                expected = preset['masses'].get(tid)
+                if expected is not None and abs(mass - expected) > MASS_TOLERANCE_AMU:
+                    print(
+                        C.warn(
+                            f"  Warning: type {tid} mass {mass} amu in the file "
+                            f"differs from {expected} amu of the {preset['label']} "
+                            f"preset ({preset['atom_types'].get(tid, '')})"
+                        )
+                    )
 
         # Report a workflow-specific hint, not a species mapping or state change.
         if info.get('atom_style') == 'charge':
@@ -993,7 +1017,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   set ox_time <ps>           Oxidation time
   set fixed_layers <N>       Fixed layer count
   set nvt_layers <N>         NVT buffer layer count
-  set vacuum <A>             Vacuum thickness
+  set vacuum <A>             Gas band depth above the lower O wall (A);
+                             with o2 > 0 the box top follows the sampled O heights
   set thermo <N>             Thermo output interval (steps)
   set dump <N>               Dump output interval (steps)
   set output <dir>           Output directory

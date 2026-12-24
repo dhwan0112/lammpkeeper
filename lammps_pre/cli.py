@@ -68,6 +68,13 @@ def main(argv=None):
 
     args = parser.parse_args(argv)
 
+    if args.batch is not None and (
+        args.build or args.write is not None or args.preview or args.matrix
+    ):
+        parser.error(
+            '--batch cannot be combined with --build, --write, --preview or --matrix'
+        )
+
     # Lazy import
     from lammps_pre.shell import LammpsPreShell
 
