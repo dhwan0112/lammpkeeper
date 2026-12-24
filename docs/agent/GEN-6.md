@@ -216,6 +216,7 @@ sections 8 and 9):
 | Python 3.9.1 | planck | the new modules and tests parse; `lammpkeeper.sites` imports and lists the three profiles |
 | Fast suite (`tests/run.py`, NumPy mode, native not built, isolated HOME), at `6ff1a37` | planck | 1256 passed, 0 failed, 34 skipped, all named (native parser, cargo, `LKPR_SLOW`, ruff, shellcheck, no git checkout) |
 | Layer 1 (`tools/check.py pre-commit`) | kramers | pass on each commit |
+| Layer 3 at `a91add9` (tarball, Python 3.12.16, NumPy 2.5.5, 1 thread per run, default SIGINT, SIGQUIT, SIGPIPE and SIGXFSZ dispositions) | planck | NumPy `LKPR_SLOW=1` 1281 passed, 0 failed, 16 skipped; native 1294 passed, 0 failed, 3 skipped; `/verify-lkpr full` PASS on `fe_oxidation` and `spce_water` |
 
 The slurm-generic, local and strict sizes are the ones the throwaway prototype measured
 (section "Prototype" above), so the closed `nprocs` and `launcher` forms of ADR-0007
@@ -233,8 +234,11 @@ A job only.
 
 ### Not checked
 
-- Layer 3 (`LKPR_SLOW=1`, native mode, `/verify-lkpr full`): not run; ADR-0007 asks for it
-  before S3, S6 and S7, not S2. The fast suite ran in NumPy mode only.
+- A first layer 3 run at `a91add9` failed `test_job_signals.test_interrupt_stops_the_solver_with_term`
+  in both modes because it was started from a shell that ignored SIGINT, which the job
+  script's background solver inherits; REV-TEST-8 (item 52) makes that test independent
+  of the inherited disposition. The rerun above started the suites with default
+  dispositions. `f3f212b` changes this file only and was not run again.
 - No real PBS, Slurm or local run of any rendered script; no stub run of the
   `slurm-generic` or `local` renders (that is S5).
 - `test_jobscript` and `test_site_profiles` with pytest (only the repository runner).
