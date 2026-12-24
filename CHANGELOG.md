@@ -12,21 +12,41 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
-### Dump, data-file, log and input reader fixes (REV-IO-15, REV-IO-16, REV-IO-18, REV-IO-19, REV-IO-20)
+### Test runner counts BaseException failures (REV-TEST-7)
 
-- `LazyFrames` now accepts dumps with blank lines between or after frames, as the streaming reader always did; data-file header errors and the changing-timestep log error name file and line; the metal/real to fs factor lives in one function (`lammpkeeper.io.metadata.fs_per_time_unit`); `parse_input` no longer labels `Fe Os` as an Fe-O run.
+- `tests/run.py` no longer ends with status 0 when a test lets `SystemExit(0)` escape; it counts the test as failed and continues, and `KeyboardInterrupt` stops the run with status 130.
+
+### Importing lammpkeeper.__main__ does not run the CLI (REV-EXEC-4)
+
+- `python -m lammpkeeper` is unchanged; importing the module (doctest or import-walk tools) no longer exits.
+
+### lkpr exec input errors (REV-EXEC-5, REV-EXEC-6)
+
+- A symlink loop in the log path is an `io_error` on Python before 3.13, device, socket and directory log inputs are refused before any read, and a Ctrl-C during parsing stays an interrupt even when the log also changed.
+
+### Native parser install is atomic (REV-OPS-2)
+
+- `native/build.sh` writes the shared object to a temporary name and renames it over `_dumpparse.abi3.so` instead of overwriting a possibly mapped file.
+
+### Verify tooling evidence (REV-VERIFY-4, REV-VERIFY-5, REV-VERIFY-6)
+
+- `verify_refs.py` gives every run its own evidence directory and names the exception in `summary.txt`; the verify skill's launch block keeps the evidence directory outside the throwaway HOME.
+
+### Shell failure status, plot validation and help (REV-UI-9 to REV-UI-15)
+
+- `load` with an undetectable type, `plot redo|edit|save_defaults` without a recipe, `plot penetration_profile` without O atoms and `cd` to a missing directory now count as command failures, so batch and one-shot runs exit 1; `--batch ""` is a usage error; `plot` validates its type and sources before creating the output directory; a zero surface z is shown; `help` lists the newer commands; a manual `set dt` that differs from the log timestep warns in thermo plots; dump-only `load` options on other sources and extra values after `set z_focus off` are rejected.
 
 ### Charge z profile, CIF element labels and SpeciesMap hashing (REV-ANALYSIS-13, REV-REF-6, REV-ANALYSIS-14)
 
 - `analyze_charge_z` warns with the number of selected atoms outside `[zlo, zhi)`, accepts cell-only frames and raises a ValueError naming the missing bounds; `parse_cif` takes the element from the leading symbol of a site label (`Fe1A` is Fe) and rejects labels without one; `SpeciesMap` is hashable and picklable. Values for atoms inside the box and all built-in crystals are unchanged.
 
+### Dump, data-file, log and input reader fixes (REV-IO-15, REV-IO-16, REV-IO-18, REV-IO-19, REV-IO-20)
+
+- `LazyFrames` now accepts dumps with blank lines between or after frames, as the streaming reader always did; data-file header errors and the changing-timestep log error name file and line; the metal/real to fs factor lives in one function (`lammpkeeper.io.metadata.fs_per_time_unit`); `parse_input` no longer labels `Fe Os` as an Fe-O run.
+
 ### License: MIT OR Apache-2.0
 
 - LammpKeeper is now licensed under `MIT OR Apache-2.0`: `LICENSE-MIT` and `LICENSE-APACHE` are added, and `pyproject.toml` (`license`, `license-files`; build requirement `setuptools>=77` for the SPDX expression), `rust/lkpr-rs/Cargo.toml` and `native/Cargo.toml` declare it. Before, the repository had no license. Closes ADR-0001 question 4.
-
-### Shell failure status, plot validation and help (REV-UI-9 to REV-UI-15)
-
-- `load` with an undetectable type, `plot redo|edit|save_defaults` without a recipe, `plot penetration_profile` without O atoms and `cd` to a missing directory now count as command failures, so batch and one-shot runs exit 1; `--batch ""` is a usage error; `plot` validates its type and sources before creating the output directory; a zero surface z is shown; `help` lists the newer commands; a manual `set dt` that differs from the log timestep warns in thermo plots; dump-only `load` options on other sources and extra values after `set z_focus off` are rejected.
 
 ### Dump load warns only about fields it really guessed (REV-IO-14)
 

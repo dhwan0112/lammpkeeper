@@ -5,7 +5,9 @@ The file wrapper loads a fresh snapshot with the existing parser. Its stat check
 detects ordinary concurrent edits/replacements, not adversarial same-stat edits.
 """
 
+import errno
 from pathlib import Path
+import stat as stat_module
 import warnings
 
 import numpy as np
@@ -186,8 +188,17 @@ def summarize_thermo(log_data):
 
 def _fingerprint(source):
     """Record resolved path and stat identity, explicitly not a content hash."""
-    resolved = source.resolve(strict=True)
+    try:
+        resolved = source.resolve(strict=True)
+    except RuntimeError as exc:
+        raise OSError(
+            errno.ELOOP, 'Too many levels of symbolic links', str(source)
+        ) from exc
     stat = source.stat()
+    if not (stat_module.S_ISREG(stat.st_mode) or stat_module.S_ISFIFO(stat.st_mode)):
+        raise OSError(
+            errno.EINVAL, 'input log is not a regular file or pipe', str(source)
+        )
     return {
         'method': 'stat',
         'resolved_path': str(resolved),
@@ -235,21 +246,22 @@ def summarize_thermo_file(path, diagnostics=None, provenance=None):
                 # not trustworthy (stat identity, not a hash). The original
                 # parse/validation error is chained as the cause and named in
                 # the message so neither is hidden.
-                detail = ''
-                if failure is not None:
-                    detail = f' (original error: {type(failure).__name__}: {str(failure)[:200]})'
-                try:
-                    after = _fingerprint(source)
-                except OSError as exc:
-                    raise InputChangedError(
-                        'Log became unavailable while parsing; '
-                        'no result published' + detail
-                    ) from (failure or exc)
-                if after != before:
-                    raise InputChangedError(
-                        'Log stat identity changed while parsing; '
-                        'no result published' + detail
-                    ) from failure
+                if failure is None or isinstance(failure, Exception):
+                    detail = ''
+                    if failure is not None:
+                        detail = f' (original error: {type(failure).__name__}: {str(failure)[:200]})'
+                    try:
+                        after = _fingerprint(source)
+                    except OSError as exc:
+                        raise InputChangedError(
+                            'Log became unavailable while parsing; '
+                            'no result published' + detail
+                        ) from (failure or exc)
+                    if after != before:
+                        raise InputChangedError(
+                            'Log stat identity changed while parsing; '
+                            'no result published' + detail
+                        ) from failure
         finally:
             diagnostics.extend(str(item.message) for item in caught)
     return result, diagnostics, before

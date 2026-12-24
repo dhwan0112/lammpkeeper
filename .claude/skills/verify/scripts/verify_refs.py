@@ -36,6 +36,7 @@ import io
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 import traceback
@@ -435,6 +436,15 @@ def _compare(measured, reference, tol):
     )
 
 
+def _reason(detail):
+    lines = [ln for ln in (detail or '').splitlines() if ln.strip()]
+    if not lines:
+        return ''
+    if lines[0].startswith('Traceback (most recent call last)'):
+        return lines[-1]
+    return lines[0]
+
+
 def run_check(spec):
     """Measure one check and compare every reference key; returns a PASS/FAIL/ERROR record."""
     cid = spec['id']
@@ -683,18 +693,26 @@ def main(argv=None):
         or os.path.join(os.path.expanduser('~'), '.cache', 'lkpr-verify')
     )
     stamp = _dt.datetime.now().strftime('%Y%m%dT%H%M%S')
-    evid = os.path.join(root, f'{stamp}-{_git("rev-parse", "--short", "HEAD")}-refs')
-    os.makedirs(evid, exist_ok=True)
+    sha = _git('rev-parse', '--short', 'HEAD')
+    if not re.fullmatch(r'[0-9a-f]{4,40}', sha):
+        sha = 'nogit'
+    os.makedirs(root, exist_ok=True)
+    n = 1
+    while True:
+        name = f'{stamp}-{sha}-refs' if n == 1 else f'{stamp}-{n}-{sha}-refs'
+        evid = os.path.join(root, name)
+        try:
+            os.mkdir(evid)
+            break
+        except FileExistsError:
+            n += 1
     with open(os.path.join(evid, 'doctor.txt'), 'w') as fh:
         fh.write(report + '\n')
 
     results = [run_check(s) for s in specs]
-    summary = [
-        f"{r['status']} {r['id']} — {r['detail'].splitlines()[0] if r['detail'] else ''}"
-        for r in results
-    ]
+    summary = [f"{r['status']} {r['id']} — {_reason(r['detail'])}" for r in results]
     for r in results:
-        print(f"\n{r['status']} {r['id']}: {r['detail'].splitlines()[0]}")
+        print(f"\n{r['status']} {r['id']}: {_reason(r['detail'])}")
         for k, v in r['keys'].items():
             mark = 'ok  ' if v.get('ok') else 'FAIL'
             print(f"    {mark} {k}: {v.get('detail')}")

@@ -25,6 +25,7 @@ There is no server. Launch means: use this checkout's code with an isolated HOME
 NumPy-only core. From the repo root:
 
 ```bash
+export LKPR_VERIFY_DIR="${LKPR_VERIFY_DIR:-$HOME/.cache/lkpr-verify}"   # evidence outside the throwaway HOME
 export LKPR_HOME="$(mktemp -d)"           # disposable HOME for this run
 HOME="$LKPR_HOME" python3 .claude/skills/verify/scripts/verify_refs.py --doctor
 ```
@@ -109,14 +110,16 @@ separate, justified change (AGENTS.md §7) recorded in the JSON `source` field
 and, for snapshots, in a new `baseline_commit`. If HOME was not isolated, say
 so: the history file side effect lands in the real HOME.
 
-Because `$HOME` is the disposable `LKPR_HOME`, set `LKPR_VERIFY_DIR` to a path you
-keep (for example `LKPR_VERIFY_DIR=~/.cache/lkpr-verify`) or the evidence is
-deleted with the HOME in cleanup.
+Because `$HOME` is the disposable `LKPR_HOME`, the Launch block exports
+`LKPR_VERIFY_DIR` while `$HOME` is still the real one. Do not unset it: without it
+the default `$HOME/.cache/lkpr-verify` resolves inside `LKPR_HOME` and the
+evidence is deleted with the HOME in cleanup.
 
 ## Cleanup
 
-The runner starts no processes and writes nothing inside the repo. Remove only
-the HOME you created:
+The runner writes nothing inside the repo (it runs read-only `git` queries for the
+doctor and the evidence name). Remove only the HOME you created, never
+`LKPR_VERIFY_DIR`:
 
 ```bash
 rm -rf "$LKPR_HOME"
