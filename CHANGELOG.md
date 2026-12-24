@@ -22,6 +22,12 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 - **Added (additive):** `lammpkeeper.prep` with `Structure`, `AseSource` (fixed `ase.build` allowlist), `CifSource` (local files only, repeat supercell), `DataFileSource` (explicit `pbc` and labels), and `place_molecules` with `PlacementRequest`, `Placement` and `PlacementError`. Boxes must be orthogonal; triclinic sources raise `StructureError`.
 - **Internal:** `lammps_pre.builders.place_o2` now calls `place_molecules` with a diatomic template. Coordinates are bit-identical to the previous implementation (tested for 6 seeds and 3 vacuum values); a failed placement now raises `PlacementError`, a `ValueError` subclass with the same leading text. No generated file changes.
 
+### Registry-driven prep CLI (GEN-7 S5, S6)
+
+- **Added (additive, no flag renamed or removed):** `lammps-pre` / `lkpr prep` accept `--ff-file PATH` (repeatable) and the `LKPR_FF_PATH` directory list to register force-field JSON entries, `--recipe NAME` (default and only recipe so far: `fe_oxidation`) and `--config FILE` (JSON run configuration: `schema_version`, `recipe`, `forcefield`, `ff_files`, `parameters`). `--ff` now takes any registry name instead of the fixed list `ace`, `reaxff2010`, `reaxff2015`; those names and the alias `ace_feo` work as before. `--config` cannot be combined with `--ff`, `--temp`, `--o2`, `--slab`, `--surface`, `--boundary`, `--seed` or `--matrix`.
+- **Shell:** `set recipe NAME`, `config PATH`, `show recipe`, `load ff PATH`; `reset ff` also works for user entries. A force field whose family the recipe does not support (`fe_oxidation` takes `ace` and `reaxff`) is refused with `UnsupportedForceField`.
+- **Internal:** the Fe-O prep code now lives in `lammpkeeper.domains.fe_oxidation` (`prep_builders`, `prep_state`, `prep_writers`, `prep_templates`, `prep_recipe`); `lammps_pre.builders`, `state`, `writers` and `templates` are aliases of those modules, so imports and monkeypatching keep working. Generated files are byte-identical (frozen SHA-256 test, also through the CLI).
+
 ### ACE protocol seeds follow SEED (REV-PREP-17)
 
 - **Changed generated input:** the ACE spin initialisation, mobile-spin reset, MC atom/swap and Stage 0 velocity seeds (fixed 12345, 48271, 482793, 98765 until now) are derived from the `SEED` variable, so `set velocity_seed` and `-var SEED` change every random stream of an ACE run. ACE runs made before this change cannot be repeated with a current input; use the `v1.2.0-thesis` tag for the thesis inputs. ReaxFF inputs are unchanged.

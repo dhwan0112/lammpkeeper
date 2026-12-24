@@ -31,8 +31,7 @@ def main(argv=None):
     # ── Quick setup flags ──
     parser.add_argument(
         '--ff',
-        choices=['ace', 'reaxff2010', 'reaxff2015'],
-        help='Force field selection',
+        help='Force field selection (any registry name, see --ff-file)',
     )
     parser.add_argument('--temp', type=int, help='Temperature (K)')
     parser.add_argument('--o2', type=int, help='Number of O2 molecules')
@@ -40,6 +39,23 @@ def main(argv=None):
     parser.add_argument('--surface', choices=['100', '110', '111'], help='Miller index')
     parser.add_argument('--boundary', help='Boundary conditions (e.g., "p p f")')
     parser.add_argument('--seed', type=int, help='Structure generation seed')
+
+    parser.add_argument(
+        '--ff-file',
+        action='append',
+        default=[],
+        metavar='PATH',
+        help='Force-field JSON file to register (repeatable; LKPR_FF_PATH adds directories)',
+    )
+    parser.add_argument(
+        '--recipe', help='Recipe name (default: fe_oxidation)', metavar='NAME'
+    )
+    parser.add_argument(
+        '--config',
+        metavar='FILE',
+        help='JSON run configuration (cannot be combined with --ff, --temp, --o2, '
+        '--slab, --surface, --boundary, --seed or --matrix)',
+    )
 
     # ── Action flags ──
     parser.add_argument(
@@ -75,6 +91,61 @@ def main(argv=None):
             '--batch cannot be combined with --build, --write, --preview or --matrix'
         )
 
+    quick = {
+        '--ff': args.ff,
+        '--temp': args.temp,
+        '--o2': args.o2,
+        '--slab': args.slab,
+        '--surface': args.surface,
+        '--boundary': args.boundary,
+        '--seed': args.seed,
+        '--matrix': args.matrix,
+    }
+    if args.config is not None:
+        mixed = [flag for flag, value in quick.items() if value is not None]
+        if mixed:
+            parser.error(f"--config cannot be combined with {', '.join(mixed)}")
+
+    from lammpkeeper.forcefields import ForceFieldError, build_registry
+    from lammpkeeper.prep.recipe import RecipeError, get_recipe
+
+    try:
+        registry = build_registry(args.ff_file)
+    except ForceFieldError as exc:
+        parser.error(f'--ff-file: {exc}')
+    recipe = None
+    try:
+        if args.recipe is not None:
+            recipe = get_recipe(args.recipe)
+    except RecipeError as exc:
+        parser.error(f'--recipe: {exc}')
+    if args.config is not None:
+        from lammpkeeper.prep.config import load_config
+
+        try:
+            config = load_config(args.config)
+            config_recipe = get_recipe(config['recipe'])
+        except RecipeError as exc:
+            parser.error(f'--config: {exc}')
+        if recipe is not None and recipe is not config_recipe:
+            parser.error(
+                f'--recipe {recipe.name} does not match the recipe '
+                f'{config_recipe.name} of {args.config}'
+            )
+        recipe = config_recipe
+    if args.ff is not None and args.ff.lower() not in registry.known_names():
+        parser.error(
+            f"argument --ff: invalid choice: {args.ff!r} "
+            f"(choose from {', '.join(registry.known_names())})"
+        )
+    if recipe is not None and not recipe.supports_matrix:
+        rejected = [f for f in ('--o2', '--matrix') if quick[f] is not None]
+        if rejected:
+            parser.error(
+                f"{', '.join(rejected)} apply to the fe_oxidation recipe only "
+                f'(recipe {recipe.name})'
+            )
+
     # Lazy import
     from lammps_pre.shell import LammpsPreShell
 
@@ -101,6 +172,12 @@ def main(argv=None):
         return stop
 
     # ── Apply quick setup flags ──
+    for path in args.ff_file:
+        run(f'load ff {shlex.quote(path)}')
+    if args.recipe is not None:
+        run(f'set recipe {shlex.quote(args.recipe)}')
+    if args.config is not None:
+        run(f'config {shlex.quote(args.config)}')
     if args.ff:
         run(f'set ff {args.ff}')
     if args.temp is not None:

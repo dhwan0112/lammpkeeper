@@ -13,6 +13,9 @@ class UnsupportedForceField(RecipeError):
 class Recipe(Protocol):
     name: str
     families: tuple
+    supports_matrix: bool
+
+    def config_parameters(self, recipe_config): ...
 
     def check_forcefield(self, ff): ...
 
