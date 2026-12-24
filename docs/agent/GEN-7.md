@@ -425,3 +425,46 @@ Code:
 Tests (all in `tests/run.py`): `test_prep_o2_oracle` (5), `test_prep_placement` (12), `test_prep_structure` (16). The oracle is `tests/_o2_place_oracle.py`, the old `place_o2` without comments and docstring; it stays frozen until S9. The 18 comparisons (6 seeds x vacuum 12, 25, 60 on a 37.3 x 29.1 cell) compare bytes. The made-up labels are `A`, `B`, `X`, `Y`, `A2`, `X3` (ASE has no symbol `A`, so ASE tests use ASE's dummy symbol `X`).
 
 For S5: `lammps_pre.builders` now imports `lammpkeeper.io.box` and `lammpkeeper.prep.placement` at module top; keep these imports when the code moves to `domains/fe_oxidation`. `pyproject.toml` lists `lammpkeeper.prep` explicitly.
+
+### S5: recipe interface and the Fe-O recipe in `domains/fe_oxidation` (branch `gen/gen-7-s5-fe-oxidation-recipe`)
+
+Based on S4 (`dfcceb2`). Moves (details and reasons in decisions.tsv):
+
+| Old | New |
+|---|---|
+| `lammps_pre/builders.py` | `lammpkeeper/domains/fe_oxidation/prep_builders.py` (slab, regions, O2 band, `build_all`, S4 imports kept at the top) |
+| `lammps_pre/state.py` | `.../prep_state.py` (`PreState`, `FF_PRESETS`, `FF_ENTRIES`, `entry_of`) |
+| `lammps_pre/writers.py` | `.../prep_writers.py` (data, regions, xyz, `filenames_for_family`, `get_filenames`) |
+| `lammps_pre/templates.py` | `.../prep_templates.py` (ACE and ReaxFF renderers, `check_boundary`, run script) |
+| new | `.../prep_recipe.py` (`FeOxidationRecipe`, registered as `fe_oxidation`) and `lammpkeeper/prep/recipe.py` (interface, registry, `UnsupportedForceField`) |
+
+The old module paths are one-line shims: `sys.modules[__name__] = <moved module>`. Every
+test that patches a `lammps_pre` module attribute was checked (grep of `patch`,
+`monkeypatch`, attribute assignment): only `builders.HAS_ASE` (patch.object in
+`test_builder_parity`, assignment in `test_prep_baseline`) and `builders.np.random.default_rng`
+(`test_audit_prep`) exist, and both reach the moved code because the legacy name is the
+same module object. `placement.py` still looks up `np.random.default_rng` at call time and
+keeps Python `round` (S4 notes). The S4 imports (`lammpkeeper.io.box`,
+`lammpkeeper.prep.placement`) stay at the top of `prep_builders.py`.
+
+Layering debt kept on purpose: the moved modules still import `lammps_pre.display`
+and the constants `A_FE_BCC`, `O2_BOND_LENGTH` from `lammps_pre/__init__.py`
+(`VERSION` now comes from `lammpkeeper`); GEN-9 moves them. The package docstring in
+`lammps_pre/__init__.py` still lists the four files as modules; it was not touched
+(editing a line of a docstring would remove it). Old path references in older
+devlogs, `docs/agent/*.md` and `.cursor/rules/hpc-job-scripts.mdc` are historical.
+
+Comments: all Python comments and docstrings of the four moved files were removed and
+are kept in `docs/agent/GEN-7-moved-comments.md`.
+
+Proof: BI (`test_prep_baseline`) unchanged and passing; `test_builder_parity`,
+`test_fair_comparison`, `test_o2_endpoints`, `test_boundary_protocol`,
+`test_prep_o2_oracle`, `test_prep_placement`, `test_prep_structure`, `test_ace_seeds`,
+`test_audit_prep`, `test_prep_audit_p3`, `test_prep_masses`, `test_species_session`,
+`test_history`, `test_copyback_safety`, `test_lkpr_cli`, `test_exclusive_claim`,
+`test_job_signals`, `test_input_math`, `test_session_metadata`, `test_display`,
+`test_cli_flags`, `test_job_script_safety` pass unmodified. New `test_prep_recipe` (8):
+legacy import forms in both import orders (subprocess), patch points, registry,
+`UnsupportedForceField` for families `generic` and `hdnnp`, recipe output equal to the
+legacy state path for the three built-ins, and a user entry of a supported family.
+
