@@ -115,6 +115,7 @@ MODULES = [
     'test_boundary_protocol',
     'test_o2_endpoints',
     'test_builder_parity',
+    'test_cif_case_seam',
 ]
 
 
