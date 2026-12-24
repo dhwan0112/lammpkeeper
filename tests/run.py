@@ -111,6 +111,7 @@ MODULES = [
     'test_image_bounds',
     'test_export_provenance',
     'test_runlog_link',
+    'test_exclusive_claim',
 ]
 
 
