@@ -31,6 +31,8 @@ from lammps_pre.writers import (
 )
 
 MASS_TOLERANCE_AMU = 0.05
+STATELESS_SET_KEYS = ('ff', 'forcefield', 'recipe', 'output', 'manifest')
+WRITE_TARGETS_STATELESS = ('all', 'data', 'input', 'runscript', 'xyz')
 
 BANNER = (
     '\n'
@@ -65,6 +67,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         self.recipe_name = 'fe_oxidation'
         self.ff_files = []
         self.manifest = False
+        self.recipe_params = None
+        self.recipe_build = None
+        self.ff_chosen = False
         self._setup_history('~/.lammps-pre_history')
 
     def _registry(self):
@@ -72,6 +77,17 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
     def _recipe(self):
         return get_recipe(self.recipe_name)
+
+    def _stateful(self):
+        return getattr(self._recipe(), 'uses_state', True)
+
+    def _require_stateful(self, feature):
+        if not self._stateful():
+            raise ValueError(
+                f'{feature} applies to the fe_oxidation recipe only '
+                f'(current recipe: {self.recipe_name}); the recipe takes it from '
+                f'its config file'
+            )
 
     def _select_ff(self, name):
         registry = self._registry()
@@ -83,6 +99,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         entry = registry.get(key)
         self._recipe().check_forcefield(entry)
         self.state.set_ff_entry(entry)
+        self.ff_chosen = True
+        self.recipe_build = None
         return entry
 
     def _require_matrix_recipe(self, feature):
@@ -202,6 +220,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         s = self.state
 
         try:
+            if key not in STATELESS_SET_KEYS:
+                self._require_stateful(f'set {key}')
             # Zero thermostat/fixed layers are unsupported by region indexing;
             # zero gas molecules and zero-duration stages are supported cases.
             positive_ints = {
@@ -250,6 +270,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 recipe = get_recipe(parts[1])
                 if s.ff_entry is not None:
                     recipe.check_forcefield(s.ff_entry)
+                if recipe.name != self.recipe_name:
+                    self.recipe_params = None
+                    self.recipe_build = None
                 self.recipe_name = recipe.name
                 progress_msg(f"Recipe: {recipe.name}")
 
@@ -551,11 +574,18 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             recipe.check_forcefield(entry)
         elif self.state.ff_entry is not None:
             recipe.check_forcefield(self.state.ff_entry)
-        recipe.apply(self.state, parameters)
+        if getattr(recipe, 'uses_state', True):
+            recipe.apply(self.state, parameters)
+            params = None
+        else:
+            params = recipe.parameters(parameters)
         self.ff_files = candidate
         self.recipe_name = recipe.name
+        self.recipe_params = params
+        self.recipe_build = None
         if entry is not None:
             self.state.set_ff_entry(entry)
+            self.ff_chosen = True
         progress_msg(f"Config: {config['path']} (recipe {recipe.name})")
 
     def complete_config(self, text, line, begidx, endidx):
@@ -651,6 +681,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         Invalidate any prior result before checking that a reaction layer and
         preset exist, then expose builder failure through the command flag.
         """
+        if not self._stateful():
+            self._build_recipe()
+            return
         s = self.state
         s.build_result = None
 
@@ -672,6 +705,61 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         else:
             self._fail('Build failed.')
 
+    def _recipe_inputs(self):
+        recipe = self._recipe()
+        if self.recipe_params is None:
+            raise ValueError(
+                f'recipe {recipe.name} needs a config file: use --config FILE or '
+                f"'config <path>'"
+            )
+        if not self.ff_chosen:
+            raise ValueError(
+                "no force field selected: use 'set ff <name>' or give forcefield "
+                'in the config'
+            )
+        return recipe, self.recipe_params, self.state.ff_entry
+
+    def _build_recipe(self):
+        self.recipe_build = None
+        recipe, params, ff = self._recipe_inputs()
+        build = recipe.build(params, ff)
+        self.recipe_build = build
+        progress_msg(f"Built {build.n_atoms} atoms ({build.builder})")
+        print(f"  {C.ok('Build complete.')}")
+
+    def _write_recipe(self, what, directory):
+        recipe, params, ff = self._recipe_inputs()
+        build = self.recipe_build
+        if build is None:
+            if self.noninteractive:
+                raise ValueError("No current structure built. Run 'build' first.")
+            print(C.warn("  No structure built. Run 'build' first."))
+            ans = self._ask("Build now? (y/n)", 'y')
+            if not (ans and ans.lower() in ('y', 'yes')):
+                self.last_command_failed = True
+                return
+            self._build_recipe()
+            build = self.recipe_build
+        written = recipe.write(build, params, ff, directory, what)
+        for role, name in written.items():
+            progress_msg(f"Saved: {C.ok(os.path.join(directory, name))} ({role})")
+        if 'runscript' in written:
+            print(
+                C.warn(
+                    '  run.sh targets the NUS PBS site (modules, /hpctmp scratch, '
+                    'queue) until site profiles exist (GEN-6)'
+                )
+            )
+        if what == 'all':
+            self._write_manifest(build, params, directory, written, ff)
+        elif self.manifest:
+            print(
+                C.warn(
+                    f"  {MANIFEST_NAME} is written by 'write all' only; "
+                    f"not written for target {what}"
+                )
+            )
+
     # ═══════════════════════════════════════════════════════════
     # preview / show
     # ═══════════════════════════════════════════════════════════
@@ -688,6 +776,15 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         """
         sub = arg.strip().lower() if arg else ''
 
+        if not self._stateful():
+            if sub not in ('', 'all', 'recipe', 'ff'):
+                self._fail(
+                    f'show {sub} applies to the fe_oxidation recipe only '
+                    f'(current recipe: {self.recipe_name})'
+                )
+                return
+            self._show_recipe()
+            return
         if sub == 'ff':
             self._show_ff()
         elif sub == 'recipe':
@@ -716,6 +813,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             ('Extra force-field files', ', '.join(self.ff_files) or 'none'),
             ('Manifest', f'on ({MANIFEST_NAME})' if self.manifest else 'off'),
         ]
+        if not self._stateful() and self.recipe_params is not None:
+            pairs += recipe.summary(self.recipe_params, self.recipe_build, entry)
         print_kv(pairs, title=f'Recipe: {recipe.name}')
 
     def _show_all(self):
@@ -911,6 +1010,15 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         parts = shlex.split(arg) if arg.strip() else []
         what = parts[0].lower() if parts else 'all'
         directory = parts[1] if len(parts) > 1 else s.output_dir
+        if not self._stateful():
+            if what not in WRITE_TARGETS_STATELESS:
+                self._fail(
+                    f'Unknown target: {what}; options: '
+                    f'{", ".join(WRITE_TARGETS_STATELESS)}'
+                )
+                return
+            self._write_recipe(what, directory)
+            return
         if what not in ('all', 'data', 'regions', 'input', 'runscript', 'xyz'):
             self._fail(
                 f'Unknown target: {what}; options: all, data, regions, input, runscript, xyz'
@@ -960,11 +1068,16 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 )
             )
 
-    def _write_manifest(self, build, params, directory, names):
+    def _write_manifest(self, build, params, directory, names, ff=None):
         if not self.manifest:
             return
         path = write_manifest(
-            self._recipe(), build, params, params.ff_entry, names, directory
+            self._recipe(),
+            build,
+            params,
+            params.ff_entry if ff is None else ff,
+            names,
+            directory,
         )
         progress_msg(f"Saved: {C.ok(path)} (run manifest)")
 
@@ -1091,6 +1204,9 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             progress_msg("Force field settings reset.")
         else:
             self.state.reset()
+            self.recipe_params = None
+            self.recipe_build = None
+            self.ff_chosen = False
             progress_msg("All settings reset to defaults.")
 
     # ═══════════════════════════════════════════════════════════

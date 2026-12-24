@@ -115,7 +115,7 @@ def test_monkeypatch_points_reach_the_moved_code():
 
 
 def test_recipe_registry_by_name():
-    assert recipe_names() == ['fe_oxidation']
+    assert recipe_names() == ['fe_oxidation', 'generic_md']
     recipe = get_recipe('fe_oxidation')
     assert get_recipe('Fe_Oxidation') is recipe
     assert recipe.name == 'fe_oxidation'

@@ -531,3 +531,71 @@ Based on S6 (`6cb79a4`). Additive; the default output file set is unchanged and
   through `load manifest` without warnings; appending one byte to the data file makes
   the loader emit a `RuntimeWarning` and raise `ValueError` naming the file, leaving
   no manifest loaded; a mutation that blanks `species_groups` fails three tests.
+
+### S8: the `generic_md` recipe and the argon example (branch `gen/gen-7-s8-generic-md`)
+
+Based on S7. Not marked done: the real-LAMMPS check of the argon input is the maintainer's
+(ADR-0006 answer 8, section 6 row S8). No LAMMPS was run in this step, by an agent or in a
+test. The orchestrator runs a smoke check on a lab machine as evidence only.
+
+Code and docs:
+
+- `lammpkeeper/prep/recipes/generic_md.py` (package `lammpkeeper.prep.recipes`, added to
+  `pyproject.toml`), registered in `BUILTIN_MODULES` of `lammpkeeper/prep/recipe.py`. Recipe
+  documentation: `docs/recipes/generic_md.md` (config keys, files, limits).
+- Examples: `docs/examples/forcefields/lj_argon.json` (the ADR entry plus `output` with
+  velocities and the element column, and `site_defaults` 1 core, 4 GB, 1 h) and
+  `docs/examples/argon_box.json` (`ff_files` relative to the config).
+- `uses_state`: `False` for `generic_md`. The shell keeps `recipe_params` (parsed config) and
+  `recipe_build`; `build`, `write`, `show`, `set` and `reset` dispatch on it. `getattr(recipe,
+  'uses_state', True)` keeps recipes without the attribute on the Fe-O path.
+- `render_run_script(build, state, names=None, required=None, lammps_vars=None,
+  job_name=None)`: the new arguments default to the old derivation, so `run.sh` of Fe-O is
+  byte-identical (BI). The generic recipe passes its own names, `lammps.data` plus potential
+  files, `-var T` and `-var SEED` when used, and job name `<short_name>_md_<atoms>`.
+- `tests/test_prep_recipe.py` line 118 changed from `['fe_oxidation']` to
+  `['fe_oxidation', 'generic_md']`: the expected list of built-in recipes grows by the recipe
+  this step adds. No other existing test was edited.
+
+Behaviour (decisions in `decisions.tsv`): config only, no Fe-O quick flags; explicit force
+field required; `structure.pbc` and `boundary` must agree; stages in steps; the manifest
+(S7) works with the recipe (`domain` `generic`, `n_atoms`, `structure` provenance, placements).
+`parse_input` labels the two runs of the argon input `equilibrate` and `oxidation`: that
+is post's own heuristic on fix styles (`lammps_post/parsers.py` near lines 1707 and 2889), an
+Fe-O assumption on the post side that is not changed here.
+
+PBS/NUS-only limit: `run.sh` is the Fe-O job script (PBS header, queue `colo-chmlu`, `module
+load gcc/9.2.0 openmpi/4.1.2`, `/hpctmp` scratch). It is stated in `docs/recipes/generic_md.md`
+and printed as a warning whenever the recipe writes it. On other machines run `md.in`
+directly.
+
+Static proof (no LAMMPS): `tests/test_prep_generic_md.py` renders the argon input and data
+file from the docs example through the CLI and checks, with `parse_input`, `read_data_file`
+and a small command splitter, `units metal`, `atom_style atomic`, `boundary p p p`,
+`read_data lammps.data`, `pair_style lj/cut 8.5`, one `pair_coeff 1 1 0.0103 3.405`
+(arity 5 for lj/cut), masses `{1: 39.948}`, `timestep 0.005` (5 fs), `run 5000` and `run
+10000`, 864 atoms of one type, box 6 x 5.26 = 31.56 A, 12 nearest neighbours at 5.26/sqrt(2)
+A. A made-up CIF system with types `A`, `B` (and an ASE system with a placed `B2` molecule)
+has no `Fe` or `O` token in the input, data, xyz, run script or manifest. Mutations
+(data-file label `Fe`, `run steps + 1`, boundary mismatch check removed) failed 4, 2 and 1
+tests.
+
+#### The real check (maintainer) and the orchestrator's smoke check
+
+Write the files, then run LAMMPS in that directory (no PBS, no MPI needed):
+
+```
+.venv/bin/python -m lammps_pre --recipe generic_md --config docs/examples/argon_box.json \
+    --manifest --write OUTDIR
+cd OUTDIR && lmp -in md.in
+```
+
+The input defaults `T` to 90 and `SEED` to 12345, so no `-var` is needed
+(`lmp -var T 90 -var SEED 12345 -in md.in` is the same run). Expected cost (inferred, not
+measured): 864 atoms, 1 minimisation (at most 1000 iterations) plus 15000 MD steps (5000 NVT,
+10000 NVE), cutoff 8.5 A, one core. At a few microseconds per atom-step this is tens of
+seconds up to a few minutes on one core; `traj.lammpstrj` gets a frame every 1000 steps. Success
+means: LAMMPS reads 864 atoms in a 31.56 A cube, no lost atoms or errors, the minimisation
+converges, the NVT stage holds 90 K on average, total energy stays flat in the NVE stage,
+`final.data` and `final.restart` exist. `lkpr-run.json` loads with `load manifest` in post.
+A shorter smoke run: edit `5000` and `10000` in `md.in` (for example to 500 and 1000).
