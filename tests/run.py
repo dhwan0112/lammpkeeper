@@ -110,6 +110,7 @@ MODULES = [
     'test_job_signals',
     'test_image_bounds',
     'test_export_provenance',
+    'test_runlog_link',
 ]
 
 

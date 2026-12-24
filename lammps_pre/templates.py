@@ -496,7 +496,18 @@ LAMMPS_VARS="{lammps_vars}"
 CurrDir="${{PBS_O_WORKDIR:-$(pwd)}}"
 JOBID="${{PBS_JOBID:-local_$$}}"
 RUNLOG="$CurrDir/run.log"
+RUNLOG_NOTE=""
+if [ -L "$RUNLOG" ] || {{ [ -e "$RUNLOG" ] && [ ! -f "$RUNLOG" ]; }}; then
+    RUNLOG_NOTE="Warning: $RUNLOG is a symlink or not a regular file; logging to run_${{JOBID}}.log instead"
+    echo "$RUNLOG_NOTE"
+    RUNLOG="$CurrDir/run_${{JOBID}}.log"
+    if [ -L "$RUNLOG" ] || [ -e "$RUNLOG" ]; then
+        echo "Error: $RUNLOG already exists; not appending to it"
+        exit 1
+    fi
+fi
 exec > >(trap '' TERM; exec tee -i -a "$RUNLOG") 2>&1
+if [ -n "$RUNLOG_NOTE" ]; then echo "$RUNLOG_NOTE"; fi
 echo "=== 1. Environment ==="
 echo "Start: $(date)"
 echo "Host: $(hostname)"
