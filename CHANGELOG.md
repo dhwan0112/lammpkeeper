@@ -48,6 +48,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 - CSV and LaTeX exports now end their comment header with the LammpKeeper version, the cache key that was exported, the loaded input, data, dump, log and manifest paths, the species map and its origin, the surface plane with auto/manual, and the charge threshold. Every CSV and LaTeX export therefore starts with `# ` or `% ` lines; readers that do not skip comment lines need to. `export summary` marks the timestep as explicit, guessed or manual and lists the same information under `Provenance:`.
 
+### Replaced files are announced (REV-UI-8)
+
+- Plot saves and `export csv`, `export latex` and `export summary` still replace an existing file of the same name, but now print `Overwrote existing file: <path>` after the write succeeded (for each of the png, pdf and svg files of a plot). Output names, flags and exit codes are unchanged.
+
 ### Walltime and qdel no longer strand a run in scratch (REV-PREP-10)
 
 - Generated job scripts catch SIGTERM and SIGINT (walltime, `qdel`, Ctrl-C), stop LAMMPS with SIGTERM, wait for it and then copy the results back like any failed run, to `failed_<JOBID>` in the submit directory, exiting with LAMMPS's status. `run.log` keeps the lines written after the signal. Before, the script died at once and everything stayed in scratch with no message.

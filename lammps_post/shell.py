@@ -77,6 +77,7 @@ from lammps_post.analysis import (
     analyze_penetration_profile,
 )
 
+from lammpkeeper.common.display import announce_overwrite
 from lammps_post.plotting import (
     HAS_MPL,
     plot_thermo,
@@ -4674,8 +4675,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         os.makedirs(s.output_dir, exist_ok=True)
         if fname is None:
             fname = os.path.join(s.output_dir, f'{what}.csv')
-        with open(fname, 'w', encoding='utf-8', newline='') as f:
-            f.write(text)
+        with announce_overwrite(fname):
+            with open(fname, 'w', encoding='utf-8', newline='') as f:
+                f.write(text)
         progress_msg(f"Exported: {C.ok(fname)}")
 
     def _export_lines(self, key, data):
@@ -4763,8 +4765,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         os.makedirs(s.output_dir, exist_ok=True)
         if fname is None:
             fname = os.path.join(s.output_dir, f'{what}.tex')
-        with open(fname, 'w', encoding='utf-8') as f:
-            f.write(text)
+        with announce_overwrite(fname):
+            with open(fname, 'w', encoding='utf-8') as f:
+                f.write(text)
         progress_msg(f"Exported: {C.ok(fname)}")
 
     def _export_summary(self, fname):
@@ -4827,8 +4830,9 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         # REV-UI-3, whatever name was given (a name inside output_dir must work
         # on a fresh session). Other parent directories are not created.
         os.makedirs(s.output_dir, exist_ok=True)
-        with open(fname, 'w') as f:
-            f.write('\n'.join(lines))
+        with announce_overwrite(fname):
+            with open(fname, 'w') as f:
+                f.write('\n'.join(lines))
         progress_msg(f"Summary exported: {C.ok(fname)}")
 
     def complete_export(self, text, line, begidx, endidx):

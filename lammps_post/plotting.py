@@ -49,6 +49,7 @@ from lammps_post import (
 )
 from lammpkeeper.common.mapping import FORCE_FIELDS
 from lammps_post.display import C, progress_msg
+from lammpkeeper.common.display import announce_overwrite
 
 # ── Semantic color aliases from Wong palette ──
 # Maps physical meanings to color-blind-safe colors.
@@ -203,26 +204,29 @@ def _save_fig(fig, outpath, dpi=150, save_format=None):
 
     base, _ = os.path.splitext(outpath)
 
+    pdf_path = base + '.pdf'
+    svg_path = base + '.svg'
+
+    def save(path, **kwargs):
+        with announce_overwrite(path):
+            fig.savefig(path, bbox_inches='tight', **kwargs)
+
     if fmt == 'png':
-        fig.savefig(outpath, dpi=dpi, bbox_inches='tight')
+        save(outpath, dpi=dpi)
         progress_msg(f"Saved: {C.ok(outpath)}")
     elif fmt == 'pdf':
-        pdf_path = base + '.pdf'
-        fig.savefig(pdf_path, bbox_inches='tight')
+        save(pdf_path)
         progress_msg(f"Saved: {C.ok(pdf_path)}")
     elif fmt == 'svg':
-        svg_path = base + '.svg'
-        fig.savefig(svg_path, bbox_inches='tight')
+        save(svg_path)
         progress_msg(f"Saved: {C.ok(svg_path)}")
     elif fmt == 'both':
-        fig.savefig(outpath, dpi=dpi, bbox_inches='tight')
-        pdf_path = base + '.pdf'
-        fig.savefig(pdf_path, bbox_inches='tight')
-        svg_path = base + '.svg'
-        fig.savefig(svg_path, bbox_inches='tight')
+        save(outpath, dpi=dpi)
+        save(pdf_path)
+        save(svg_path)
         progress_msg(f"Saved: {C.ok(outpath)} + {C.ok(pdf_path)} + {C.ok(svg_path)}")
     else:
-        fig.savefig(outpath, dpi=dpi, bbox_inches='tight')
+        save(outpath, dpi=dpi)
         progress_msg(f"Saved: {C.ok(outpath)}")
 
     plt.close(fig)

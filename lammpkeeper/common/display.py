@@ -8,6 +8,8 @@ library integration for prettier output when available.
 ═══════════════════════════════════════════════════════════════
 """
 
+import contextlib
+import os
 import re
 import unicodedata
 
@@ -208,6 +210,14 @@ def print_kv(pairs, title=None):
         for k, v in pairs:
             print(f"  {C.CYAN}{k}:{C.RESET}  {v}")
         print(f"  {'─' * 50}")
+
+
+@contextlib.contextmanager
+def announce_overwrite(path):
+    existed = os.path.exists(path)
+    yield
+    if existed:
+        progress_msg(f"Overwrote existing file: {path}")
 
 
 def progress_msg(msg):
