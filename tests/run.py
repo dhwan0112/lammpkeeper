@@ -121,6 +121,7 @@ MODULES = [
     'test_boundary_protocol',
     'test_o2_endpoints',
     'test_ace_seeds',
+    'test_prep_baseline',
     'test_builder_parity',
     'test_cif_case_seam',
     'test_batch_recipes',

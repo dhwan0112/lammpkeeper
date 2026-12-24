@@ -226,3 +226,45 @@ input (question 3), an extra step adds `hdnnp.json`, a protocol renderer for fam
 - GEN-4 and GEN-7 both touch `domains/fe_oxidation/`; sequence the first one that lands.
 - `lammps_post.references.parse_cif` lives in the post package; prep importing it is a
   layering debt for GEN-9, recorded rather than moved (moving is outside GEN-7).
+
+## 9. Implementation log
+
+### S0: freeze today's prep output (branch `gen/gen-7-s0-baseline`)
+
+Based on `fix/rev-prep-17-seeds-from-seed` (ACE seeds as derived variables), so the
+frozen ACE input already contains the REV-PREP-17 seed variables. Test-only step: no
+production code, fixture or golden changed; no CHANGELOG entry.
+
+Frozen in `tests/test_prep_baseline.py` (helper `tests/_prep_baseline.py`):
+
+- 36 SHA-256 literals: presets `ace`, `reaxff2010`, `reaxff2015` times case A
+  (4x4x8, 4 O2, defaults: input, run.sh, regions, xyz, data), case B (same geometry,
+  `boundary 'p p fs'`, `ncpus 12`, `ox_ps 0.5`, `temperature 800`: all five files) and
+  case C (10x10x20, 40 O2: xyz and data only). The oxidation-time attribute is `ox_ps`
+  (there is no `ox_time`).
+- `FF_PRESETS` as a literal dict (equality per preset and as a whole), the
+  `get_filenames` result per preset and `get_job_name` per preset for cases A and B.
+- Files are rendered with `write_all` into a temporary directory and read back from
+  disk; run.sh must be mode 0o755 and the other four files must carry no execute bit
+  (their exact mode depends on the umask and is not frozen).
+- Normalisation: `lammps-pre v<VERSION>` becomes a placeholder; in the data file only
+  the builder name before the first `|` of the `# Builder:` line is replaced, so seed,
+  O2 bond, separation and vacuum stay under the hash.
+
+Measured sizes in bytes (A; B differs by 0 to 1 byte in the input; C in brackets):
+
+| preset | input | run.sh | regions | xyz | data |
+|---|---|---|---|---|---|
+| ace | 7370 | 7886 | 289 | 7396 (112374) | 8871 (129407) |
+| reaxff2010 | 4656 | 7887 | 297 | 7396 (112374) | 9400 (137712) |
+| reaxff2015 | 4643 | 7887 | 297 | 7396 (112374) | 9400 (137712) |
+
+The ACE input is 7370 B here against 6983 B in section 2 because the seed variables
+of REV-PREP-17 are now part of it.
+
+No-ASE path: with `builders.HAS_ASE = False` all 36 normalised hashes are identical to
+the ASE run (test `test_prep_output_hashes_without_ase`); only the raw data file is 9
+bytes longer (ACE case A 8880 against 8871). Two runs, each in a fresh HOME and a fresh
+temporary directory, gave the same hashes. Later steps reuse the set with
+`_prep_baseline.render(preset, case)` (returns role -> name, normalised sha256, raw
+size, mode) or `render_all()`, and must keep this test unchanged.
