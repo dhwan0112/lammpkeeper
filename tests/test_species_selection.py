@@ -441,9 +441,9 @@ def _rdf_paths(a, b):
         used_tree.append(result is not None)
         return result
 
-    with patch.object(analysis, '_rdf_candidate_pairs', observe):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', observe):
         fast = analysis.compute_rdf(frames, COL, **kwargs)
-    with patch.object(analysis, '_rdf_candidate_pairs', lambda *a, **k: None):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', lambda *a, **k: None):
         slow = analysis.compute_rdf(frames, COL, **kwargs)
     assert fast['n_frames'] == slow['n_frames'] == 2, 'species unions must select atoms'
     _assert_rdf(fast, slow)

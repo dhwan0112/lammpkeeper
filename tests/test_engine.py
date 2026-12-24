@@ -158,17 +158,19 @@ def test_rdf_tree_path_bins_like_brute_force():
     )
     col_idx['type'] = len(col_idx)
 
+    import lammpkeeper.analysis.rdf as R
+
     real = A._rdf_candidate_pairs
     # Disable only candidate generation: binning and normalization remain production code.
     try:
         for ta, tb in ((1, 3), (3, 3)):
             for z_pbc in (False, True):
-                A._rdf_candidate_pairs = real
+                R._rdf_candidate_pairs = real
                 tree = A.compute_rdf(frames, col_idx, ta, tb, max_frames=5, z_pbc=z_pbc)
-                A._rdf_candidate_pairs = lambda *a, **k: None
+                R._rdf_candidate_pairs = lambda *a, **k: None
                 brute = A.compute_rdf(
                     frames, col_idx, ta, tb, max_frames=5, z_pbc=z_pbc
                 )
                 assert np.array_equal(tree['g'], brute['g']), (ta, tb, z_pbc)
     finally:
-        A._rdf_candidate_pairs = real
+        R._rdf_candidate_pairs = real

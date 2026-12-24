@@ -132,7 +132,7 @@ def test_triclinic_rdf_directed_species_unions_and_dynamic_cells():
         for ordered in (frames_h, frames_h[::-1]):
             # Triclinic calculations must never use the orthogonal tree backend.
             with patch(
-                'lammps_post.analysis._rdf_candidate_pairs',
+                'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
                 side_effect=AssertionError('orthogonal candidate backend used'),
             ):
                 got = compute_rdf(

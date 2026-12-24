@@ -43,7 +43,7 @@ def _both(fr, **kw):
             return exc
 
     fast = run()
-    with patch.object(a, '_rdf_candidate_pairs', return_value=None):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None):
         slow = run()
     return fast, slow
 

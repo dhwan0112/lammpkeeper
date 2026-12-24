@@ -130,7 +130,9 @@ def test_o2_periodic_out_of_box_positions_and_nonzero_origins():
         pbc = tuple(dim == axis for dim in range(3))
         for force_fallback in (False, True):
             with (
-                patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+                patch(
+                    'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
+                )
                 if force_fallback
                 else nullcontext()
             ):

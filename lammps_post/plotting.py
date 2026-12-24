@@ -47,7 +47,31 @@ from lammps_post import (
     DENSITY_CONVERSION,
     Q_OXIDIZED_E,
 )
-from lammpkeeper.common.mapping import FORCE_FIELDS
+from lammpkeeper.domains.fe_oxidation.labels import (
+    AMORPHOUS_FEO_NOTE,
+    AMORPHOUS_FEO_PEAK_A,
+    CHARGE_EVOLUTION_TITLE,
+    CHARGE_PROFILE_LABEL,
+    CHARGE_YLABEL,
+    OXIDIZED_COUNT_TITLE,
+    OXIDIZED_PERCENT_YLABEL,
+    PLOT_FE_ELEMENTS,
+    PLOT_FE_LABELS,
+    PLOT_O_ELEMENTS,
+    PLOT_O_LABELS,
+    RDF_BOND_REFERENCES,
+    SPECIES_PALETTE_INDEX,
+    SPIN_DOWN_COUNT_LABEL,
+    SPIN_DOWN_FRACTION_LABEL,
+    SPIN_UP_COUNT_LABEL,
+    SPIN_UP_FRACTION_LABEL,
+    SURFACE_LABEL,
+    is_fe_o_pair_label,
+    oxidation_rate_title,
+    oxidized_count_ylabel,
+    oxidized_fraction_title,
+    surface_label_with_z,
+)
 from lammps_post.display import C, progress_msg
 from lammpkeeper.common.display import announce_overwrite
 
@@ -55,8 +79,7 @@ from lammpkeeper.common.display import announce_overwrite
 # Maps physical meanings to color-blind-safe colors.
 # WONG_PALETTE: [black, orange, sky blue, bluish green, yellow, blue, vermillion, reddish purple]
 CLR = {
-    'Fe': WONG_PALETTE[5],  # blue — iron
-    'O': WONG_PALETTE[6],  # vermillion — oxygen
+    **{name: WONG_PALETTE[i] for name, i in SPECIES_PALETTE_INDEX.items()},
     'avg': WONG_PALETTE[5],  # blue — running average / primary line
     'smooth': WONG_PALETTE[0],  # black — smoothed overlay
     'temp': WONG_PALETTE[6],  # vermillion — temperature
@@ -246,20 +269,8 @@ def _require_matplotlib():
         )
 
 
-# Exact preset labels that identify the legacy domain species in plots. ACE's
-# 'Mn' element slot is the spin-down Fe proxy (see lammpkeeper.common.mapping).
-_PLOT_FE_LABELS = frozenset(
-    label
-    for table in FORCE_FIELDS.values()
-    for element, label in table.values()
-    if element in ('Fe', 'Mn')
-)
-_PLOT_O_LABELS = frozenset(
-    label
-    for table in FORCE_FIELDS.values()
-    for element, label in table.values()
-    if element == 'O'
-)
+_PLOT_FE_LABELS = PLOT_FE_LABELS
+_PLOT_O_LABELS = PLOT_O_LABELS
 
 
 def resolve_plot_species(atom_types, species=None):
@@ -299,8 +310,8 @@ def resolve_plot_species(atom_types, species=None):
         )
 
     return (
-        pick('O', _PLOT_O_LABELS, ('O',)),
-        pick('Fe', _PLOT_FE_LABELS, ('Fe', 'Mn')),
+        pick('O', _PLOT_O_LABELS, PLOT_O_ELEMENTS),
+        pick('Fe', _PLOT_FE_LABELS, PLOT_FE_ELEMENTS),
         labels,
     )
 
@@ -958,7 +969,7 @@ def plot_charge_evolution(data, output_dir, dpi=150, normalize=False, figsize=No
 
     thr = data.get('q_thr', Q_OXIDIZED_E)
     fig, (a1, a2) = plt.subplots(1, 2, figsize=figsize or (13, 5))
-    fig.suptitle('Fe Charge Evolution (ReaxFF)')
+    fig.suptitle(CHARGE_EVOLUTION_TITLE)
 
     a1.plot(data['time'], data['avg'], color=CLR['avg'], lw=2, label='Average')
     a1.plot(
@@ -970,22 +981,22 @@ def plot_charge_evolution(data, output_dir, dpi=150, normalize=False, figsize=No
         alpha=0.6,
         label='Max',
     )
-    a1.set(xlabel=_time_label(data), ylabel='Fe Charge (e)')
+    a1.set(xlabel=_time_label(data), ylabel=CHARGE_YLABEL)
     a1.legend()
 
     if normalize and 'frac_oxidized' in data:
         a2.plot(data['time'], data['frac_oxidized'] * 100, color=CLR['oxidized'], lw=2)
         a2.set(
             xlabel=_time_label(data),
-            ylabel='Oxidized Fe (%)',
-            title=f'Oxidized Fe Fraction (q > {thr:g} e)',
+            ylabel=OXIDIZED_PERCENT_YLABEL,
+            title=oxidized_fraction_title(thr),
         )
     else:
         a2.plot(data['time'], data['n_oxidized'], color=CLR['oxidized'], lw=2)
         a2.set(
             xlabel=_time_label(data),
-            ylabel=f'N(Fe, q > {thr:g})',
-            title='Oxidized Fe Count',
+            ylabel=oxidized_count_ylabel(thr),
+            title=OXIDIZED_COUNT_TITLE,
         )
 
     plt.tight_layout()
@@ -1018,9 +1029,9 @@ def plot_charge_z(
         c=CLR['Fe'],
         s=25,
         alpha=0.7,
-        label='Fe charge',
+        label=CHARGE_PROFILE_LABEL,
     )
-    a1.set(xlabel=r'$z$ (Å)', ylabel='Fe Charge (e)')
+    a1.set(xlabel=r'$z$ (Å)', ylabel=CHARGE_YLABEL)
 
     a2 = a1.twinx()
     if normalize:
@@ -1168,13 +1179,12 @@ def plot_rdf(data, output_dir, dpi=150, figsize=None, ref_rdfs=None):
                 bbox=dict(facecolor='white', alpha=0.7, edgecolor='none', pad=1),
             )
 
-        # Add amorphous FeO reference marker (no crystal structure, peak position only)
-        if 'Fe' in label and 'O' in label:
-            ax.axvline(1.76, color='grey', ls=':', alpha=0.6, lw=0.8)
+        if is_fe_o_pair_label(label):
+            ax.axvline(AMORPHOUS_FEO_PEAK_A, color='grey', ls=':', alpha=0.6, lw=0.8)
             ax.text(
-                1.76,
+                AMORPHOUS_FEO_PEAK_A,
                 (n_curves - 1) * offset_step + 1.1,
-                'amorph.\nFeO',
+                AMORPHOUS_FEO_NOTE,
                 color='grey',
                 fontsize=7,
                 ha='center',
@@ -1197,14 +1207,9 @@ def plot_rdf(data, output_dir, dpi=150, figsize=None, ref_rdfs=None):
         ax.plot(data['r'], data['g'], color=CLR['avg'], lw=2, label=_rdf_md_label(data))
         ax.axhline(1, linestyle='--', color='grey', alpha=0.5, lw=0.8)
 
-        if 'Fe' in label and 'O' in label:
-            refs = [
-                ('FeO amorph.', 1.76, 'gray'),
-                ('FeO wustite', 2.16, WONG_PALETTE[1]),
-                ('Fe₂O₃', 1.95, WONG_PALETTE[3]),
-                ('Fe₃O₄', 2.06, WONG_PALETTE[7]),
-            ]
-            for name, pos, c in refs:
+        if is_fe_o_pair_label(label):
+            for name, pos, index in RDF_BOND_REFERENCES:
+                c = 'gray' if index is None else WONG_PALETTE[index]
                 ax.axvline(pos, color=c, ls='--', alpha=0.5, label=f'{name} ({pos} Å)')
 
         _mark_rdf_incomplete(ax, data)
@@ -1277,7 +1282,7 @@ def plot_or(data, output_dir, dpi=150, figsize=None):
     ax.set(
         xlabel=_time_label(data),
         ylabel='Oxidation Rate',
-        title=f'Fe Oxidation Rate (q > {thr:g})',
+        title=oxidation_rate_title(thr),
     )
     plt.tight_layout()
     _save_fig(fig, os.path.join(output_dir, 'oxidation_rate.png'), dpi)
@@ -1477,14 +1482,18 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
 
     if normalize and 'up_fraction' in data:
         a1.plot(
-            t, data['up_fraction'] * 100, color=CLR['up'], lw=1, label='Fe up / all Fe'
+            t,
+            data['up_fraction'] * 100,
+            color=CLR['up'],
+            lw=1,
+            label=SPIN_UP_FRACTION_LABEL,
         )
         a1.plot(
             t,
             data.get('down_fraction', 1 - data['up_fraction']) * 100,
             color=CLR['down'],
             lw=1,
-            label='Fe down / all Fe',
+            label=SPIN_DOWN_FRACTION_LABEL,
         )
         if 'o_fraction' in data:
             a1.plot(
@@ -1500,8 +1509,8 @@ def plot_spin(data, output_dir, dpi=150, normalize=False, figsize=None):
             title='(a) Species Fractions (different denominators)',
         )
     else:
-        a1.plot(t, data['n_up'], color=CLR['up'], lw=1, label='Fe up (type 1)')
-        a1.plot(t, data['n_down'], color=CLR['down'], lw=1, label='Fe down (type 2)')
+        a1.plot(t, data['n_up'], color=CLR['up'], lw=1, label=SPIN_UP_COUNT_LABEL)
+        a1.plot(t, data['n_down'], color=CLR['down'], lw=1, label=SPIN_DOWN_COUNT_LABEL)
         a1.plot(t, data['n_o'], color=CLR['oar'], lw=1, label='O (type 3)')
         a1.set(xlabel=_time_label(data), ylabel='Count', title='(a) Species Count')
     a1.legend()
@@ -1738,7 +1747,7 @@ def plot_structure(
     fe_z = z[np.isin(types, fe_types)] if fe_types else z[:0]
     guide = None
     if len(fe_z) > 0:
-        guide = f'Fe surface ({np.max(fe_z):.1f} Å)'
+        guide = surface_label_with_z(np.max(fe_z))
         a2.axhline(np.max(fe_z), color='red', ls='-', lw=2, label=guide)
     elif z_surface:
         guide = f'Surface guide ({z_surface:.1f} Å)'
@@ -1954,7 +1963,7 @@ def plot_penetration_profile(
     fig, ax = plt.subplots(figsize=figsize or (12, 6))
     for j in range(o_z.shape[1]):
         ax.plot(time, o_z[:, j], lw=0.5, alpha=0.4, color=CLR['O'])
-    ax.plot(time, surface, color=CLR['Fe'], lw=2, ls='--', label='Fe surface')
+    ax.plot(time, surface, color=CLR['Fe'], lw=2, ls='--', label=SURFACE_LABEL)
     ax.plot(time, min_z, color=CLR['smooth'], lw=1.5, label='Deepest O')
     ax.set(
         xlabel=_time_label(data),
@@ -1980,7 +1989,7 @@ def plot_penetration_profile(
 
     fig, ax = plt.subplots(figsize=figsize or (12, 6))
     im = ax.pcolormesh(time, z_centers, heatmap.T, cmap='hot_r', shading='auto')
-    ax.plot(time, surface, color=CLR['Fe'], lw=1.5, ls='--', label='Fe surface')
+    ax.plot(time, surface, color=CLR['Fe'], lw=1.5, ls='--', label=SURFACE_LABEL)
     ax.set(
         xlabel=_time_label(data), ylabel=r'$z$ (Å)', title='O Atom Density Kymograph'
     )
@@ -2025,7 +2034,7 @@ def plot_penetration_profile(
         ax.text(
             mean_surf + 0.3,
             n_snapshots * offset_step * 0.95,
-            'Fe surface',
+            SURFACE_LABEL,
             color=CLR['Fe'],
             fontsize=8,
             rotation=90,
@@ -2172,7 +2181,7 @@ def plot_penetration_profile(
     ax.fill_between(time, mean_z - std_z, mean_z + std_z, alpha=0.15, color=CLR['O'])
     ax.plot(time, mean_z, color=CLR['O'], lw=0.5, alpha=0.4)
     ax.plot(t_sm, sm_mean, color=CLR['smooth'], lw=1.5, label='Mean O $z$')
-    ax.plot(time, surface, color=CLR['Fe'], ls='--', lw=1, label='Fe surface')
+    ax.plot(time, surface, color=CLR['Fe'], ls='--', lw=1, label=SURFACE_LABEL)
     ax.set(xlabel=_time_label(data), ylabel=r'$z$ (Å)', title='(a) Mean O Position')
     ax.legend()
 
@@ -2305,7 +2314,7 @@ def plot_penetration_trend(data, output_dir, dpi=150, figsize=None):
         ls='--',
         lw=1.2,
         alpha=0.7,
-        label=f'Fe surface ({surface_z:.1f} Å)',
+        label=surface_label_with_z(surface_z),
     )
     ax.set_ylabel(r'$z$ (Å)')
     ax.set_title('(b) Mean O Position (±σ)', fontsize=11)

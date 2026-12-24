@@ -37,6 +37,7 @@ MODULES = [
     'test_msd',
     'test_species_selection',
     'test_species_plot_labels',
+    'test_gen4_domain_pack',
     'test_rdf_reference_pair',
     'test_plot_species_threshold',
     'test_symop_grammar',

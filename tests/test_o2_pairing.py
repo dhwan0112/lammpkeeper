@@ -124,7 +124,9 @@ def test_o2_global_shortest_first_is_not_maximum_cardinality():
     for extra in ([], _far()):
         for fallback in (False, True):
             with (
-                patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+                patch(
+                    'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
+                )
                 if fallback
                 else nullcontext()
             ):
@@ -162,8 +164,9 @@ def test_o2_exact_distance_ties_use_atom_ids_not_row_order():
             for extra in ([], _far()):
                 for fallback in (False, True):
                     with (
-                        patch.object(
-                            analysis, '_rdf_candidate_pairs', return_value=None
+                        patch(
+                            'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
+                            return_value=None,
                         )
                         if fallback
                         else nullcontext()
@@ -186,7 +189,10 @@ def test_o2_without_id_column_uses_stable_coordinate_ties():
         for extra in ([], _far()):
             for fallback in (False, True):
                 with (
-                    patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+                    patch(
+                        'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
+                        return_value=None,
+                    )
                     if fallback
                     else nullcontext()
                 ):
@@ -214,7 +220,10 @@ def test_o2_without_ids_uses_canonical_ties_for_shifted_periodic_images():
             assert expected == 2
             for fallback in (False, True):
                 with (
-                    patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+                    patch(
+                        'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
+                        return_value=None,
+                    )
                     if fallback
                     else nullcontext()
                 ):
@@ -249,8 +258,8 @@ def test_o2_random_frames_match_independent_image_greedy_reference():
             regular = analysis.detect_o2_dissociation(
                 [frame], COL, o_type={4, 7}, pbc=pbc
             )
-            with patch.object(
-                analysis, '_rdf_candidate_pairs', return_value=None
+            with patch(
+                'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
             ) as helper:
                 fallback = analysis.detect_o2_dissociation(
                     [frame], COL, o_type={4, 7}, pbc=pbc
@@ -281,7 +290,9 @@ def test_o2_tree_and_forced_fallback_agree_with_scipy_available():
             [_frame(CHAIN + _far())], COL, bond_cutoff=1.5, o_type=2
         )
     assert tree.call_count > 0
-    with patch.object(analysis, '_rdf_candidate_pairs', return_value=None) as helper:
+    with patch(
+        'lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None
+    ) as helper:
         fallback = analysis.detect_o2_dissociation(
             [_frame(CHAIN + _far())], COL, bond_cutoff=1.5, o_type=2
         )
@@ -323,7 +334,10 @@ def test_o2_cutoff_is_strict_including_tree_radius_margin():
             rows = [[1, 2, 0, 5, 5], [2, 2, distance, 5, 5]] + extra
             for fallback in (False, True):
                 with (
-                    patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+                    patch(
+                        'lammpkeeper.analysis.rdf._rdf_candidate_pairs',
+                        return_value=None,
+                    )
                     if fallback
                     else nullcontext()
                 ):
@@ -378,7 +392,7 @@ def test_o2_does_not_modify_input_atoms_or_boxes():
     frame['box'].flags.writeable = False
     for fallback in (False, True):
         with (
-            patch.object(analysis, '_rdf_candidate_pairs', return_value=None)
+            patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None)
             if fallback
             else nullcontext()
         ):

@@ -73,7 +73,7 @@ def test_legacy_z_pbc_disagreeing_with_box_pbc_raises():
 def test_both_pair_backends_raise():
     """The cKDTree path and the row-wise fallback reject the same disagreement."""
     _util.require_numpy()
-    with patch('lammps_post.analysis._rdf_candidate_pairs', return_value=None):
+    with patch('lammpkeeper.analysis.rdf._rdf_candidate_pairs', return_value=None):
         _raises(lambda: _rdf(_frame((True, True, True))), 'z_pbc=False')
 
 
