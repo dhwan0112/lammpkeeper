@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Builds without ASE match ASE, and data files record how they were built (REV-PREP-3)
+
+- Without ASE, the Fe(100) slab is now laid out exactly like ASE's `bcc100` (same lateral origin, atom order and cell), so one seed gives one structure whichever path built it; structures built with ASE are unchanged. Generated data files carry a new comment line naming the builder (ASE version or the manual path), the structure seed and the O2 bond, separation and vacuum.
+
 ### Gas O below the lower O wall is rejected (REV-PREP-6)
 
 - Building a structure now fails visibly when an O atom of the placed O2 lies at or below the lower O wall, which can happen with a non-default O2 bond longer than 2 Å; before, such an O sat under the reflecting wall and outside every thermostat group. Default and other valid builds keep their coordinates.

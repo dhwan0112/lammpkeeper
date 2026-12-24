@@ -69,6 +69,11 @@ def write_data_file(build, state, filepath):
             f"NVT {regions['n_thermostat_layers']} / "
             f"NVE {regions['n_nve_layers']})\n"
         )
+        f.write(
+            f"# Builder: {build.builder or 'unrecorded'} | seed {state.seed} | "
+            f"O2 bond {state.o2_bond:g} A, separation {state.o2_separation:g} A, "
+            f"vacuum {state.vacuum:g} A\n"
+        )
         f.write(f"# Atoms: {n_fe} Fe + {n_o} O = {n_total}\n\n")
 
         f.write(f"{n_total} atoms\n")
