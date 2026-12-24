@@ -176,9 +176,14 @@ def test_unknown_and_missing_keys_are_errors():
 
 
 def test_schema_version_and_closed_choices():
-    for bad in (2, True, '1', None):
+    for bad in (2, True, '1', None, 1.0):
         _raises(_mutated(lambda d: d.update(schema_version=bad)), 'schema_version')
-    _raises(_mutated(lambda d: d['scheduler'].update(kind='lsf')), 'scheduler.kind')
+    for bad in ('lsf', 'PBS', None, [], {}, ['pbs']):
+        _raises(
+            _mutated(lambda d: d['scheduler'].update(kind=bad)),
+            'scheduler.kind',
+            'is not one of',
+        )
     _raises(_mutated(lambda d: d.update(checks='loose')), 'checks')
     _raises(
         _mutated(

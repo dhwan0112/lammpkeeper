@@ -142,7 +142,7 @@ def _header_line(text, directive, source, where):
 def _scheduler(value, source):
     _object(value, SCHEDULER_KEYS, source, 'scheduler')
     kind = value['kind']
-    if kind not in DIRECTIVES:
+    if not isinstance(kind, str) or kind not in DIRECTIVES:
         _fail(source, 'scheduler.kind', f'{kind!r} is not one of {list(DIRECTIVES)}')
     directive = DIRECTIVES[kind]
     header = value['header']
@@ -268,7 +268,11 @@ def _scratch(value, source):
 def validate(data, source='<site>'):
     _object(data, TOP_KEYS, source, 'profile')
     version = data['schema_version']
-    if isinstance(version, bool) or version != SCHEMA_VERSION:
+    if (
+        not isinstance(version, Integral)
+        or isinstance(version, bool)
+        or version != SCHEMA_VERSION
+    ):
         _fail(
             source,
             'schema_version',
