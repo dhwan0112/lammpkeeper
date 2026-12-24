@@ -1070,7 +1070,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
 - **Done when:** the Fe-O recipe output is byte-identical, and a non-Fe recipe (e.g.
   LJ argon box) produces a LAMMPS-valid input (checked with real LAMMPS by the maintainer).
 
-### GEN-8 · Reference system #2 (non-Fe) — `open` (system chosen 2026-12-18: small SPC/E water box; see decisions.tsv)
+### GEN-8 · Reference system #2 (non-Fe) — `done on local branch gen/gen-8-water-reference (layer 3 pending)` (system chosen 2026-12-18: small SPC/E water box; see decisions.tsv; devlog `docs/agent/GEN-8.md`)
 - **Target:** a small committed fixture from a different chemistry or FF, with the
   script that produced it, plus behavior tests (RDF peak positions, MSD regime,
   molecule counts) with known answers.

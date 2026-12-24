@@ -18,6 +18,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 ### Dump load warns only about fields it really guessed (REV-IO-14)
 
 - Loading a dump no longer reports forcefield, units and timestep as heuristic guesses when explicit input metadata already resolves them (for example `units real`, `timestep 2.0`, `pair_style lj/cut`). The warning now lists only the fields the session takes from the dump heuristic; with no input loaded it is unchanged. Resolved values and analysis results are unchanged.
+### Second reference system, SPC/E water (GEN-8)
+
+- `tests/fixtures/spce_water/` holds a 216-molecule SPC/E water box with the LAMMPS script that produced it, and `tests/test_spce_water_reference.py` checks it against literature scale values (O-O RDF peak near 2.75 A, diffusive O MSD, rigid geometry) and, through the generic `analyze_molecules` and `analyze_pairs`, 216 molecules of 1 O + 2 H on every frame matching the dump `mol` column. `/verify-lkpr full` now also loads and analyses the water system (RDF O-O, MSD O, plots, exports, molecule count), reports the Fe-O domain analyses as skipped for it, and writes `systems.txt` with a status per system. Quick mode and the Fe-O checks are unchanged.
+
 ### Generic pair and molecule tracking (GEN-5)
 
 - New `lammpkeeper.analysis.molecules` finds A-B pairs (global shortest-first greedy pairing, ties by atom ID, each atom in at most one pair) and molecules (connected components of a per-species-pair cutoff graph) in periodic orthogonal frames, for any species sets of type IDs. `detect_o2_dissociation` is now a preset over it and returns the same values as before; no shell command or flag changed. Its error messages for a bad cutoff or time step now name the generic wording.

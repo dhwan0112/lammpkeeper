@@ -121,6 +121,7 @@ MODULES = [
     'test_cif_case_seam',
     'test_batch_recipes',
     'test_guess_warning',
+    'test_spce_water_reference',
 ]
 
 
