@@ -142,13 +142,11 @@ git checkout. Items 14 to 27 passed layer 3 on 2026-12-19 (`16a1852`).
    n2p2 reference input (`pair_style hdnnp` arguments, unit factors, potential
    directory, whether 4G charges need extra lines). Follows: `hdnnp.json`, an
    HDNNP protocol renderer and its own test.
-5. **GEN-9 version and removal.** The version stays 1.2.0; the BACKLOG row said
-   "version bump", which is a release decision. Needed: the number for the
-   release that carries the deprecation, when `lammps_pre` / `lammps_post` are
-   removed, and whether `python -m lammps_pre` should print a visible notice
-   (the DeprecationWarning is hidden by Python's default filter there).
-   Recommended: 1.3.0 for the deprecation, removal in 2.0.0, a one-line
-   stderr notice for the two legacy `-m` entry points.
+5. **GEN-9 version and removal.** Answered 2026-12-24 16:20 KST ("권고안대로"):
+   1.3.0 for the release that carries the deprecation, removal of `lammps_pre`
+   and `lammps_post` in 2.0.0, a one-line stderr notice for the two legacy `-m`
+   entry points. Done on `gen/gen-9b-version-1-3-0` (devlog `docs/agent/GEN-9.md`
+   section 8). No tag and no release; the number is set in the code only.
 6. **`--batch ""` exit status** (REV-UI-10). It exits 2, as other argparse usage
    errors do. The earlier list asked whether you prefer 1 and gave no
    recommendation, so nothing changed. Recommended: keep 2.

@@ -3,12 +3,22 @@ import sys
 import types
 import warnings
 
+REMOVAL_VERSION = '2.0.0'
+
+
+def announce_removal(legacy_name, target_name):
+    print(
+        f'{legacy_name} is deprecated and will be removed in {REMOVAL_VERSION}; '
+        f'use python -m {target_name}',
+        file=sys.stderr,
+    )
+
 
 def deprecate_package(legacy_name, target_name, forwarded):
     module = sys.modules[legacy_name]
     warnings.warn(
-        f'{legacy_name} is deprecated and will be removed in the next major '
-        f'version; use {target_name} instead',
+        f'{legacy_name} is deprecated and will be removed in {REMOVAL_VERSION}; '
+        f'use {target_name} instead',
         DeprecationWarning,
         stacklevel=3,
     )

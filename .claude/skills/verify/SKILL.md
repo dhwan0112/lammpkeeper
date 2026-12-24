@@ -31,7 +31,7 @@ export LKPR_HOME="$(mktemp -d)"           # disposable HOME for this run
 HOME="$LKPR_HOME" python3 .claude/skills/verify/scripts/verify_refs.py --doctor
 ```
 
-Ready means the doctor prints `ok numpy`, `ok lammpkeeper 1.2.0 from <this repo>`,
+Ready means the doctor prints `ok numpy`, `ok lammpkeeper 1.3.0 from <this repo>`,
 `fixture: present`, a `native parser:` line, a `reference files` list and an empty
 `compute functions with MISSING reference (ERROR)` list. Optional modules
 (scipy, ase, matplotlib, pandas, MDAnalysis) may be MISSING; that only limits
