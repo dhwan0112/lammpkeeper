@@ -53,10 +53,17 @@ Code (*read*), `lammpkeeper/post/parsers.py`:
 Consumers of the names (*read*, `git grep` over `lammpkeeper/`): the "Stages:" line after
 `load log` (`post/shell.py:808-812`), `show stages` (`post/shell.py:1296-1310`),
 `analysis/thermo.py:1-7` `analyze_stage_performance`, and `post/plotting.py:1197-1206`
-`plot_performance` (bar labels). `log_data['stages']` (row labels) has no consumer in
-the package, only tests. `summarize_thermo` / `lkpr exec` (`application.py:210-260`) and
-the exports do not read either key. So a stage name decides only how wall time is
-labelled, never a number in a result.
+`plot_performance` (bar labels), and `export summary`: `_analyze_performance`
+(`post/shell.py:2392-2397`, also run by `analyze all` at `:1793-1794`) stores
+`analyze_stage_performance(log_data)`, which is `log_data['stage_times']` itself, as the
+`performance` cache entry, and `_export_summary` (`:4055-4066`) writes every cache entry,
+so `summary.txt` gets a `--- performance ---` block with one `<stage>: <seconds>` line per
+stage (for the ACE fixture log `equilibrate: 55.09...`, a name taken from a `#` comment).
+`export csv` and `export latex` of `performance` raise `ValueError` ("has no 1-D array
+data to export", `_export_columns`, `:3903-3911`), so they write no stage name. `log_data['stages']` (row labels) has no consumer in
+the package, only tests. `summarize_thermo` / `lkpr exec` (`application.py:210-260`)
+does not read either key. So a stage name labels wall time in the shell, the
+performance plot and the summary export, and no number depends on it.
 
 LAMMPS echoes the input to the log by default: "The default is `echo log`"
 (<https://docs.lammps.org/echo.html>, *read*). The page does not say whether comment
@@ -120,15 +127,27 @@ So a word used in passing in a comment renames the wall time of the following ru
    to change (an expected-value change, AGENTS.md section 7, only with the maintainer's
    approval). Generated Fe-O inputs keep their names (their markers carry the keyword).
 4. **Name runs by order** (`run1`, `run2`, ...) when no marker names them, as
-   `parse_input` does since REV-IO-21. Fixes the argon `md` merge; Fe-O names unchanged
-   when keyword names keep precedence; changes the generic `stage_times` keys
-   (`md` becomes `run1`, `run2`), which `tests/test_run_labels.py` does not pin.
+   `parse_input` does since REV-IO-21. Fixes the argon `md` merge and changes the
+   generic `stage_times` keys (`md` becomes `run1`, `run2`). Like option 3 it changes
+   pinned expected values (AGENTS.md section 7, only with the maintainer's approval;
+   *read*, not run):
+   - `tests/test_log_integrity.py:238` pins `stages == ['init', 'init', 'md', 'md']` for
+     a log whose later runs follow a minimize and have no marker;
+   - `tests/test_log_integrity.py:178` (`stages == ['init', 'init', 'init']`) and `:204`
+     (`stage_times == {'init': 3}`) pin `init` for unnamed runs before any named stage;
+   - `tests/test_run_labels.py` `test_feo_fixture_logs_keep_their_stage_names` pins
+     `init` for the ACE fixture's `run 0`, which has no marker.
+
+   A narrowed form keeps `init` for runs before the first named stage and renames only
+   what is `md` today. It leaves `:178`, `:204` and the fixture pins (and so the Fe-O
+   names) unchanged, but still changes `:238`.
 
 ### Recommendation and what follows
 
-Option 1, as recommended in `docs/waiting-for-user.md`. The names label wall time only;
-no analysis value, export or exec result depends on them (read above). A note (option 2)
-costs one more line in the Fe-O output for a cosmetic risk.
+Option 1, as recommended in `docs/waiting-for-user.md`. The names only label wall time
+(in the shell, the performance plot and `summary.txt`); no analysis value, exec result
+or other number depends on them (read above). A note (option 2) costs one more line in
+the Fe-O output for a cosmetic risk.
 
 - Answer 1 (keep): nothing changes; the open point stays recorded in
   `docs/agent/REV-IO-21.md`.
@@ -138,8 +157,12 @@ costs one more line in the Fe-O output for a cosmetic risk.
   their names.
 - Answer 3: needs the maintainer's approval of the changed expected names in
   `test_run_labels.py`.
-- Answer 4: can be combined with 1; one row (`REV-IO-22`), done when the argon log books
-  NVT and NVE under two names and every Fe-O name stays as measured above.
+- Answer 4: can be combined with 1; needs the maintainer's approval of the changed
+  expected values listed under option 4 (`tests/test_log_integrity.py:238` in either
+  form; also `:178`, `:204` and the fixture pins of `test_run_labels.py` unless the
+  narrowed form is chosen). One row (`REV-IO-22`), done when the argon log books NVT
+  and NVE under two names, every Fe-O name stays as measured above, and the approved
+  expected values are changed with their justification.
 
 Not checked: logs written with `echo none` or `echo screen` (no echoed commands at all;
 then only printed text and LAMMPS's own `Setting up ...` lines name stages), and real
@@ -153,7 +176,8 @@ Fe-O logs of generated inputs.
 
 `docs/agent/REV-PREP-18.md:14-15`, `docs/agent/GEN-7.md:277` and `CHANGELOG.md:19` say
 the default junction is step 680000, a multiple of 500 and 2000, so "every default ACE
-run had one repeated frame". That count leaves out stage 1:
+run had one repeated frame"; `docs/agent/REV-PREP-18.md:64` repeats it in the test list
+("the default junction 680000 is written once"). That count leaves out stage 1:
 
 - The ACE input runs `run ${spin_steps}` (80000 steps by default), then
   `minimize 1e-06 1e-08 5000 50000` (`prep_templates.py:347`), then
@@ -253,7 +277,12 @@ Option 1 plus option 4, and a correction of the overstated sentences.
 - Follows from answer 1: no code. A small docs commit (proposed with the next checkpoint,
   not a new row) corrects `docs/agent/REV-PREP-18.md:14-15`, `docs/agent/GEN-7.md:277`
   and the `CHANGELOG.md` 1.3.0 entry to "when the stage 1 minimization ends on a
-  multiple of the 3b interval", citing the planck table above. `CHANGELOG.md` is a
+  multiple of the 3b interval", citing the planck table above, and
+  `docs/agent/REV-PREP-18.md:64` to say that the test checks step 680000 as the case
+  `m = 0`, not as "the default junction". The assertions of
+  `tests/test_ace_dump_junction.py:180` and `:185` are right for that case; only the
+  test's name, `test_default_ace_junction_is_a_multiple_of_both_intervals`, carries the
+  same wording (a rename changes nothing the test checks). `CHANGELOG.md` is a
   public file, so this is the maintainer's call; the `docs/decisions.tsv` rows of
   2026-12-24 stay as written (append-only) and the correction gets a new row then.
 - Answer 2 or 3: one row (proposed `REV-IO-23`, P3), done when a file with a junction
@@ -270,7 +299,7 @@ Option 1 plus option 4, and a correction of the overstated sentences.
 The server (branch `feat/agent-2-mcp-adapter`, commit `5c1f6f2`, *read*):
 `lammpkeeper/mcp_server.py:1032-1062` `main(argv)` takes `--help` or `--python PATH`
 only, moves descriptor 1 to stderr before serving, and is started as
-`python -m lammpkeeper.mcp_server` (`:1065-1066`, usage text `:1014-1019`).
+`python -m lammpkeeper.mcp_server` (`:1065-1066`, usage text `:1013-1018`).
 `docs/agent/AGENT-2.md` ("Entry point and installation") chose no console script and no
 `lkpr` subcommand. Backend interpreter precedence: `--python`, then `LKPR_PYTHON`, then
 the server's own `sys.executable`.
@@ -293,7 +322,12 @@ them for `lkpr -h`. The Rust frontend is a separate binary `lkpr-rs`
 `sys.exit(main())` (*measured*, `cat`). The editable install's metadata in that venv is
 still `lammpkeeper-1.2.0.dist-info` with only `lkpr` in `entry_points.txt`, although the
 code is 1.3.0 (*measured*): entry points are written at install time, so a new console
-script appears only after `pip install -e .` is run again.
+script appears only after `pip install -e .` is run again. That difference between the
+two short forms holds only for editable (development) installs, where a changed
+`cli.py` takes effect at once. A regular wheel or sdist install has `cli.py` as an
+installed file, so a new `lkpr mcp` route also arrives only with `pip install -U`, and
+that upgrade writes the new console script as well (*inferred*; no regular install was
+tried).
 
 The Python entry-point specification says installers create wrappers for
 `console_scripts` in the scripts directory but do not have to put that directory on
@@ -320,16 +354,17 @@ absolute path into the chosen environment either way:
 | Option | Code | Users | Risks |
 |---|---|---|---|
 | Neither (today) | none | `command` = the environment's `python`, `args` = `-m lammpkeeper.mcp_server` | longest line; works in every install that has the module |
-| `lkpr mcp` | one route in `cli.py:main` (forward `rest` to `mcp_server.main`), one `add_parser` entry for `lkpr -h`, a test, CHANGELOG "Added" | `command` = `/env/bin/lkpr`, `args` = `["mcp"]`; works at once in existing installs, editable ones included | `cli.py` is shared with other branches (small conflict risk); the usage text names `python -m ...` and needs a second form |
-| `lkpr-mcp` console script | one `pyproject.toml` line, a test that the entry point resolves, CHANGELOG "Added" | `command` = `/env/bin/lkpr-mcp`; needs a reinstall (measured: the venv's entry points are from 1.2.0) | a second name on PATH; on Windows a second `.exe` wrapper; the server's job supervision is POSIX-only anyway |
+| `lkpr mcp` | one route in `cli.py:main` (forward `rest` to `mcp_server.main`), one `add_parser` entry for `lkpr -h`, a test, CHANGELOG "Added" | `command` = `/env/bin/lkpr`, `args` = `["mcp"]`; works at once in existing editable installs; regular installs need the same upgrade as for `lkpr-mcp` | `cli.py` is shared with other branches (small conflict risk); the usage text names `python -m ...` and needs a second form |
+| `lkpr-mcp` console script | one `pyproject.toml` line, a test that the entry point resolves, CHANGELOG "Added" | `command` = `/env/bin/lkpr-mcp`; editable installs need `pip install -e .` again (measured: the venv's entry points are from 1.2.0); regular installs need the upgrade either way | a second name on PATH; on Windows a second `.exe` wrapper; the server's job supervision is POSIX-only anyway |
 
 ### Recommendation and what follows
 
 Neither now; wait for the first real host check (question 5 of the same list), as
 `docs/agent/AGENT-2.md` recommends. The evidence adds a reason: no host needs a short
 name, and each needs an absolute path anyway. If a short command is wanted later,
-`lkpr mcp`: it reuses the one name users already have, needs no reinstall, and matches
-`lkpr exec` / `lkpr run`.
+`lkpr mcp`: it reuses the one name users already have and matches `lkpr exec` /
+`lkpr run`; in editable installs it also needs no reinstall (regular installs need the
+same upgrade for either form).
 
 - Answer "neither": nothing changes; the host matrix records `python -m`.
 - Answer `lkpr mcp`: one row (proposed `AGENT-2b`, P3), done when `lkpr mcp --help` and
@@ -338,7 +373,8 @@ name, and each needs an absolute path anyway. If a short command is wanted later
   stdout), `lkpr -h` lists it, and the AGENT-2 test client passes through both forms.
   It must wait until `feat/agent-2-mcp-adapter` is merged (the module exists only there).
 - Answer `lkpr-mcp`: the same row with the `pyproject.toml` entry instead of the route,
-  plus a note in the install docs that existing installs need `pip install -e .` again.
+  plus a note in the install docs that existing editable installs need `pip install -e .`
+  again (regular installs get it with the upgrade that brings the module).
 
 ---
 
@@ -360,9 +396,14 @@ Scheduler documentation read:
   `slurm-%j.out`; `--export` defaults to the whole user environment; `SLURM_SUBMIT_DIR`
   is the directory of `sbatch`, `SLURM_JOB_ID` the job ID, `SLURM_NTASKS` is set from
   `--ntasks` "if specified".
-- Slurm MPI guide (<https://slurm.schedmd.com/mpi_guide.html>): Open MPI can be started
-  with `mpirun` inside an allocation, but `srun` is "the preferred mode of operation"
-  because Slurm's accounting and affinity then apply.
+- Slurm MPI guide (<https://slurm.schedmd.com/mpi_guide.html>): its introduction names,
+  among the launch modes, one where Slurm creates the allocation and `mpirun` launches
+  the tasks through Slurm's infrastructure (`srun`). Its Open MPI section is about
+  `srun`: an Open MPI configured `--with-pmi` against Slurm's PMI libraries can be
+  launched directly with `srun`, "the preferred mode of operation" because Slurm's
+  accounting and affinity then apply. The Open MPI section does not mention `mpirun`
+  (*read*, the page text searched for `mpirun`; it appears only in the introduction and
+  the Intel MPI, MPICH and MVAPICH2 sections).
 - PBS Professional: the PBS Professional quick reference published by NSCC
   (<https://help.nscc.sg/wp-content/uploads/2024/05/PBS_Professional_Quick_Reference_31Jan2023.pdf>)
   lists `PBS_JOBID`, `PBS_NODEFILE` ("list of vnodes assigned to the job"),
@@ -440,8 +481,11 @@ Per question:
 8. **`site_defaults` stay in the force-field entries.** No new evidence; holds.
 9. **`slurm-generic`/`local` scratch `$CurrDir/.lkpr-scratch/$JOBID` and launcher
    `mpirun -np "$NPROCS"`.** Holds for the built-ins, with two notes:
-   - Slurm prefers `srun` (documented above); `mpirun` works with an Open MPI built for
-     Slurm and keeps one stub harness for all profiles. The profile docs should say that
+   - The Slurm guide prefers `srun` for an Open MPI built against Slurm's PMI
+     (documented above). That `mpirun` also works inside a Slurm allocation with such an
+     Open MPI is *inferred* from the guide's general mpirun-through-srun mode; the guide
+     does not say it for Open MPI, and Open MPI's own documentation was not read here.
+     `mpirun` keeps one stub harness for all profiles. The profile docs should say that
      a site profile may set `launcher` to `srun`.
    - The `scratch_default` form (must start with `/` or `$CurrDir/`) excludes the
      per-job `TMPDIR` that PBS Professional provides (documented above). That is fine
@@ -483,10 +527,15 @@ module copied from `c627bed` into the parent of its fix commit, with NumPy only
 | D-2 no walltime/SIGTERM handling | REV-PREP-10, `8647106` | `test_job_signals` 5 / 0 / 0 | not reproduced this way: the base test imports `RESTART_INTERVAL_PS`, which the parent lacks (ImportError); the devlog records 0 of 5 before | fixed (section 8 approval 2026-12-18); REV-PREP-19 (hang after TERM) is a later follow-up with its own approval |
 | `_export_summary` unreachable `elif isinstance(data, dict)` | `cbe2f50` | `post/shell.py:4055-4073` has one `if isinstance(data, dict)` and no second test of `data` | (`git log -S`) | fixed |
 
-B-1 at the base, the audit's static-lattice case with fractions (0.1, 0.2, 0.3),
-(0.5, 0.5, 0.5), (0.9, 0.1, 0.7) in a box of 10, 10.2 and 10.4 (`b1.py`, *measured*):
+B-1 at the base, the audit's static-lattice box sequence 10 → 10.2 → 10.4 with fractions
+chosen here, (0.1, 0.2, 0.3), (0.5, 0.5, 0.5), (0.9, 0.1, 0.7) (`b1.py`, *measured*):
 default `frame='lab'` gives MSD `[0.0, 0.0293, 0.1173]` with `msd_convention`
-`{'frame': 'lab', ...}`, `frame='comoving'` gives `[0.0, 0.0, 0.0]`. The default keeps
+`{'frame': 'lab', ...}`, `frame='comoving'` gives `[0.0, 0.0, 0.0]`. The audit gives no
+fractions, and its two reported values differ from these and from each other
+(`AUDIT-20261104.md:28` `0, 0.0222, 0.0888`; `:163` `[0, 0.0338, 0.1352]`): the lab-frame
+value is the mean squared fraction times `0.2²` and `0.4²` (here 0.733, *inferred* from
+the numbers; 0.733 is the mean over the three atoms of the sum of their squared
+fractions), so it depends on the fractions. The default keeps
 the affine scaling by design (REV-ANALYSIS-11 kept defaults and goldens; the
 2026-12-18 decision added no prompt options), and `analysis/msd.py` emits no warning
 when the box changes under the default (the only warning in the loop, `:202-206`, is
