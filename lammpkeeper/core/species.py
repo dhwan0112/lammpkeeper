@@ -61,6 +61,12 @@ class SpeciesMap:
         }
         object.__setattr__(self, '_label_types', MappingProxyType(resolved))
 
+    def __hash__(self):
+        return hash(frozenset(self._label_types.items()))
+
+    def __reduce__(self):
+        return (type(self), (dict(self._label_types),))
+
     @classmethod
     def from_atom_types(cls, atom_types, *, groups=None):
         """Union repeated type labels, then validate groups against existing IDs.
