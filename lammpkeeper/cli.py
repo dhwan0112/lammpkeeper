@@ -103,7 +103,7 @@ def main(argv=None):
         return prep_main(rest)
 
     if command == 'post':
-        from lammps_post.cli import main as post_main
+        from lammpkeeper.post.cli import main as post_main
 
         return post_main(rest)
 

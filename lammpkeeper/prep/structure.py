@@ -252,7 +252,7 @@ class CifSource:
     def load(self):
         if not os.path.isfile(self.path):
             raise StructureError(f'CIF file not found: {self.path}')
-        from lammps_post.references import parse_cif
+        from lammpkeeper.post.references import parse_cif
 
         crystal = parse_cif(self.path)
         if not crystal:
@@ -353,7 +353,7 @@ class DataFileSource:
         object.__setattr__(self, 'type_labels', labels)
 
     def load(self):
-        from lammps_post.parsers import read_data_file
+        from lammpkeeper.post.parsers import read_data_file
 
         if not os.path.isfile(self.path):
             raise StructureError(f'data file not found: {self.path}')

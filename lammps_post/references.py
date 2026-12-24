@@ -1,5 +1,5 @@
 import sys
 
-from lammpkeeper.domains.fe_oxidation import references
+from lammpkeeper.post import references as _implementation
 
-sys.modules[__name__] = references
+sys.modules[__name__] = _implementation

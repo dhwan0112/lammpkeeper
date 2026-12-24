@@ -12,6 +12,6 @@ Usage (all equivalent):
 
 # Do not duplicate parser or analysis logic in the legacy executable: its CLI
 # raises failure status itself, so one-shot and batch errors still reach callers.
-from lammps_post.cli import main
+from lammpkeeper.post.cli import main
 
 main()
