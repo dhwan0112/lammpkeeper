@@ -138,7 +138,10 @@ def test_exports_record_time_basis_like_frame_window():
         csv = Path(temp) / 'msd.csv'
         _run(shell, f'export csv msd_O {csv}')
         lines = csv.read_text(encoding='utf-8').splitlines()
-        assert lines[0] == f'# {expected}' and lines[1] == 'time,msd', lines
+        assert lines[0] == f'# {expected}', lines
+        assert [line for line in lines if not line.startswith('# ')][0] == 'time,msd', (
+            lines
+        )
         tex = Path(temp) / 'msd.tex'
         _run(shell, f'export latex msd_O {tex}')
         assert tex.read_text(encoding='utf-8').splitlines()[0] == f'% {expected}'

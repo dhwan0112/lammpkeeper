@@ -12,6 +12,10 @@ Changes since the last tagged state, grouped by migration stage
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Exports record how they were made (REV-UI-7)
+
+- CSV and LaTeX exports now end their comment header with the LammpKeeper version, the cache key that was exported, the loaded input, data, dump, log and manifest paths, the species map and its origin, the surface plane with auto/manual, and the charge threshold. Every CSV and LaTeX export therefore starts with `# ` or `% ` lines; readers that do not skip comment lines need to. `export summary` marks the timestep as explicit, guessed or manual and lists the same information under `Provenance:`.
+
 ### Walltime and qdel no longer strand a run in scratch (REV-PREP-10)
 
 - Generated job scripts catch SIGTERM and SIGINT (walltime, `qdel`, Ctrl-C), stop LAMMPS with SIGTERM, wait for it and then copy the results back like any failed run, to `failed_<JOBID>` in the submit directory, exiting with LAMMPS's status. `run.log` keeps the lines written after the signal. Before, the script died at once and everything stayed in scratch with no message.

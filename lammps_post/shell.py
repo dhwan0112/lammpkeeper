@@ -4757,7 +4757,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         df = pd.DataFrame(self._export_columns(what, data))
         # Build the complete text before touching the filesystem, so a failure
         # cannot leave an empty directory or a truncated file behind.
-        text = ''.join(f'# {line}\n' for line in self._export_header_lines(data))
+        text = ''.join(f'# {line}\n' for line in self._export_lines(what, data))
         text += df.to_csv(index=False)
         os.makedirs(s.output_dir, exist_ok=True)
         if fname is None:
@@ -4765,6 +4765,42 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         with open(fname, 'w', encoding='utf-8', newline='') as f:
             f.write(text)
         progress_msg(f"Exported: {C.ok(fname)}")
+
+    def _export_lines(self, key, data):
+        return self._export_header_lines(data) + self._provenance_lines(key)
+
+    def _provenance_lines(self, key=None):
+        from lammpkeeper import VERSION
+
+        s = self.state
+        lines = [f'lammpkeeper: {VERSION}']
+        if key is not None:
+            lines.append(f'result: {key}')
+        sources = [
+            (name, path)
+            for name, path in (
+                ('input', s.input_path),
+                ('data', s.data_path),
+                ('dump', s.dump_path),
+                ('log', s.log_path),
+                ('manifest', s.manifest_path),
+            )
+            if path
+        ]
+        if sources:
+            lines.append(
+                'sources: ' + '; '.join(f'{name}={path}' for name, path in sources)
+            )
+        types = (s.ff_info or {}).get('atom_types') or {}
+        if types:
+            origin = 'set types' if s._species_override is not None else 'metadata'
+            listed = ', '.join(f'{tid}={types[tid]}' for tid in sorted(types))
+            lines.append(f'species: {listed} ({origin})')
+        if s.surface_z is not None:
+            owner = 'manual' if s.surface_z_manual else 'auto'
+            lines.append(f'surface_z: {s.surface_z:g} Å ({owner})')
+        lines.append(f'q_threshold: {s.q_threshold:g} e')
+        return lines
 
     @staticmethod
     def _export_header_lines(data):
@@ -4810,7 +4846,7 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
 
         df = pd.DataFrame(self._export_columns(what, data))
         # Complete text first; only then create the directory and the file.
-        text = ''.join(f'% {line}\n' for line in self._export_header_lines(data))
+        text = ''.join(f'% {line}\n' for line in self._export_lines(what, data))
         text += df.to_latex(index=False, float_format='%.4f')
         os.makedirs(s.output_dir, exist_ok=True)
         if fname is None:
@@ -4838,9 +4874,12 @@ class LammpsPostShell(HostedShellMixin, cmd.Cmd):
         lines.append("=" * 60)
         lines.append(f"Force Field: {s.ff.upper()}")
         lines.append(f"Units: {s.ff_info['unit_system'] or 'unresolved'}")
-        lines.append(
-            f"Timestep: {s.dt_fs_or_none if s.dt_fs_or_none is not None else 'unresolved'} fs"
-        )
+        if s.dt_fs_or_none is None:
+            lines.append('Timestep: unresolved')
+        else:
+            lines.append(f"Timestep: {s.dt_fs_or_none} fs [{s.time_basis()['source']}]")
+        lines.append('Provenance:')
+        lines.extend(f'  {line}' for line in self._provenance_lines())
 
         if s.dump_path:
             lines.append(f"\nDump: {s.dump_path}")

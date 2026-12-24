@@ -109,6 +109,7 @@ MODULES = [
     'test_staged_input_links',
     'test_job_signals',
     'test_image_bounds',
+    'test_export_provenance',
 ]
 
 
