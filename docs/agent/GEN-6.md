@@ -241,7 +241,7 @@ The six `test_prep_baseline.py` run.sh hashes would move in the same way.
 | 8 (resource defaults) | Recommended option: profiles carry only `resource_fallbacks`; the force-field `site_defaults` are untouched; a `Job` resource left as `None` takes the fallback | `jobscript._resources` |
 | 9 (`slurm-generic`/`local` defaults) | Recommended option: scratch `$CurrDir/.lkpr-scratch/$JOBID`, launcher `mpirun -np "$NPROCS"` | built-in JSON |
 | 10 (manifest) | Nothing recorded in `lkpr-run.json` | n/a |
-| 11 (Slurm label) | The `slurm-generic` description says it was checked with `bash -n`, shellcheck and stubs only and not run on a real Slurm cluster | `builtin/slurm-generic.json` |
+| 11 (Slurm label) | The `slurm-generic` description says it was checked with `bash -n` and shellcheck only and not run on a real Slurm cluster; "and stubs" is added when S5 has run the stub cases | `builtin/slurm-generic.json` |
 | 12 (names) | Hyphenated names, pattern `[a-z0-9][a-z0-9_-]*`; lookup is case-insensitive like the force-field registry | `sites/schema.py`, `sites/registry.py` |
 
 Choices the ADR leaves open, settled here and listed in `docs/decisions.tsv` (row
