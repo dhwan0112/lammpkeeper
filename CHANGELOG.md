@@ -14,10 +14,11 @@ been released from this section yet;
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
-### Site profile package, draft (GEN-6 S1)
+### Site profile package and job-script renderer, draft (GEN-6 S1, S2)
 
 - **Added (additive, draft pending ADR-0007):** `lammpkeeper.sites`, HPC site profiles as JSON data (ADR-0007, status proposed). Built-in profiles `nus-pbs`, `slurm-generic` and `local` ship as package data (`builtin/*.json`, read with `importlib.resources`). `get(name)`, `names()`, `describe(name)` (SHA-256 over canonical JSON), `load_file(path)` and `build_registry(site_files, directories)` are library functions; every profile value is a closed form, a closed choice or a restricted character set, a user profile may not reuse a loaded name (no shadowing), and every malformed profile raises `SiteError` (a `ValueError`) naming the file and field. `nus-pbs` holds today's site values (queue `colo-chmlu`, modules `gcc/9.2.0 openmpi/4.1.2`, `${HOME}/local/lammps/bin/lmp`, `/hpctmp/$USER/$JOBID`, fallbacks 24 cores, 48 GB, 72 h).
-- Nothing in prep, post or the CLI reads the profiles yet: generated files are unchanged, and no CLI flag, config key or shell command was added. The package may change or be dropped depending on the maintainer's answers to ADR-0007.
+- **Added (additive, draft):** `lammpkeeper.prep.jobscript` with `Job` (a frozen job description: input name, required files, `-var` options, job name, resources, and optional user `queue`, `modules` and `lammps_bin` rendered as given) and `render_job_script(job, site)`, which holds a copy of the run logic of `render_run_script` with the site lines filled from the profile. With `nus-pbs` it gives the same bytes as `render_run_script` for the six frozen Fe-O run.sh files, the argon `generic_md` example and the queue, resource, job-name, modules and binary overrides (tests); `slurm-generic` and `local` pass `bash -n` and `shellcheck --severity=warning` and were not run on a real cluster.
+- Nothing in prep, post or the CLI reads the profiles or calls the renderer yet: generated files are unchanged, and no CLI flag, config key or shell command was added. The package may change or be dropped depending on the maintainer's answers to ADR-0007.
 
 ### ACE oxidation trajectory no longer repeats the junction frame (REV-PREP-18)
 
