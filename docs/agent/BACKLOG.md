@@ -480,6 +480,8 @@ Actual HPC/site work remains deferred as above.
 
 **Phase 2, generalization** (ADR-0001 accepted 2026-10-24): GEN-1 → GEN-3 → GEN-2 → GEN-4 → GEN-5 → GEN-6 → GEN-7 → GEN-8 → GEN-9
 
+Order from 2026-12-18 (maintainer delegated, `docs/decisions.tsv` "GEN order"): GEN-4 → GEN-5 → GEN-8 → GEN-7 → GEN-9; GEN-6 stays deferred. GEN-8 part a (fixture) runs in parallel with GEN-4. Structural items also keep a later move into a planned parent repository easy (`docs/agent/PARENT-REPOSITORY.md`).
+
 **Interface track (ARCH-1; ADR-0004 accepted 2026-10-30):** EXEC-1 →
 EXEC-2 → AGENT-1 / UI-1 → UI-2 / AGENT-2, with the exact dependencies in the
 table above. Planning does not lift the scientific-integrity priority or GEN-2
