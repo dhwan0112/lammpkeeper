@@ -648,17 +648,42 @@ forward_signal() {{
 }}
 trap 'forward_signal TERM' TERM
 trap 'forward_signal INT' INT
-mpirun -np "$NPROCS" "$LAMMPS_EXECUTABLE" $LAMMPS_VARS -in "$lammps_input_script" &
-SOLVER_PID=$!
+SOLVER_PID_FILE="$tdir/.lkpr-solver-pid"
+SOLVER_STATUS_FILE="$tdir/.lkpr-solver-status"
+(
+    trap '' TERM INT QUIT
+    (
+        trap - TERM
+        sh -c 'echo "$PPID"' > "$SOLVER_PID_FILE"
+        exec mpirun -np "$NPROCS" "$LAMMPS_EXECUTABLE" $LAMMPS_VARS -in "$lammps_input_script"
+    ) &
+    wait "$!"
+    SOLVER_STATUS=$?
+    echo "$SOLVER_STATUS" > "$SOLVER_STATUS_FILE"
+    exit "$SOLVER_STATUS"
+) &
+LAUNCHER_PID=$!
+while [ ! -s "$SOLVER_PID_FILE" ] && kill -0 "$LAUNCHER_PID" 2>/dev/null; do sleep 0.1; done
+if [ -s "$SOLVER_PID_FILE" ]; then read -r SOLVER_PID < "$SOLVER_PID_FILE"; fi
+if [ -n "$SIGNAL_NAME" ] && [ -n "$SOLVER_PID" ]; then kill -s TERM "$SOLVER_PID" 2>/dev/null; fi
 while :; do
-    wait "$SOLVER_PID"
+    wait "$LAUNCHER_PID"
     EXIT_CODE=$?
-    if [ -z "$SIGNAL_NAME" ] || ! kill -0 "$SOLVER_PID" 2>/dev/null; then break; fi
+    if [ -z "$SIGNAL_NAME" ] || ! kill -0 "$LAUNCHER_PID" 2>/dev/null; then break; fi
 done
+SOLVER_STATUS=""
+if [ -s "$SOLVER_STATUS_FILE" ]; then read -r SOLVER_STATUS < "$SOLVER_STATUS_FILE"; fi
+case "$SOLVER_STATUS" in
+    "" | *[!0-9]*)
+        if [ -n "$SIGNAL_NAME" ]; then
+            wait "$LAUNCHER_PID" 2>/dev/null
+            LAST_STATUS=$?
+            if [ $LAST_STATUS -ne 127 ]; then EXIT_CODE=$LAST_STATUS; fi
+        fi
+        ;;
+    *) EXIT_CODE=$SOLVER_STATUS ;;
+esac
 if [ -n "$SIGNAL_NAME" ]; then
-    wait "$SOLVER_PID" 2>/dev/null
-    LAST_STATUS=$?
-    if [ $LAST_STATUS -ne 127 ]; then EXIT_CODE=$LAST_STATUS; fi
     echo "Interrupted by SIG$SIGNAL_NAME; restart_*.a/.b hold the latest periodic restart"
 fi
 echo "=== LAMMPS Done: $(date) | exit=$EXIT_CODE ==="
@@ -718,7 +743,9 @@ if [ $DEST_READY -eq 1 ]; then
     shopt -s dotglob nullglob
     outputs=()
     for output in "$tdir"/*; do
-        if [ "${{output##*/}}" = .lkpr-claim ]; then continue; fi
+        case "${{output##*/}}" in
+            .lkpr-claim | .lkpr-solver-pid | .lkpr-solver-status) continue ;;
+        esac
         if [ $EXIT_CODE -eq 0 ] && staged_input_unchanged "${{output##*/}}"; then
             echo "  Unchanged staged input, not copied back: ${{output##*/}}"
             continue
