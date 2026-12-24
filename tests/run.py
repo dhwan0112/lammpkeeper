@@ -113,6 +113,7 @@ MODULES = [
     'test_runlog_link',
     'test_exclusive_claim',
     'test_boundary_protocol',
+    'test_o2_endpoints',
 ]
 
 

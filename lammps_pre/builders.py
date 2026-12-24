@@ -302,7 +302,17 @@ def place_o2(slab_data, regions, state):
         half = d * bond / 2
         o_positions.extend([c + half, c - half])
 
-    return np.array(o_positions) if o_positions else np.zeros((0, 3))
+    positions = np.array(o_positions) if o_positions else np.zeros((0, 3))
+    z_wall = regions['z_wall_lower']
+    below = positions[:, 2] <= z_wall
+    if np.any(below):
+        raise ValueError(
+            f'{int(below.sum())} O atom(s) of the placed O2 lie at or below the lower '
+            f'O wall z = {z_wall:.4f} A (lowest {positions[:, 2].min():.4f} A), outside '
+            f'the gas thermostat region; O2 bond {bond:g} A is too long for the 1 A '
+            'placement margin'
+        )
+    return positions
 
 
 # ═══════════════════════════════════════════════════════════════
