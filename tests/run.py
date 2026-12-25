@@ -132,6 +132,7 @@ MODULES = [
     'test_prep_cli_recipe',
     'test_prep_manifest',
     'test_prep_generic_md',
+    'test_run_labels',
     'test_forcefield_registry',
     'test_presets_view',
     'test_templates_registry',
