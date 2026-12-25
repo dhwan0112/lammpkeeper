@@ -1107,12 +1107,13 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   `analyze_pairs` and matches the frozen PHYS-3/5 implementation exactly on 1008 randomized periodic cases.
   No shell command added. See `docs/agent/GEN-5.md`.
 
-### GEN-6 · HPC site profiles — `S0 to S4 on local branches; S5 next; S6 gated` (ADR-0007 accepted 2026-12-25 for S0 to S5; deferral lifted; devlog `docs/agent/GEN-6.md`)
+### GEN-6 · HPC site profiles — `S0 to S5 on local branches; S6 gated, S7 after it` (ADR-0007 accepted 2026-12-25 for S0 to S5; deferral lifted; devlog `docs/agent/GEN-6.md`)
 - **Status (2026-12-25):** S0 to S2 on `gen/gen-6-s0-s2-site-profiles`, S3 on
   `gen/gen-6-s3-adapter`, S4 (selection: `--site`, `--site-file`,
   `LKPR_SITE_PATH`, config `site`/`site_files`, `set site`, `set site_file`,
-  `show hpc`) on `gen/gen-6-s4-site-selection`. Every `nus-pbs` run.sh hash is
-  unchanged. ADR-0007 questions 3 to 12 and S6 are open
+  `show hpc`) on `gen/gen-6-s4-site-selection`, S5 (stubbed failure injection
+  for `slurm-generic` and `local`, and a command-form binary check fix) on
+  `gen/gen-6-s5-failure-injection`. Every `nus-pbs` run.sh hash is unchanged. ADR-0007 questions 3 to 12 and S6 are open
   (`docs/waiting-for-user.md`); the code follows the recommended options of
   questions 5 to 12 as provisional choices.
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the

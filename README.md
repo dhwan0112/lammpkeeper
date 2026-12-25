@@ -69,7 +69,8 @@ profile files; `--site` selects one. In a run config use `"site"` and
 `"site_files"`; in the shell use `set site NAME`, `set site_file PATH` and
 `show hpc` (name, source and SHA-256 of the profile). Built-in profiles are
 `nus-pbs`, `slurm-generic` and `local`; the last two were checked only with
-`bash -n` and shellcheck on example renders, not run on a real cluster.
+`bash -n`, shellcheck and stubbed failure-injection runs (stub `lmp`, `mpirun`,
+`module`, `cp`, `mkdir`, `rm`), not run on a real cluster.
 
 ### Optional Rust CLI (`lkpr-rs`)
 

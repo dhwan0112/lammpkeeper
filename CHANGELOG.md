@@ -14,6 +14,12 @@ been released from this section yet;
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Stub failure tests for the slurm-generic and local job scripts (GEN-6 S5)
+
+- **Fixed (new profiles only):** with `slurm-generic`, `local` or a profile file whose binary is given as `{"command": ...}`, run.sh now also stops before creating scratch when the `lmp` found on PATH is not executable ("Error: LAMMPS executable not found or not executable: ..."). Before, `command -v` accepted such a file when it was the only `lmp` on PATH (measured with bash 5.0 and 5.3), so the job could fail only at launch, after staging. These scripts grow by that one line; `nus-pbs` run.sh files are unchanged (same frozen hashes). Stopping on a missing or non-executable binary without a PATH fallback is provisional until the maintainer answers ADR-0007 question 5.
+- **Changed (text only):** the `slurm-generic` description says it was checked with `bash -n`, shellcheck and stubs only and not run on a real Slurm cluster (provisional, question 11); `show hpc` therefore prints a new SHA-256 for it.
+- **Tests:** the HPC-1 copy, staging, scratch and cleanup failure cases, plus a missing or non-executable `lmp`, a missing `mpirun` and a failing `module load`, now run against the unedited `slurm-generic` and `local` scripts with stub commands. No real Slurm or local MPI run was made.
+
 ### Choosing the HPC site profile (GEN-6 S4)
 
 - **Added:** `lkpr prep --site NAME` selects the site profile that run.sh is rendered with (`nus-pbs`, `slurm-generic`, `local`, or a registered file). `--site-file PATH` (repeatable) registers a profile file and `LKPR_SITE_PATH` adds directories of profile files; both only register, and `--site-file` without `--site` is an error ("name the profile with --site"). A name already loaded cannot be reused (no shadowing).
