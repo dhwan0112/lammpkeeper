@@ -29,6 +29,19 @@ def main(argv=None):
         help='Force-field JSON file to register (repeatable; LKPR_FF_PATH adds directories)',
     )
     parser.add_argument(
+        '--site',
+        metavar='NAME',
+        help='HPC site profile for run.sh (default: nus-pbs; see --site-file)',
+    )
+    parser.add_argument(
+        '--site-file',
+        action='append',
+        default=[],
+        metavar='PATH',
+        help='Site profile JSON file to register (repeatable; LKPR_SITE_PATH adds '
+        'directories); select it with --site',
+    )
+    parser.add_argument(
         '--recipe', help='Recipe name (default: fe_oxidation)', metavar='NAME'
     )
     parser.add_argument(
@@ -87,6 +100,11 @@ def main(argv=None):
     }
     if args.manifest and args.matrix:
         parser.error('--manifest cannot be combined with --matrix')
+    if args.site_file and args.site is None:
+        parser.error(
+            '--site-file registers site profile files only; name the profile with '
+            '--site'
+        )
     if args.config is not None:
         mixed = [flag for flag, value in quick.items() if value is not None]
         if mixed:
@@ -99,6 +117,17 @@ def main(argv=None):
         registry = build_registry(args.ff_file)
     except ForceFieldError as exc:
         parser.error(f'--ff-file: {exc}')
+    if args.site is not None:
+        from lammpkeeper import sites
+
+        try:
+            site_registry = sites.build_registry(args.site_file)
+        except sites.SiteError as exc:
+            parser.error(f'--site-file: {exc}')
+        try:
+            site_registry.get(args.site)
+        except sites.SiteError as exc:
+            parser.error(f'argument --site: {exc}')
     recipe = None
     try:
         if args.recipe is not None:
@@ -117,6 +146,15 @@ def main(argv=None):
             parser.error(
                 f'--recipe {recipe.name} does not match the recipe '
                 f'{config_recipe.name} of {args.config}'
+            )
+        if (
+            args.site is not None
+            and config['site'] is not None
+            and args.site.lower() != config['site'].lower()
+        ):
+            parser.error(
+                f"--site {args.site} does not match the site {config['site']} "
+                f'of {args.config}'
             )
         recipe = config_recipe
     if args.ff is not None and args.ff.lower() not in registry.known_names():
@@ -164,6 +202,10 @@ def main(argv=None):
         run('set manifest on')
     for path in args.ff_file:
         run(f'load ff {shlex.quote(path)}')
+    for path in args.site_file:
+        run(f'set site_file {shlex.quote(path)}')
+    if args.site is not None:
+        run(f'set site {shlex.quote(args.site)}')
     if args.recipe is not None:
         run(f'set recipe {shlex.quote(args.recipe)}')
     if args.config is not None:

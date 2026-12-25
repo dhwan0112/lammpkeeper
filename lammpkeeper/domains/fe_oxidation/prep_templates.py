@@ -558,10 +558,22 @@ def _job(state, names, required, lammps_vars, job_name):
         ncpus=ncpus,
         memory_gb=state.get_memory_gb(),
         walltime_hr=state.get_walltime_hr(),
-        queue=f'{state.queue}',
-        modules=tuple(state.modules),
-        lammps_bin=f'{state.lammps_bin}',
+        **_site_values(state),
     )
+
+
+def _site_values(state):
+    site = state._site
+    unset = {
+        'queue': state.queue is None and site.queue is None,
+        'modules': state.modules is None and site.modules is None,
+        'lammps_bin': state.lammps_bin is None and 'path' not in site.lammps,
+    }
+    return {
+        'queue': None if unset['queue'] else f'{state.queue}',
+        'modules': None if unset['modules'] else tuple(state.modules),
+        'lammps_bin': None if unset['lammps_bin'] else f'{state.lammps_bin}',
+    }
 
 
 def render_run_script(

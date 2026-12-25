@@ -49,6 +49,24 @@ entry points are `python -m lammpkeeper.prep` and `python -m lammpkeeper.post`.
 The legacy entry points (`python -m lammps_pre`, `python -m lammps_post`, and the
 `lammps-pre.py` / `lammps-post.py` wrapper scripts) still work unchanged.
 
+### HPC site of the job script
+
+`run.sh` is rendered from a site profile (ADR-0007). Without a choice it is the
+`nus-pbs` profile, as before, and writing run.sh prints a note saying so. Choose
+another profile explicitly; nothing is detected from the machine:
+
+```bash
+lkpr prep --site slurm-generic --ff ace --slab 4x4x8 --o2 4 --write ./run/
+lkpr prep --site-file mysite.json --site mysite --config run.json --write ./run/
+```
+
+`--site-file` (repeatable) and `LKPR_SITE_PATH` (directories) only register
+profile files; `--site` selects one. In a run config use `"site"` and
+`"site_files"`; in the shell use `set site NAME`, `set site_file PATH` and
+`show hpc` (name, source and SHA-256 of the profile). Built-in profiles are
+`nus-pbs`, `slurm-generic` and `local`; the last two were checked only with
+`bash -n` and shellcheck on example renders, not run on a real cluster.
+
 ### Optional Rust CLI (`lkpr-rs`)
 
 A separate, optional Rust front end drives the same Python backend. It does not

@@ -3,13 +3,14 @@ import math
 import os
 import shlex
 
-from lammpkeeper import VERSION
+from lammpkeeper import VERSION, sites
 from lammpkeeper.prep.display import C, progress_msg, print_table, print_kv
 from lammpkeeper.common.display import banner
 from lammpkeeper.common.hosted import HostedShellMixin
 from lammpkeeper.domains.fe_oxidation.prep_state import PreState
 from lammpkeeper.forcefields import build_registry
 from lammpkeeper.prep.config import load_config
+from lammpkeeper.prep.jobscript import _default_site_note
 from lammpkeeper.prep.manifest import MANIFEST_NAME, write_manifest
 from lammpkeeper.prep.recipe import get_recipe, recipe_names
 from lammpkeeper.domains.fe_oxidation.prep_builders import build_all
@@ -24,7 +25,15 @@ from lammpkeeper.domains.fe_oxidation.prep_writers import (
 )
 
 MASS_TOLERANCE_AMU = 0.05
-STATELESS_SET_KEYS = ('ff', 'forcefield', 'recipe', 'output', 'manifest')
+STATELESS_SET_KEYS = (
+    'ff',
+    'forcefield',
+    'recipe',
+    'output',
+    'manifest',
+    'site',
+    'site_file',
+)
 WRITE_TARGETS_STATELESS = ('all', 'data', 'input', 'runscript', 'xyz')
 
 BANNER = (
@@ -51,6 +60,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         self.noninteractive = False
         self.recipe_name = 'fe_oxidation'
         self.ff_files = []
+        self.site_files = []
+        self.site_pending = []
         self.manifest = False
         self.recipe_params = None
         self.recipe_build = None
@@ -59,6 +70,61 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
     def _registry(self):
         return build_registry(self.ff_files)
+
+    def _site_registry(self, files=None):
+        return sites.build_registry(self.site_files if files is None else files)
+
+    def _choose_site(self, profile):
+        s = self.state
+        old = s._site
+        before = (s.queue, s.modules, s.lammps_bin)
+        defaults = (
+            old.queue,
+            None if old.modules is None else old.modules['load'],
+            old.lammps.get('path'),
+        )
+        s._select_site(profile)
+        self.site_pending = []
+        labels = ('queue', 'modules', 'LAMMPS binary')
+        after = (s.queue, s.modules, s.lammps_bin)
+        new = ', '.join(
+            f'{label} {_site_value(label, value, profile)}'
+            for label, value in zip(labels, after)
+        )
+        replaced = [
+            f'{label} {_site_value(label, value, old)}'
+            for label, value, default in zip(labels, before, defaults)
+            if value != default
+        ]
+        message = (
+            f"Site: {profile.name} ({profile.source}); queue, modules and LAMMPS "
+            f"binary re-initialised from the profile: {new}"
+        )
+        if replaced:
+            message += f"; this replaces your {', '.join(replaced)}"
+        progress_msg(message)
+
+    def _load_site_file(self, path):
+        if not os.path.isfile(path):
+            raise ValueError(f'File not found: {path}')
+        registry = self._site_registry()
+        profile = registry.add_file(path)
+        if path not in self.site_files:
+            self.site_files = self.site_files + [path]
+        self.site_pending = self.site_pending + [path]
+        progress_msg(
+            f"Site profile file: {path} -> {profile.name} (registered, not selected; "
+            f"select it with 'set site {profile.name}')"
+        )
+
+    def _require_site_selected(self):
+        if self.site_pending:
+            raise ValueError(
+                f"site profile file {', '.join(self.site_pending)} was registered "
+                f"with 'set site_file' but no site was selected after it; name the "
+                f"profile with 'set site NAME' (CLI: --site NAME) before writing "
+                f"run.sh"
+            )
 
     def _recipe(self):
         return get_recipe(self.recipe_name)
@@ -156,7 +222,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             print(
                 "        fixed_layers, nvt_layers, wall, thermo, dump, output, job_name,"
             )
-            print("        queue, ncpus, walltime, memory")
+            print("        queue, ncpus, walltime, memory, site, site_file")
             return
 
         key = parts[0].lower()
@@ -334,6 +400,12 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                     f"Manifest: {flag} ({MANIFEST_NAME} is written by 'write all')"
                 )
 
+            elif key == 'site':
+                self._choose_site(self._site_registry().get(parts[1]))
+
+            elif key == 'site_file':
+                self._load_site_file(parts[1])
+
             elif key == 'job_name':
                 s.job_name = parts[1]
                 progress_msg(f"Job name: {s.job_name}")
@@ -388,6 +460,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             'ncpus',
             'walltime',
             'memory',
+            'site',
+            'site_file',
         ]
         tokens = line.split()
         if len(tokens) == 2 and text:
@@ -403,8 +477,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 return [r + ' ' for r in recipe_names() if r.startswith(text)]
             elif key == 'surface':
                 return [s + ' ' for s in ('100', '110', '111') if s.startswith(text)]
-            elif key == 'output':
+            elif key in ('output', 'site_file'):
                 return self._complete_path(text)
+            elif key == 'site':
+                try:
+                    names = self._site_registry().names()
+                except ValueError:
+                    return []
+                return [n + ' ' for n in names if n.startswith(text)]
             elif key == 'manifest':
                 return [v + ' ' for v in ('on', 'off') if v.startswith(text)]
         return []
@@ -483,6 +563,12 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             p for p in config['ff_files'] if p not in self.ff_files
         ]
         registry = build_registry(candidate)
+        site_candidate = self.site_files + [
+            p for p in config['site_files'] if p not in self.site_files
+        ]
+        profile = None
+        if config['site'] is not None:
+            profile = self._site_registry(site_candidate).get(config['site'])
         entry = None
         if config['forcefield'] is not None:
             key = config['forcefield'].lower()
@@ -494,11 +580,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
             recipe.check_forcefield(entry)
         elif self.state.ff_entry is not None:
             recipe.check_forcefield(self.state.ff_entry)
-        if getattr(recipe, 'uses_state', True):
+        stateful = getattr(recipe, 'uses_state', True)
+        params = recipe.parameters(parameters)
+        self.site_files = site_candidate
+        if profile is not None:
+            self._choose_site(profile)
+        if stateful:
             recipe.apply(self.state, parameters)
             params = None
-        else:
-            params = recipe.parameters(parameters)
         self.ff_files = candidate
         self.recipe_name = recipe.name
         self.recipe_params = params
@@ -625,6 +714,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
 
     def _write_recipe(self, what, directory):
         recipe, params, ff = self._recipe_inputs()
+        if what in ('all', 'runscript'):
+            self._require_site_selected()
         build = self.recipe_build
         if build is None:
             if self.noninteractive:
@@ -636,16 +727,15 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 return
             self._build_recipe()
             build = self.recipe_build
-        written = recipe.write(build, params, ff, directory, what)
+        site = self.state._site
+        written = recipe.write(build, params, ff, directory, what, site=site)
         for role, name in written.items():
-            progress_msg(f"Saved: {C.ok(os.path.join(directory, name))} ({role})")
-        if 'runscript' in written:
-            print(
-                C.warn(
-                    '  run.sh targets the NUS PBS site (modules, /hpctmp scratch, '
-                    'queue) until site profiles exist (GEN-6)'
-                )
+            suffix = f', site {site.name}' if role == 'runscript' else ''
+            progress_msg(
+                f"Saved: {C.ok(os.path.join(directory, name))} ({role}{suffix})"
             )
+        if 'runscript' in written and not self.state._site_chosen:
+            print(C.warn(f'  {_default_site_note(site)}'))
         if what == 'all':
             self._write_manifest(build, params, directory, written, ff)
         elif self.manifest:
@@ -663,11 +753,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         sub = arg.strip().lower() if arg else ''
 
         if not self._stateful():
-            if sub not in ('', 'all', 'recipe', 'ff'):
+            if sub not in ('', 'all', 'recipe', 'ff', 'hpc'):
                 self._fail(
                     f'show {sub} applies to the fe_oxidation recipe only '
                     f'(current recipe: {self.recipe_name})'
                 )
+                return
+            if sub == 'hpc':
+                print_kv(self._site_pairs(), title='HPC Site')
                 return
             self._show_recipe()
             return
@@ -804,16 +897,39 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         )
         print()
 
+    def _site_pairs(self):
+        site = self.state._site
+        name = (
+            site.name
+            if self.state._site_chosen
+            else f'{site.name} (default, none chosen)'
+        )
+        files = ', '.join(self.site_files) or 'none'
+        if self.site_pending:
+            files += (
+                f" ({', '.join(self.site_pending)} registered, not selected: "
+                f"'set site NAME' before writing run.sh)"
+            )
+        return [
+            ('Site', name),
+            ('Description', site.description),
+            ('Site source', site.source),
+            ('Site SHA-256', site.sha256()),
+            ('Site files', files),
+        ]
+
     def _show_hpc(self):
         s = self.state
-        pairs = [
+        site = s._site
+        modules = 'none' if s.modules is None else ', '.join(s.modules) or '(empty)'
+        pairs = self._site_pairs() + [
             ('Job name', s.get_job_name()),
-            ('Queue', s.queue),
+            ('Queue', 'none' if s.queue is None else s.queue),
             ('CPUs', str(s.get_ncpus())),
             ('Memory', f"{s.get_memory_gb()} GB"),
             ('Walltime', f"{s.get_walltime_hr()} hr"),
-            ('Modules', ', '.join(s.modules)),
-            ('LAMMPS', s.lammps_bin),
+            ('Modules', modules),
+            ('LAMMPS', _site_value('LAMMPS binary', s.lammps_bin, site)),
             ('Scratch', 'Yes' if s.use_scratch else 'No'),
         ]
         print_kv(pairs, title='HPC Settings')
@@ -875,6 +991,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
                 f'Unknown target: {what}; options: all, data, regions, input, runscript, xyz'
             )
             return
+        if what in ('all', 'runscript'):
+            self._require_site_selected()
 
         if b is None:
             if self.noninteractive:
@@ -947,6 +1065,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
         s = self.state
 
         self._require_matrix_recipe('matrix')
+        self._require_site_selected()
         parts = shlex.split(arg) if arg.strip() else []
         temps = None
         o2s = None
@@ -1069,6 +1188,8 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   set thermo <N>             Thermo output interval (steps)
   set dump <N>               Dump output interval (steps)
   set output <dir>           Output directory
+  set site <name>            HPC site profile for run.sh (default nus-pbs)
+  set site_file <path>       Register a site profile JSON file (then set site)
 
 {C.bold('VIEW')}
   show [ff|recipe|regions|hpc|output|files]
@@ -1079,7 +1200,7 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   write data                Write LAMMPS data file only
   write regions             Write regions.inc only
   write input               Write LAMMPS input script only
-  write runscript           Write PBS run.sh only
+  write runscript           Write the site job script (run.sh) only
   write xyz                 Write XYZ visualization file
 
 {C.bold('BATCH')}
@@ -1092,3 +1213,14 @@ class LammpsPreShell(HostedShellMixin, cmd.Cmd):
   quit / exit / q           Exit
 """
         print(help_text + self._hosted_help())
+
+
+def _site_value(label, value, profile):
+    if value is None:
+        lammps = profile.lammps
+        if label == 'LAMMPS binary' and 'command' in lammps:
+            return f"command {lammps['command']}"
+        return 'none'
+    if isinstance(value, (list, tuple)):
+        return ' '.join(value) or '(empty)'
+    return f'{value}'

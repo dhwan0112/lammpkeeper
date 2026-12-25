@@ -665,7 +665,7 @@ class GenericMdRecipe:
         ]
         return '\n'.join(out) + '\n'
 
-    def render_run_script(self, build, params, ff):
+    def render_run_script(self, build, params, ff, site=None):
         names = self.filenames(ff)
         protocol = _resolved_protocol(params, ff)
         required = [names['data']] + [
@@ -679,23 +679,25 @@ class GenericMdRecipe:
             job_name=f'{ff.short_name}_md_{build.n_atoms}',
             **resources,
         )
-        return render_job_script(job, sites.get(sites.DEFAULT_SITE))
+        if site is None:
+            site = sites.builtin_registry().get(sites.DEFAULT_SITE)
+        return render_job_script(job, site)
 
-    def render_all(self, build, params, ff):
+    def render_all(self, build, params, ff, site=None):
         return {
             'data': self.render_data(build, params, ff),
             'input': self.render_input(build, params, ff),
-            'runscript': self.render_run_script(build, params, ff),
+            'runscript': self.render_run_script(build, params, ff, site),
             'xyz': self.render_xyz(build, params, ff),
         }
 
-    def write(self, build, params, ff, directory, target='all'):
+    def write(self, build, params, ff, directory, target='all', site=None):
         if target not in WRITE_TARGETS:
             raise RecipeError(
                 f'unknown target {target!r}; options: {", ".join(WRITE_TARGETS)}'
             )
         names = self.filenames(ff)
-        texts = self.render_all(build, params, ff)
+        texts = self.render_all(build, params, ff, site)
         roles = [r for r in texts if target in ('all', r)]
         os.makedirs(directory, exist_ok=True)
         written = {}

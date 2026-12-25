@@ -4,6 +4,7 @@ import re
 from lammpkeeper import VERSION
 from lammpkeeper.common.display import progress_msg, C
 from lammpkeeper.domains.fe_oxidation.prep_state import entry_of, family_of
+from lammpkeeper.prep.jobscript import _default_site_note
 
 
 def _validate_build(build, state):
@@ -172,7 +173,8 @@ def _site_notice(state):
             f"(profile: {' '.join(profile_modules) or '(none)'})"
         )
     lammps_bin = f'{state.lammps_bin}'
-    if lammps_bin != profile_lammps.get('path'):
+    unset = state.lammps_bin is None and 'path' not in profile_lammps
+    if not unset and lammps_bin != profile_lammps.get('path'):
         if 'path' in profile_lammps:
             profile_bin = profile_lammps['path']
         else:
@@ -185,8 +187,9 @@ def _site_notice(state):
         f"Notice: run.sh uses your {' and your '.join(differences)} instead of "
         f"the values of site profile '{site.name}'; the profile's environment "
         f"entries ({names}), which hold its compiler paths, are kept as they "
-        f"are. To change modules, binary and compiler paths together, a site "
-        f"profile file is needed; selecting one is not available in this version."
+        f"are. To change modules, binary and compiler paths together, register "
+        f"a site profile file with --site-file and select it with --site (config: "
+        f"site_files and site; shell: set site_file and set site)."
     )
 
 
@@ -200,9 +203,11 @@ def write_run_script(build, state, filepath):
         f.write(content)
     os.chmod(filepath, 0o755)
     progress_msg(
-        f"Saved: {C.ok(filepath)} (PBS, {state.get_ncpus()} cores, "
-        f"{state.get_walltime_hr()} hr)"
+        f"Saved: {C.ok(filepath)} (site {state._site.name}, {state.get_ncpus()} "
+        f"cores, {state.get_walltime_hr()} hr)"
     )
+    if not state._site_chosen:
+        print(C.warn(f"  {_default_site_note(state._site)}"))
     if notice is not None:
         print(C.warn(f"  {notice}"))
 

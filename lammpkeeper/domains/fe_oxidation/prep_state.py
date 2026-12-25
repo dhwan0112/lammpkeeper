@@ -143,15 +143,19 @@ class PreState:
         self.dump_dense_ps = 50
         self.dump_dense_interval = 500
 
-        self._site = sites.get(sites.DEFAULT_SITE)
-        site_modules = self._site.modules
+        site = self.__dict__.get('_site')
+        if site is None:
+            site = sites.builtin_registry().get(sites.DEFAULT_SITE)
+        self._site = site
+        self._site_chosen = self.__dict__.get('_site_chosen', False)
         self.job_name = None
-        self.queue = self._site.queue
+        self.queue = None
         self.ncpus = None
         self.memory_gb = None
         self.walltime_hr = None
-        self.modules = None if site_modules is None else list(site_modules['load'])
-        self.lammps_bin = self._site.lammps.get('path')
+        self.modules = None
+        self.lammps_bin = None
+        self._select_site(site, self._site_chosen)
         self.use_scratch = True
         self.nproc_x = None
         self.nproc_y = None
@@ -161,6 +165,14 @@ class PreState:
         self.build_result = None
 
         self.set_ff('reaxff2010')
+
+    def _select_site(self, profile, chosen=True):
+        site_modules = profile.modules
+        self._site = profile
+        self._site_chosen = chosen
+        self.queue = profile.queue
+        self.modules = None if site_modules is None else list(site_modules['load'])
+        self.lammps_bin = profile.lammps.get('path')
 
     def set_ff(self, ff_name):
         ff_name = ff_name.lower()
