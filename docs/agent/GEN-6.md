@@ -266,14 +266,14 @@ The six `test_prep_baseline.py` run.sh hashes would move in the same way.
 |---|---|---|
 | 1, 2 (lift the deferral, accept the ADR) | Answered yes on 2026-12-25 for S0 to S5; the stages were drafted before that answer (section "Stage gate") and change no behaviour | whole branch |
 | 3, 4 (S6 gate, `LOADEDMODULES`) | `nus-pbs` stays `checks: legacy`; its JSON carries `"verify": true` as in the ADR table, which has no effect under `legacy`. The strict text exists for the new profiles and a test-only variant | `builtin/nus-pbs.json`, `jobscript._modules` |
-| 5 (missing configured binary) | Recommended option: under `strict`, a missing or non-executable path stops with an error; no PATH fallback. `legacy` keeps today's fallback | `jobscript._lammps` |
-| 6 (user `modules`/`lammps_bin` differ) | Recommended option, provisional until the maintainer answers question 6: rendered as given with no error. They travel on `Job` (`queue`, `modules`, `lammps_bin`, all optional, `None` = the profile's value) instead of a derived profile, so they are not checked against the profile character sets. ADR section 1 lists only seven `Job` fields; these three are an addition. Since S3: `write_run_script` (so `write all`, `write runscript`, `--write`, `--config` and `matrix`) prints one notice when `modules` or `lammps_bin` on the state differ from the profile; `render_run_script` prints nothing; a differing `queue` gets no notice. The notice does not name `--site-file`, which does not exist before S4 | `jobscript.Job`, `prep_writers._site_notice` |
+| 5 (missing configured binary) | Recommended option, provisional until the maintainer answers question 5: under `strict`, a missing or non-executable path stops with an error; no PATH fallback. `legacy` keeps today's fallback. Since S3 `jobscript._lammps` is on the path of every run.sh, but only its `legacy` branch: `nus-pbs` stays `checks: legacy` and nothing selects `slurm-generic` or `local` before S4, so S3 reaches the `strict` branch only in tests | `jobscript._lammps` |
+| 6 (user `modules`/`lammps_bin` differ) | Recommended option, provisional until the maintainer answers question 6: rendered as given with no error. They travel on `Job` (`queue`, `modules`, `lammps_bin`, all optional, `None` = the profile's value; since the S3 review corrections the fe_oxidation adapter always passes the state's values, so this `None` reaches only `generic_md` and direct `render_job_script` callers) instead of a derived profile, so they are not checked against the profile character sets. ADR section 1 lists only seven `Job` fields; these three are an addition. Since S3: `write_run_script` (so `write all`, `write runscript`, `--write`, `--config` and `matrix`) prints one notice when `modules` or `lammps_bin` on the state differ from the profile; `render_run_script` prints nothing; a differing `queue` gets no notice. The notice does not name `--site-file`, which does not exist before S4 | `jobscript.Job`, `prep_writers._site_notice` |
 | 7 (default site) | S0 to S2: `DEFAULT_SITE = 'nus-pbs'` as a constant only. Since S3: recommended option, provisional until the maintainer answers question 7: every `PreState` and every `generic_md` run.sh uses `nus-pbs`, because nothing can select another profile before S4; no one-line notice yet (S4 turns the generic recipe's NUS warning into it) | `sites/registry.py`, `prep_state.PreState.reset`, `generic_md.render_run_script` |
 | 8 (resource defaults) | Recommended option, provisional until the maintainer answers question 8: profiles carry only `resource_fallbacks`; the force-field `site_defaults` are untouched; a `Job` resource left as `None` takes the fallback. Since S3 the `PreState` resolvers (`get_ncpus`, `get_memory_gb`, `get_walltime_hr`) also fall back to the profile's `resource_fallbacks` instead of the literals 24, 48 and 72 (same numbers in `nus-pbs`) | `jobscript._resources`, `prep_state.PreState._fallback` |
-| 9 (`slurm-generic`/`local` defaults) | Recommended option: scratch `$CurrDir/.lkpr-scratch/$JOBID`, launcher `mpirun -np "$NPROCS"` | built-in JSON |
-| 10 (manifest) | Nothing recorded in `lkpr-run.json` | n/a |
-| 11 (Slurm label) | The `slurm-generic` description says it was checked with `bash -n` and shellcheck only and not run on a real Slurm cluster; "and stubs" is added when S5 has run the stub cases | `builtin/slurm-generic.json` |
-| 12 (names) | Hyphenated names, pattern `[a-z0-9][a-z0-9_-]*`; lookup is case-insensitive like the force-field registry | `sites/schema.py`, `sites/registry.py` |
+| 9 (`slurm-generic`/`local` defaults) | Recommended option, provisional until the maintainer answers question 9: scratch `$CurrDir/.lkpr-scratch/$JOBID`, launcher `mpirun -np "$NPROCS"`. S3 does not reach it: nothing selects `slurm-generic` or `local` before S4 | built-in JSON |
+| 10 (manifest) | Recommended option (no), provisional until the maintainer answers question 10: nothing recorded in `lkpr-run.json`; S3 does not touch the manifest | n/a |
+| 11 (Slurm label) | Recommended option, provisional until the maintainer answers question 11: the `slurm-generic` description says it was checked with `bash -n` and shellcheck only and not run on a real Slurm cluster; "and stubs" is added when S5 has run the stub cases | `builtin/slurm-generic.json` |
+| 12 (names) | Recommended option, provisional until the maintainer answers question 12: hyphenated names, pattern `[a-z0-9][a-z0-9_-]*`; lookup is case-insensitive like the force-field registry. S3 reaches it only through the name `nus-pbs` in `sites.DEFAULT_SITE` | `sites/schema.py`, `sites/registry.py` |
 
 Choices the ADR leaves open, settled here and listed in `docs/decisions.tsv` (row
 "GEN-6 S1-S2"): every top-level and nested key is required (no optional keys; `null`
@@ -345,9 +345,18 @@ keeps its verbatim `value`, and the six stub harnesses are not touched.
   fe_oxidation recipe and the shell reach run.sh only through it.
 - The old f-string body is kept, unchanged, as the private `_legacy_run_script` with
   the old signature. Nothing in `lammpkeeper/` calls it (`git grep _legacy_run_script`
-  finds only its definition and `tests/`); `test_jobscript` compares `render_job_script`
-  against it, so the S2 byte-equality tests keep comparing two independent texts
-  instead of the adapter with itself. S7 deletes it.
+  finds only its definition and two test modules: `test_jobscript`, which compares
+  `render_job_script` against it, and `test_site_adapter`, which replaces it with a
+  function that raises to show that the writers and recipes never reach it). What is
+  independent in the `test_jobscript` comparison is the legacy f-string's literal text
+  (header layout, environment lines, run logic). Its inputs are not: since S3
+  `PreState.reset()` takes `queue`, `modules`, `lammps_bin` and the resource fallbacks
+  from the profile, so a change to `nus-pbs.json` reaches both texts alike and
+  `new == old` keeps passing. *Measured* on kramers at `ae88b5e`: with `sites.get`
+  patched to a `nus-pbs` copy with queue `otherq`, modules `x/1` and fallbacks 8, 16, 5,
+  a fresh ACE case A state gives a legacy text that holds `#PBS -q otherq` and `x/1`
+  and equals the adapter's. Those values are pinned only by the frozen hashes of
+  `test_prep_baseline` and `test_site_baseline` (S0). S7 deletes the body.
 - `PreState` holds the selected profile in the private attribute `_site`. `reset()` sets
   it to `sites.get(sites.DEFAULT_SITE)` (`nus-pbs`; no selection exists before S4) and
   initialises `queue`, `modules` (a fresh list of `modules.load`) and `lammps_bin` (the
@@ -512,3 +521,32 @@ added or removed).
   S4 has to settle this in a way that leaves a `None` set on a `nus-pbs` state rendering
   as before, for example by passing `None` to `Job` only where the selected profile's
   own value is `null` too, and record it in its decision row.
+
+### Review corrections (S3, 2026-12-25)
+
+A review of `ae88b5e` reported five findings. Each was checked on this branch; all five
+were real. Fixes are new commits (no amend, no rebase).
+
+| Finding | Checked | Fix | Commit |
+|---|---|---|---|
+| The adapter mapped `None` on `PreState.queue`, `modules`, `lammps_bin` to the profile's value, changing run.sh bytes reachable from the Python API (before S3: `#PBS -q None`, `LAMMPS_EXECUTABLE="None"`, `TypeError` for `modules`) without the AGENTS.md section 8 approval, and turning the `modules` error into a silent fallback | *Measured* on kramers at `ae88b5e`: all three `None` cases gave the default ACE A hash `61d8d8bea7b9`, the legacy body gave `9fdccca374a1` (queue), `d74ba120407b` (lammps_bin) and `TypeError` | Adapter passes `queue` and `lammps_bin` as text and `modules` as a tuple; `None` renders as before (same two hashes, measured) and `modules` `None` raises `TypeError` again; a `None` binary gets the notice. The test now asserts the legacy bytes against `_legacy_run_script` and fails on `ae88b5e` (12 passed, 1 failed); the CHANGELOG bullet announcing the change is removed | `88aa8af` |
+| The notice's "selecting one is not available in this version" would stay wrong after S4 adds `--site-file`, and no test pinned it | *Read* | `_check_notice` asserts the whole sentence (a one-character change of it fails 6 of 13 `test_site_adapter` tests, measured); "Carried to S4" above lists the wording change. The accepted ADR text already names `--site-file`, so no maintainer question is needed | `340bb3d` |
+| The devlog said the S2 tests compare two independent texts, but the legacy body's site inputs come from the profile since S3; the decision row named only `test_jobscript` as a user of `_legacy_run_script` | *Measured* on kramers at `ae88b5e` (patched `nus-pbs` with queue `otherq`, modules `x/1`: legacy text holds both and equals the adapter's) | Devlog paragraph and decision row say what is independent (the literal text) and what pins the values (the frozen hashes); `test_site_adapter` named | this docs commit |
+| The decision row called the question 7 choice the recommended option without saying its one-line notice is deferred | *Read* | Decision row says the notice is deferred to S4 | this docs commit |
+| Assumption rows 5, 9 to 12 lacked the provisional label | *Read* | Each row labelled "provisional until the maintainer answers question N" and says how far S3 reaches it | this docs commit |
+
+Layer 3 on planck for `340bb3d` (*measured*; `git archive` tarball, Python 3.12.16, NumPy
+2.5.5, one thread per run, every run started through the wrapper that resets SIGINT,
+SIGQUIT, SIGPIPE and SIGXFSZ):
+
+| Run | Result | At `50f586b` |
+|---|---|---|
+| Fast suite (`LKPR_NO_NATIVE=1`) | 1277 passed, 0 failed, 34 skipped, all named; 376 s | 1277 / 0 / 34 |
+| `LKPR_SLOW=1`, NumPy mode | 1295 passed, 0 failed, 16 skipped; 417 s | 1295 / 0 / 16 |
+| `LKPR_SLOW=1`, native mode | 1308 passed, 0 failed, 3 skipped (ruff, no git checkout, shellcheck); 416 s | 1308 / 0 / 3 |
+| `/verify-lkpr full` | PASS (tests 1308 / 0 / 3, post, prep `bash -n`, water-post, water-molecules; `fe_oxidation` PASS, `spce_water` PASS); 516 s | PASS |
+| `cargo test` of `rust/lkpr-rs` | 38 and 20 passed, 0 failed; 40 s | 38 and 20 |
+
+The counts equal those at `50f586b` because the corrections rename one test and add no
+test function (*read* from the diff). This docs commit changes no code and was not run
+again. Layer 1 passed on each commit (kramers).
