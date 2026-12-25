@@ -42,7 +42,8 @@ not available in this harness and are not claimed as executed.
 
 Detailed execution steps, requirements and completion gates:
 [`INTERFACE-ROADMAP.md`](INTERFACE-ROADMAP.md). ARCH-1, EXEC-1/2, AGENT-1 and
-UI-1 (PR #46) and UI-2 (PR #89) are merged. AGENT-2 remains unimplemented; the
+UI-1 (PR #46) and UI-2 (PR #89) are merged. AGENT-2 is implemented on a local
+branch (2026-12-24, below); the
 next item is the maintainer's choice (see the 2026-11-04 checkpoint under
 Suggested order).
 
@@ -53,7 +54,7 @@ Suggested order).
 | AGENT-1 · P3 · Portable workflow skill · merged PR #31 | EXEC-2 (merged PR #30) | Canonical Skill and Claude link; paired evaluations **12/12** vs baseline **7/12** (strict wording caveat in log); full verifier **487/0/6**, all six native PASS records checked. OpenCode discovery/load measured; Claude/Codex live untested. See `docs/agent/AGENT-1.md`. |
 | UI-1 · P3 · Additive Rust CLI · done (PR #46; Python native **589/0/0**, NumPy **580/0/9**; cargo 17/17) | EXEC-2 | Distinct executable and packaging plan preserve Python-owned `lkpr`; direct/backend/client contract parity and missing-environment diagnostics pass |
 | UI-2 · P3 · Rust TUI / interactive workflow · done (PR #89; cargo 38 unit + 20 CLI; Python runner 738/725 passed, the 1 failure is pre-existing REV-TEST-4) | UI-1 | `lkpr-rs tui` drives check → confirm → run → result → save and cancel against the real backend (PTY tests); progress is the backend's lifecycle events, no percentage; stale snapshots, forced failures and cancellation are tested in the reducer and with fake backends; the Result report equals `thermo-summary`'s; Python CLI/API unchanged. See `docs/agent/UI-2.md`. |
-| AGENT-2 · P3 · Optional MCP adapter | AGENT-1, EXEC-2 | Local stdio tools share backend schemas and lifecycle, report unsupported operations visibly and pass parity/error/artifact checks; optional dependencies and host evidence documented |
+| AGENT-2 · P3 · Optional MCP adapter · implemented on local branch `feat/agent-2-mcp-adapter` (layer 3 passed on planck, `5c1f6f2`: NumPy **1252/0/15**, native **1265/0/2**, `/verify-lkpr full` PASS); real-host checks not done | AGENT-1, EXEC-2 | Local stdio tools share backend schemas and lifecycle, report unsupported operations visibly and pass parity/error/artifact checks; optional dependencies and host evidence documented |
 
 ### Maintainer tooling and provenance (2026-10-31/11-01)
 
@@ -451,6 +452,11 @@ main is `c845ef2` (PR #74).
 - **Review table: 53 done, 9 open.** Open rows unchanged: REV-PREP-2, REV-PREP-3, REV-PREP-5, REV-PREP-6, REV-PREP-8 (AGENTS.md §8 gate), REV-UI-5, REV-OPS-1 (part 2), REV-TEST-1, REV-REF-5.
 - **Untriaged, no rows yet:** `AUDIT-20261104.md` P2 B-1, B-2, C-2, D-1, D-2 (D-1/D-2 under the §8 gate).
 - **Follow-up still open:** the unreachable `elif` in `shell.py` `_export_summary`.
+
+**Checkpoint (2026-12-24 night, continuation session):** `main` unchanged (`1a55908`). Items 40 to 48 of the stack are pushed with one PR each (#153 to #161, 2026-12-25 morning; table in `docs/waiting-for-user.md`), and REV-PREP-19 is PR #162 on item 48. Three new items, built in parallel on separate branches from the stack tip `c627bed`: AGENT-2 (dependency-free local stdio MCP adapter, `docs/agent/AGENT-2.md`; layer 3 on planck for `5c1f6f2`: NumPy 1252 / 0 / 15, native 1265 / 0 / 2, `/verify-lkpr full` PASS on both reference systems) and the GEN-6 design step (ADR-0007 proposed, `docs/agent/GEN-6.md`; nothing implemented, AGENTS.md section 9 stop). Both were reviewed by independent reviewers before this checkpoint; AGENT-2 took 6 fixes, ADR-0007 16 corrections. The third is REV-TEST-8 (`docs/agent/REV-TEST-8.md`, tests and docs only): the pre-push failures of item 40 came from the push loop running the hook with SIGINT ignored, which bash cannot undo, plus a matplotlib font-cache rebuild in fresh-HOME children under load; the tests now set the dispositions they need and share one font cache, checked by a base-against-fix stress run on planck. It also found a job script hang after SIGTERM in the generated `run.sh`, a section 8 change left for the maintainer (question 7).
+
+- **Review table: 110 done, 0 open** (unchanged).
+- **Next, not blocked:** none. REV-PREP-19 (the job script hang) approved on 2026-12-25 and done on `fix/rev-prep-19-job-script-wait` (PR #162), AGENT-2 needs real-host checks, GEN-6 needs the ADR-0007 answers, GEN-7 needs the argon run, the HDNNP entry needs its reference input.
 
 **Checkpoint (2026-12-24 evening, maintainer answer "lammpkeeper전부 승인", "권고안대로"):** `main` unchanged (`1a55908`). Questions 1 to 7 of the afternoon list answered with the recommended options: the unpushed commits from item 14 on were rewritten so that the other repository appears only as "a planned parent repository" (backups kept locally); REV-PREP-18 (AUDIT D-10) fixed and the two ACE input hashes of the S0 proof rebaselined in a dedicated commit; version 1.3.0 with a 2.0.0 removal notice for the legacy packages; REV-IO-21 (generic run labels) fixed. Items 14 to 48 are pushed with one PR each. Open: the maintainer's argon run (GEN-7 done), the HDNNP reference input, two small questions in `docs/waiting-for-user.md`.
 
@@ -1107,7 +1113,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   `analyze_pairs` and matches the frozen PHYS-3/5 implementation exactly on 1008 randomized periodic cases.
   No shell command added. See `docs/agent/GEN-5.md`.
 
-### GEN-6 · HPC site profiles — `deferred (maintainer: early-to-mid November 2026 or later)` (after HPC-1)
+### GEN-6 · HPC site profiles — `deferred (maintainer: early-to-mid November 2026 or later); ADR-0007 proposed on local branch docs/adr-0007-site-profiles (2026-12-24), nothing implemented` (after HPC-1)
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the
   scheduler header, modules, compiler env, scratch root and queue. Templates only
   contain the run logic.

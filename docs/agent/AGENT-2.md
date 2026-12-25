@@ -1,12 +1,15 @@
 # AGENT-2 — optional local stdio MCP adapter
 
 Status: **implemented on branch `feat/agent-2-mcp-adapter`** (from
-`public/docs/answers-20261224`, `c627bed`), committed locally, not pushed, no PR.
+`docs/answers-20261224`, `c627bed`), committed locally, not pushed, no PR.
 Layer 1 and the fast suite pass on kramers (1249 passed, 0 failed, 18 skipped
 on `082e93c`; an earlier run on `1fb6ca4` had one load-related failure in an
-unrelated module, see "Fast suite" below). Layer 3 (`LKPR_SLOW=1`, native and
-NumPy modes on dirac or planck) and every real-host connection check are **not
-done** (see the host matrix below).
+unrelated module, see "Fast suite" below). Layer 3 passed on planck for `5c1f6f2` (2026-12-24, Python 3.12.16, NumPy 2.5.5,
+tarball, 1 thread per run): NumPy `LKPR_SLOW=1` 1252 / 0 / 15, native 1265 / 0 / 2
+(+17 each, the 17 tests of `tests/test_mcp_server.py`), `/verify-lkpr full` PASS on
+both reference systems. Claude Code 2.1.358 passed all four real-host checks on 2026-12-25; OpenCode
+2.2.5 connected but its model did not see the tools; Claude Desktop and Codex
+CLI were not checked (see the host matrix below).
 
 ## Scope
 
@@ -175,10 +178,10 @@ answer, and the package versions must match or the job fails with
 
 | Host | Connection | Tool discovery | Successful call | Failing call | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Claude Code | NOT DONE | NOT DONE | NOT DONE | NOT DONE | not registered in any configuration |
+| Claude Code 2.1.358 (2026-12-25) | done: stdio, protocol `2025-11-25`, `serverInfo` lammpkeeper 1.3.0 | done: all six tools | done: `thermo.summary` job `succeeded`, 201 samples; `result`, `warnings` and `input_fingerprint` equal `lkpr exec` | done: `thermo.histogram` gives `isError: true`, job `failed`, `invalid_request` | headless `claude -p` with a temporary `--mcp-config` and `--strict-mcp-config`, only the lkpr tools allowed, no configuration file changed; tree `git archive 5c1f6f2`, two runs, same outcome. On exit Claude Code sends SIGINT and about 100 ms later SIGTERM; the server needs about 0.22 s after SIGINT with no active job (one measurement), so with an active job the cancel would run under SIGTERM; not tested with an active job |
 | Claude Desktop | NOT DONE | NOT DONE | NOT DONE | NOT DONE | not registered |
 | Codex CLI | NOT DONE | NOT DONE | NOT DONE | NOT DONE | not registered |
-| OpenCode | NOT DONE | NOT DONE | NOT DONE | NOT DONE | not registered |
+| OpenCode 2.2.5 (2026-12-25) | done: OpenCode logs `mcp connected server=lkpr tools=6` (three runs) | **failed**: the model never saw the lkpr tools | not done (blocked by discovery) | not done | `--standalone`, configuration through `OPENCODE_CONFIG` (MCP servers under `mcp.servers.<name>` in this version; a local server in the older top-level `mcp.<name>` form is dropped without a message); three of six runs hung in OpenCode start-up before any MCP traffic; whether the discovery failure is OpenCode's or a configuration detail was not established |
 | Test client in `tests/test_mcp_server.py` | done | done | done | done | subprocess client speaking newline-delimited JSON-RPC, written for these tests; not a third-party host |
 
 A host is listed as supported only after its own connection, discovery,
@@ -186,7 +189,9 @@ successful call and failing call are recorded here with the host version.
 Every host is configured the same way: command = the chosen environment's
 Python, arguments = `-m lammpkeeper.mcp_server` (optionally `--python PATH`),
 no environment changes needed. The exact configuration syntax of each host is
-not reproduced here because none of them was exercised.
+not reproduced here, except that the Claude Code check used a temporary
+`--mcp-config` file whose `lkpr` entry has `command` = that Python and `args` =
+`["-m", "lammpkeeper.mcp_server"]`.
 
 ## Verification (measured, kramers, Linux x86_64, Python 3.14.4)
 

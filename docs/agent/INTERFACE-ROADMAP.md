@@ -16,7 +16,7 @@ ARCH-1 설계 승인 [완료]
   └─ EXEC-1 공유 Python API / JSON 실행 [완료]
       └─ EXEC-2 Python 환경 선택 / 로컬 작업 수명주기 [완료]
           ├─ AGENT-1 공통 Skill [완료: 호스트별 미검증 범위 별도]
-          │   └─ AGENT-2 선택적 MCP [미착수]
+          │   └─ AGENT-2 선택적 MCP [로컬 가지 구현, 실호스트 미확인]
           └─ UI-1 Rust CLI [완료: lkpr-rs doctor/thermo-summary]
               └─ UI-2 Rust TUI [완료: lkpr-rs tui]
 ```
@@ -33,7 +33,7 @@ ARCH-1 설계 승인 [완료]
 | AGENT-1 | 구현·검증·머지 | PR #31, `f473ff8` | Claude/Codex 실호스트 검증·자동 호출 평가 |
 | UI-1 | 구현·검증·머지 (`lkpr-rs`) | PR #46, `f752337`; [UI-1 개발로그](UI-1.md) | 새 backend operation 추가 시 확장, Linux x86_64 외 미검증 |
 | UI-2 | 구현·검증·머지 (`lkpr-rs tui`) | PR #89; [UI-2 설계 기록·개발로그](UI-2.md) | 두 번째 backend operation 추가 시 확장, xterm 계열·Linux x86_64 외 미검증 |
-| AGENT-2 | 미착수 | 아래 9절 | MCP 어댑터 전체 |
+| AGENT-2 | 로컬 가지 `feat/agent-2-mcp-adapter` 구현, layer 3 통과(2026-12-24), 실호스트 확인 미완 | 아래 9절, `AGENT-2.md` | 실호스트 연결·도구 발견·성공/실패 호출 기록 |
 
 ## 2. 요청 조건과 반영 위치
 
@@ -224,7 +224,13 @@ OpenCode에서 자동 발견 및 명시적 Skill 로딩 확인. baseline도 과�
 정상/실패 실행 결과를 기록한다. 자동 호출 정확도는 별도 평가다. 문서상 호환성을
 실호스트 통과로 계산하지 않는다. 사용 가능한 호스트 환경에서 후속 검증 항목으로 수행한다.
 
-### AGENT-2: 선택적 MCP 어댑터 [미착수]
+### AGENT-2: 선택적 MCP 어댑터 [로컬 가지 구현, 실호스트 미확인]
+
+**현재 상태(2026-12-24):** `python -m lammpkeeper.mcp_server`, 표준 라이브러리만 쓰는
+stdio JSON-RPC 서버. 도구 6개(`lkpr_capabilities`, `lkpr_run`, `lkpr_status`,
+`lkpr_result`, `lkpr_cancel`, `lkpr_list_jobs`)가 기존 `execution`·`LocalJob` 경로를
+그대로 부른다. planck layer 3 통과(`5c1f6f2`). 7단계(실호스트 확인)는 하지 않았다.
+자세한 내용은 [AGENT-2 개발로그](AGENT-2.md).
 
 **선행 조건:** EXEC-2와 AGENT-1. TUI 완료를 기다릴 필요는 없다.
 
