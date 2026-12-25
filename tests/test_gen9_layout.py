@@ -56,8 +56,10 @@ def _run(args, cwd, warning_filter='default'):
         PYTHONDONTWRITEBYTECODE='1',
         PYTHONPATH=REPO + os.pathsep + os.environ.get('PYTHONPATH', ''),
     )
+    env.pop('PYTHONWARNINGS', None)
+    flags = [] if warning_filter is None else ['-W', warning_filter]
     return subprocess.run(
-        [sys.executable, '-W', warning_filter] + args,
+        [sys.executable] + flags + args,
         cwd=str(cwd),
         env=env,
         stdin=subprocess.DEVNULL,
@@ -270,3 +272,96 @@ def test_pyproject_lists_the_new_and_the_legacy_packages():
         'lammps_post',
     ):
         assert os.path.isfile(os.path.join(REPO, directory, '__init__.py')), directory
+
+
+def test_version_is_1_3_0_everywhere_it_is_derived():
+    import re
+
+    import lammpkeeper
+    import lammps_post
+    import lammps_pre
+
+    assert lammpkeeper.VERSION == '1.3.0'
+    assert lammps_pre.VERSION == '1.3.0'
+    assert lammps_post.VERSION == '1.3.0'
+    with open(os.path.join(REPO, 'pyproject.toml'), encoding='utf-8') as fh:
+        text = fh.read()
+    assert 'version = {attr = "lammpkeeper.VERSION"}' in text
+    assert re.search(r'^version = "', text, re.MULTILINE) is None
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        proc = _run(['-m', 'lammpkeeper', '--version'], tmp, 'error')
+        assert proc.returncode == 0, proc.stderr[-1000:]
+        assert proc.stdout.strip() == 'lkpr 1.3.0', proc.stdout
+
+
+def test_deprecation_warning_names_the_replacement_and_the_removal_version():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        for legacy, new in (
+            ('lammps_pre', 'lammpkeeper.prep'),
+            ('lammps_post', 'lammpkeeper.post'),
+        ):
+            code = (
+                'import warnings\n'
+                'with warnings.catch_warnings(record=True) as caught:\n'
+                '    warnings.simplefilter("always")\n'
+                f'    import {legacy}\n'
+                'print(len(caught), caught[0].message)\n'
+            )
+            proc = _run(['-c', code], tmp)
+            assert proc.returncode == 0, proc.stderr[-2000:]
+            assert proc.stdout.strip() == (
+                f'1 {legacy} is deprecated and will be removed in 2.0.0; '
+                f'use {new} instead'
+            ), proc.stdout
+
+
+def test_legacy_entry_points_print_one_stderr_line_and_the_same_stdout():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        pairs = (
+            ('lammps_pre', 'lammpkeeper.prep'),
+            ('lammps_post', 'lammpkeeper.post'),
+        )
+        for legacy, new in pairs:
+            for flag in ('--version', '--help'):
+                old = _run(['-m', legacy, flag], tmp, None)
+                fresh = _run(['-m', new, flag], tmp, None)
+                assert old.returncode == fresh.returncode == 0, (legacy, flag)
+                assert ' '.join(old.stdout.replace(legacy, new).split()) == ' '.join(
+                    fresh.stdout.split()
+                ), (legacy, flag)
+                assert old.stderr == (
+                    f'{legacy} is deprecated and will be removed in 2.0.0; '
+                    f'use python -m {new}\n'
+                ), old.stderr
+                assert fresh.stderr == '', fresh.stderr
+            bad_old = _run(['-m', legacy, '--no-such-flag'], tmp, None)
+            bad_new = _run(['-m', new, '--no-such-flag'], tmp, None)
+            assert bad_old.returncode == bad_new.returncode != 0
+            assert bad_old.stdout.replace(legacy, new) == bad_new.stdout
+            notice, _, rest = bad_old.stderr.partition('\n')
+            assert notice == (
+                f'{legacy} is deprecated and will be removed in 2.0.0; '
+                f'use python -m {new}'
+            ), bad_old.stderr
+            assert ' '.join(rest.replace(legacy, new).split()) == ' '.join(
+                bad_new.stderr.split()
+            ), (rest, bad_new.stderr)
+
+
+def test_new_entry_points_print_no_notice():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+        silent = (
+            ['-m', 'lammpkeeper.prep', '--version'],
+            ['-m', 'lammpkeeper.post', '--version'],
+            ['-m', 'lammpkeeper', 'prep', '--version'],
+            ['-m', 'lammpkeeper', 'post', '--version'],
+            [os.path.join(REPO, 'lammps-pre.py'), '--version'],
+            [os.path.join(REPO, 'lammps-post.py'), '--version'],
+        )
+        for args in silent:
+            proc = _run(args, tmp, None)
+            assert proc.returncode == 0, (args, proc.stderr[-1000:])
+            assert proc.stderr == '', (args, proc.stderr)

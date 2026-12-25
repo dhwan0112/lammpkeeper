@@ -1126,7 +1126,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   molecule counts) with known answers.
 - **Done when:** `/verify-lkpr full` runs on both reference systems.
 
-### GEN-9 · Package layout + deprecation shims — `done on local branch gen/gen-9-package-layout (layer 3 passed on planck, 876ff66, 2026-12-24)` (devlog `docs/agent/GEN-9.md`; version number left to the maintainer)
+### GEN-9 · Package layout + deprecation shims — `done on local branch gen/gen-9-package-layout (layer 3 passed on planck, 876ff66, 2026-12-24)` (devlog `docs/agent/GEN-9.md`; version decided 2026-12-24: 1.3.0 carries the deprecation, `lammps_pre` and `lammps_post` are removed in 2.0.0, legacy `-m` entry points print a stderr notice; branch `gen/gen-9b-version-1-3-0`, no tag)
 - **Target:** the ADR-0001 layout. `lammps_pre` / `lammps_post` become shims that
   emit `DeprecationWarning`. CHANGELOG entry, version bump.
 - **Done when:** legacy entry points and imports still work (tests), and the new

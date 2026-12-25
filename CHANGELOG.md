@@ -8,7 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 Changes since the last tagged state, grouped by migration stage
-(see `MIGRATION.md`). No version has been released from this section yet;
+(see `MIGRATION.md`). The next release is 1.3.0 (`lammpkeeper.VERSION`); it is
+not tagged or released yet, so this section keeps its heading. No version has
+been released from this section yet;
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
@@ -18,10 +20,10 @@ on 2026-10-26; that tag predates the unreleased fixes below.
 
 ### Deprecated: lammps_pre and lammps_post (GEN-9)
 
-- **Deprecated:** the packages `lammps_pre` and `lammps_post`. Importing either emits one `DeprecationWarning` naming `lammpkeeper.prep` or `lammpkeeper.post`; both stay until the next major version. Every old module path keeps importing and is the same module object as the new one (`sys.modules` shims, as in GEN-4 and GEN-7 S5), package constants forward reads and writes, and no CLI flag or public function changed.
+- **Deprecated:** the packages `lammps_pre` and `lammps_post`. Importing either emits one `DeprecationWarning` naming `lammpkeeper.prep` or `lammpkeeper.post` and saying that the legacy package is removed in 2.0.0; both stay through the 1.x releases and are removed in 2.0.0. `python -m lammps_pre` and `python -m lammps_post` also print one line to stderr, for example `lammps_pre is deprecated and will be removed in 2.0.0; use python -m lammpkeeper.prep`, because Python's default filter hides the `DeprecationWarning` there; stdout and exit codes are unchanged. `python -m lammpkeeper.prep`, `python -m lammpkeeper.post`, `lammps-pre.py`, `lammps-post.py` and the `lkpr` commands print no notice. Every old module path keeps importing and is the same module object as the new one (`sys.modules` shims, as in GEN-4 and GEN-7 S5), package constants forward reads and writes, and no CLI flag or public function changed.
 - **Moved:** the post modules (`analysis`, `cli`, `display`, `parsers`, `plotting`, `references`, `shell`, `state`, `__main__` and the package constants) to `lammpkeeper/post/`; the prep `cli`, `shell`, `display` and `__main__` to `lammpkeeper/prep/`; the Fe-O constants `A_FE_BCC`, `O2_BOND_LENGTH`, `MASS_FE`, `MASS_O` to `lammpkeeper/domains/fe_oxidation/constants.py`. `python -m lammpkeeper.prep` and `python -m lammpkeeper.post` are new aliases of the legacy entry points, which keep working together with `lammps-pre.py`, `lammps-post.py` and `lkpr`.
 - **Build note:** `native/build.sh` installs `_dumpparse.abi3.so` into `lammpkeeper/post/`; a copy built into `lammps_post/` is no longer loaded (the parser falls back to the NumPy path), so rebuild after updating.
-- **Internal:** moved files lost their comments and docstrings under the no-comments rule; the text is kept in `docs/agent/GEN-9-moved-comments.md`. No version bump (maintainer's release decision).
+- **Internal:** moved files lost their comments and docstrings under the no-comments rule; the text is kept in `docs/agent/GEN-9-moved-comments.md`. `lammpkeeper.VERSION` is 1.3.0 (maintainer decision 2026-12-24); the Rust crates `lkpr-rs` and `lkpr_native` keep their own 0.1.0.
 
 ### New recipe `generic_md` (GEN-7 S8)
 

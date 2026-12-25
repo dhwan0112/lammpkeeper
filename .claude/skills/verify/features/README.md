@@ -10,7 +10,7 @@ recipe. The harness is `scripts/verify_refs.py` in the parent directory.
   `lammps_post` and `lammpkeeper.io` from there, not from an installed copy.
 - Export `LKPR_HOME="$(mktemp -d)"` and run every command with `HOME="$LKPR_HOME"`.
 - Set `LKPR_VERIFY_DIR` to a directory you keep so evidence survives cleanup.
-- `verify_refs.py --doctor` reports `ok numpy`, `ok lammpkeeper 1.2.0` from this
+- `verify_refs.py --doctor` reports `ok numpy`, `ok lammpkeeper 1.3.0` from this
   repo, `fixture: present` and one reference file per compute function (six today).
   The script enforces this: a missing file is an ERROR.
 - `tests/fixtures/**` is read-only. Never regenerate or edit the fixture.
