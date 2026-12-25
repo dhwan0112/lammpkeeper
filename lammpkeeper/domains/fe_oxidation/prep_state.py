@@ -2,6 +2,7 @@ from numbers import Integral
 
 from lammpkeeper.domains.fe_oxidation.constants import A_FE_BCC, O2_BOND_LENGTH
 from lammpkeeper.common.mapping import element_order
+from lammpkeeper import sites
 from lammpkeeper.forcefields import builtin_registry
 
 ACE_ELEMENTS = ' '.join(element_order('ace'))
@@ -142,13 +143,15 @@ class PreState:
         self.dump_dense_ps = 50
         self.dump_dense_interval = 500
 
+        self._site = sites.get(sites.DEFAULT_SITE)
+        site_modules = self._site.modules
         self.job_name = None
-        self.queue = 'colo-chmlu'
+        self.queue = self._site.queue
         self.ncpus = None
         self.memory_gb = None
         self.walltime_hr = None
-        self.modules = ['gcc/9.2.0', 'openmpi/4.1.2']
-        self.lammps_bin = '${HOME}/local/lammps/bin/lmp'
+        self.modules = None if site_modules is None else list(site_modules['load'])
+        self.lammps_bin = self._site.lammps.get('path')
         self.use_scratch = True
         self.nproc_x = None
         self.nproc_y = None
@@ -245,9 +248,14 @@ class PreState:
             else self._ff_preset.get('dump_interval', 1000)
         )
 
+    def _fallback(self, key):
+        return self._site.resource_fallbacks[key]
+
     def get_ncpus(self):
         value = (
-            self.ncpus if self.ncpus is not None else self._ff_preset.get('ncpus', 24)
+            self.ncpus
+            if self.ncpus is not None
+            else self._ff_preset.get('ncpus', self._fallback('ncpus'))
         )
         if not isinstance(value, Integral) or isinstance(value, bool) or value < 1:
             raise ValueError('ncpus must be a positive integer')
@@ -274,14 +282,14 @@ class PreState:
         return (
             self.memory_gb
             if self.memory_gb is not None
-            else self._ff_preset.get('memory_gb', 48)
+            else self._ff_preset.get('memory_gb', self._fallback('memory_gb'))
         )
 
     def get_walltime_hr(self):
         return (
             self.walltime_hr
             if self.walltime_hr is not None
-            else self._ff_preset.get('walltime_hr', 72)
+            else self._ff_preset.get('walltime_hr', self._fallback('walltime_hr'))
         )
 
     def get_job_name(self):

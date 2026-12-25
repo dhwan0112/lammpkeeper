@@ -131,3 +131,25 @@ def test_argon_generic_md_runscript_is_frozen():
     data = _site_baseline.render_argon()
     problems = _problems('argon', data, EXPECTED_ARGON, ARGON_SIGNATURES)
     assert not problems, 'run.sh changed:\n' + '\n'.join(problems)
+
+
+def test_overrides_and_argon_are_frozen_without_ase():
+    _util.require_numpy()
+    from lammps_pre import builders
+
+    saved = builders.HAS_ASE
+    builders.HAS_ASE = False
+    try:
+        build = _site_baseline.shared_build()
+        problems = []
+        for case in _site_baseline.OVERRIDES:
+            expected = EXPECTED_RUNSCRIPTS[case]
+            data = _site_baseline.render_state(case, build)
+            problems += _problems(f'state {case}', data, expected, SIGNATURES[case])
+            data = _site_baseline.render_config(case)
+            problems += _problems(f'config {case}', data, expected, SIGNATURES[case])
+        data = _site_baseline.render_argon()
+        problems += _problems('argon', data, EXPECTED_ARGON, ARGON_SIGNATURES)
+    finally:
+        builders.HAS_ASE = saved
+    assert not problems, 'run.sh changed without ASE:\n' + '\n'.join(problems)

@@ -4,6 +4,7 @@ from lammpkeeper import VERSION
 from lammpkeeper.domains.fe_oxidation.prep_state import entry_of, family_of
 from lammpkeeper.domains.fe_oxidation.prep_writers import get_filenames
 from lammpkeeper.forcefields import ForceFieldError, builtin_registry
+from lammpkeeper.prep.jobscript import Job, render_job_script
 
 
 RESTART_INTERVAL_PS = 10.0
@@ -532,7 +533,45 @@ print "========== ${{label}} Complete =========="
 """
 
 
+def _job(state, names, required, lammps_vars, job_name):
+    entry = _entry(state)
+    names = get_filenames(state) if names is None else names
+    ncpus = state.get_ncpus()
+    if state.has_spin:
+        state.get_processor_grid()
+    if required is None:
+        required = [names['data'], names['regions']]
+        required.extend(item['name'] for item in entry.potential_files.values())
+    if lammps_vars is None:
+        version = _reaxff_version(entry)
+        if entry.family == 'ace':
+            lammps_vars = f'-var T {state.temperature} -var SEED {state.velocity_seed}'
+        elif entry.family == 'reaxff' and version is not None:
+            lammps_vars = f'-var T {state.temperature} -var FF {version}'
+        else:
+            lammps_vars = f'-var T {state.temperature}'
+    return Job(
+        input_name=names['input'],
+        required=required,
+        lammps_vars=lammps_vars,
+        job_name=state.get_job_name() if job_name is None else job_name,
+        ncpus=ncpus,
+        memory_gb=state.get_memory_gb(),
+        walltime_hr=state.get_walltime_hr(),
+        queue=f'{state.queue}',
+        modules=tuple(state.modules),
+        lammps_bin=f'{state.lammps_bin}',
+    )
+
+
 def render_run_script(
+    build, state, names=None, required=None, lammps_vars=None, job_name=None
+):
+    job = _job(state, names, required, lammps_vars, job_name)
+    return render_job_script(job, state._site)
+
+
+def _legacy_run_script(
     build, state, names=None, required=None, lammps_vars=None, job_name=None
 ):
     s = state

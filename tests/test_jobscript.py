@@ -82,9 +82,9 @@ def fe_job(state, overrides=True):
 
 
 def _old(state, build):
-    from lammpkeeper.domains.fe_oxidation.prep_templates import render_run_script
+    from lammpkeeper.domains.fe_oxidation.prep_templates import _legacy_run_script
 
-    return render_run_script(build, state)
+    return _legacy_run_script(build, state)
 
 
 def _build(state):
@@ -231,15 +231,28 @@ def test_nus_pbs_equals_the_generic_md_argon_runscript():
     ff = build_registry(config['ff_files']).get(config['forcefield'])
     params = recipe.parameters(recipe.config_parameters(config['recipe_config']))
     build = recipe.build(params, ff)
-    old = recipe.render_run_script(build, params, ff)
+    from lammpkeeper.domains.fe_oxidation.prep_state import PreState
+    from lammpkeeper.domains.fe_oxidation.prep_templates import _legacy_run_script
+
     names = recipe.filenames(ff)
-    holder = recipe._site_state(ff)
+    holder = PreState()
+    holder.set_ff_entry(ff)
+    required = [names['data']] + [item['name'] for item in ff.potential_files.values()]
+    lammps_vars = generic_md._lammps_vars(generic_md._resolved_protocol(params, ff))
+    job_name = f'{ff.short_name}_md_{build.n_atoms}'
+    old = _legacy_run_script(
+        build,
+        holder,
+        names=names,
+        required=required,
+        lammps_vars=lammps_vars,
+        job_name=job_name,
+    )
     job = Job(
         input_name=names['input'],
-        required=[names['data']]
-        + [item['name'] for item in ff.potential_files.values()],
-        lammps_vars=generic_md._lammps_vars(generic_md._resolved_protocol(params, ff)),
-        job_name=f'{ff.short_name}_md_{build.n_atoms}',
+        required=required,
+        lammps_vars=lammps_vars,
+        job_name=job_name,
         ncpus=holder.get_ncpus(),
         memory_gb=holder.get_memory_gb(),
         walltime_hr=holder.get_walltime_hr(),
@@ -247,6 +260,7 @@ def test_nus_pbs_equals_the_generic_md_argon_runscript():
     new = render_job_script(job, _nus())
     assert new == old
     assert _digest(new) == test_site_baseline.EXPECTED_ARGON[1]
+    assert recipe.render_run_script(build, params, ff) == old
 
 
 def test_new_profiles_and_the_strict_variant_pass_bash_n():
