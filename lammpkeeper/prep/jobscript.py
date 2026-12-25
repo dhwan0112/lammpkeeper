@@ -145,17 +145,18 @@ def _lammps(job, site):
             '    if [ -z "$LAMMPS_EXECUTABLE" ]; then echo "Error: LAMMPS not found"; exit 1; fi',
             'fi',
         ]
+    executable = (
+        'if [ ! -x "$LAMMPS_EXECUTABLE" ]; then echo "Error: LAMMPS executable '
+        'not found or not executable: $LAMMPS_EXECUTABLE"; exit 1; fi'
+    )
     if 'path' in lammps:
-        lines = [
-            f'LAMMPS_EXECUTABLE="{lammps["path"]}"',
-            'if [ ! -x "$LAMMPS_EXECUTABLE" ]; then echo "Error: LAMMPS executable '
-            'not found or not executable: $LAMMPS_EXECUTABLE"; exit 1; fi',
-        ]
+        lines = [f'LAMMPS_EXECUTABLE="{lammps["path"]}"', executable]
     else:
         command = lammps['command']
         lines = [
             f'LAMMPS_EXECUTABLE=$(command -v {command}) || {{ echo "Error: '
-            f'{command} not found on PATH"; exit 1; }}'
+            f'{command} not found on PATH"; exit 1; }}',
+            executable,
         ]
     program = site.launcher[0]
     lines.append(

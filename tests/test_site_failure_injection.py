@@ -156,6 +156,7 @@ def _run_job(
     profile=None,
     lammps_bin=None,
     missing=(),
+    unexecutable=(),
     extra_env=None,
 ):
     profile = sites.get(site) if profile is None else profile
@@ -201,7 +202,9 @@ def _run_job(
             (work / name).write_text('staged input: ' + name + '\n')
 
         for name, body in STUBS.items():
-            if name not in missing:
+            if name in unexecutable:
+                (bin_dir / name).write_text('#!/bin/bash\n' + body)
+            elif name not in missing:
                 _executable(bin_dir / name, body)
         _executable(bin_dir / 'cp', CP)
         _executable(bin_dir / 'mkdir', MKDIR)
@@ -501,6 +504,17 @@ def test_non_executable_configured_lmp_stops_before_scratch():
                 job,
                 'Error: LAMMPS executable not found or not executable: '
                 f'{job.root}/not-executable-lmp',
+            )
+
+
+def test_non_executable_lmp_on_path_stops_before_scratch():
+    for site in PROFILES:
+        with _run_job(site, unexecutable=('lmp',)) as job:
+            assert (job.bin_dir / 'lmp').is_file()
+            _assert_stopped_before_scratch(
+                job,
+                'Error: LAMMPS executable not found or not executable: '
+                f'{job.bin_dir}/lmp',
             )
 
 
