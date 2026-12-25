@@ -14,6 +14,13 @@ been released from this section yet;
 REL-0 tagged the historical thesis baseline `cdf5c38` as `v1.2.0-thesis`
 on 2026-10-26; that tag predates the unreleased fixes below.
 
+### Pre-push tests no longer depend on an inherited SIGINT or a cold font cache (REV-TEST-8)
+
+- `test_job_signals` starts the job script with SIGINT and SIGTERM at their defaults, and the `lkpr-rs` TUI client cancel tests reset an inherited ignored SIGINT, so a test runner started as a background job (SIGINT ignored) no longer fails them. The cancel fakes wait on one interruptible sleep instead of a loop of short sleeps, which bash could leave running after a SIGINT, and their elapsed bounds are half of `INTERRUPT_GRACE` (5 s; the probe test's old bound, the run test's was 8 s).
+- Post CLI children that get a fresh HOME share the test process's matplotlib font cache (`tests/_util.shared_matplotlib_cache`), so they no longer rebuild it under their timeout; the 30 s timeouts of the two charge CLI tests and the legacy `show` batch test are 120 s.
+- The `lkpr-rs` CLI integration tests install their fake interpreter with a separate `install` process, as the TUI client tests already did, so a parallel test's fork can no longer hold it open for writing and make its execution fail with "Text file busy".
+- Test-only; no product code changed. Found and not fixed: the generated job script can hang in its final `wait` when the solver exits while the SIGTERM trap runs (seen with bash 5.3.9 on kramers and, under CPU stress, with bash 5.0.17 on planck); details and a reproduction in `docs/agent/REV-TEST-8.md`.
+
 ### ACE oxidation trajectory no longer repeats the junction frame (REV-PREP-18)
 
 - **Changed generated input (ACE only):** the stage 3b dump line is now `dump_modify traj_ox2 ... delay $(step+(step%<dense interval>==0)) append yes` (default `delay $(step+(step%500==0))`). The dense dump of stage 3a already writes the junction timestep when it is a multiple of the dense interval, and the new dump wrote it again at its setup; with the default ACE settings the junction (step 680000) is a multiple of both intervals (500 and 2000), so every default ACE run had one repeated frame in `traj_oxidation_*.lammpstrj` (measured with LAMMPS 29 Aug 2024 on an LJ box with the same dump sequence). The new line skips the junction step exactly when the dense dump wrote it and writes it otherwise, so no frame is repeated or lost for any interval pair. ACE trajectories made before this change keep the repeated frame (post warns that timesteps are not strictly increasing and keeps both). ReaxFF inputs are unchanged: they have no second oxidation dump. Details: `docs/agent/REV-PREP-18.md`.

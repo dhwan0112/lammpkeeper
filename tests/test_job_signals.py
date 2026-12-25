@@ -14,13 +14,22 @@ from lammps_pre.templates import RESTART_INTERVAL_PS, render_input_script
 from lammps_pre.writers import get_filenames
 
 
-def _wait_for(path, text, timeout=10.0):
+STARTUP_LIMIT_S = 60.0
+STOP_LIMIT_S = 60.0
+
+
+def _wait_for(path, text, timeout=STARTUP_LIMIT_S):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if path.exists() and text in path.read_text():
             return True
         time.sleep(0.02)
     return False
+
+
+def _default_job_signals():
+    for number in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(number, signal.SIG_DFL)
 
 
 @contextlib.contextmanager
@@ -76,11 +85,12 @@ def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
             stderr=subprocess.STDOUT,
             text=True,
             start_new_session=True,
+            preexec_fn=_default_job_signals,
         )
         try:
             assert _wait_for(events, 'solver-started\n'), 'solver stub never started'
             os.killpg(process.pid, signal_number)
-            output, _ = process.communicate(timeout=20)
+            output, _ = process.communicate(timeout=STOP_LIMIT_S)
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)

@@ -321,6 +321,16 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
 
+    fn interrupts_reach_children() {
+        unsafe {
+            let mut current: libc::sigaction = std::mem::zeroed();
+            libc::sigaction(libc::SIGINT, std::ptr::null(), &mut current);
+            if current.sa_sigaction == libc::SIG_IGN {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+            }
+        }
+    }
+
     #[test]
     /// Event lines, log lines, binary garbage and over-long lines.
     fn classifies_stderr_lines() {
@@ -628,12 +638,15 @@ mod tests {
     /// Cancel reaches a slow backend as one SIGINT; its own snapshot is the
     /// result, with `interrupted` set.
     fn fake_backend_slow_then_cancelled() {
+        interrupts_reach_children();
         let started = Instant::now();
         let (messages, cancel) = run_fake(
-            "trap 'printf \"{\\\"job_schema_version\\\": 1, \\\"state\\\": \\\"cancelled\\\"}\"; exit 0' INT\n\
+            "sleep 60 >/dev/null 2>&1 &\n\
+             pause=$!\n\
+             trap 'kill \"$pause\" 2>/dev/null; printf \"{\\\"job_schema_version\\\": 1, \\\"state\\\": \\\"cancelled\\\"}\"; exit 0' INT\n\
              cat >/dev/null\n\
              echo '{\"sequence\": 1, \"state\": \"running\", \"elapsed_seconds\": 0.0}' >&2\n\
-             for i in $(seq 1 100); do sleep 0.1; done\n\
+             wait \"$pause\"\n\
              printf '{\"job_schema_version\": 1, \"state\": \"succeeded\"}'",
             30.0,
             Some(Duration::from_millis(600)),
@@ -644,7 +657,7 @@ mod tests {
         let (value, _) = result.as_ref().unwrap();
         assert_eq!(value["state"], "cancelled", "{value}");
         assert!(
-            started.elapsed() < Duration::from_secs(8),
+            started.elapsed() < backend::INTERRUPT_GRACE / 2,
             "{:?}",
             started.elapsed()
         );
@@ -692,6 +705,7 @@ mod tests {
     /// The probe reports capabilities, and a failing probe carries the
     /// backend's stderr tail; a cancelled probe ends early.
     fn fake_probe_reports_capabilities_or_the_failure() {
+        interrupts_reach_children();
         let dir = tempdir("probe");
         let python = fake(
             &dir,
@@ -731,7 +745,13 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        let python = fake(&dir, "for i in $(seq 1 300); do sleep 0.1; done");
+        let python = fake(
+            &dir,
+            "sleep 60 >/dev/null 2>&1 &\n\
+             pause=$!\n\
+             trap 'kill \"$pause\" 2>/dev/null; exit 130' INT\n\
+             wait \"$pause\"",
+        );
         let cancel = Arc::new(AtomicBool::new(true));
         let (tx, rx) = mpsc::channel();
         let started = Instant::now();
@@ -744,11 +764,14 @@ mod tests {
             tx,
         );
         match rx.recv_timeout(Duration::from_secs(30)).unwrap() {
-            Msg::Probed { probe: 5, result } => assert!(result.is_err()),
+            Msg::Probed { probe: 5, result } => {
+                let err = result.unwrap_err();
+                assert!(!err.contains("supervisor_unresponsive"), "{err}");
+            }
             other => panic!("{other:?}"),
         }
         assert!(
-            started.elapsed() < Duration::from_secs(5),
+            started.elapsed() < backend::INTERRUPT_GRACE / 2,
             "{:?}",
             started.elapsed()
         );

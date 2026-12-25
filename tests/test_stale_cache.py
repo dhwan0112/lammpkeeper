@@ -213,6 +213,7 @@ def test_batch_cli_exit_code_for_changed_source():
                 PYTHONPATH=_util.REPO_ROOT,
                 MPLBACKEND='Agg',
                 PYTHONUNBUFFERED='1',
+                **_util.shared_matplotlib_cache(),
             ),
         )
         try:

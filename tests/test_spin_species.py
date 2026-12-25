@@ -208,6 +208,7 @@ def _cli(tmp, extra):
             LKPR_NO_HISTORY='1',
             PYTHONPATH=_util.REPO_ROOT,
             MPLBACKEND='Agg',
+            **_util.shared_matplotlib_cache(),
         ),
     )
 

@@ -421,7 +421,12 @@ def test_invalid_legacy_show_is_visible_and_batch_fails():
         path, commands = root / 'bad.log', root / 'commands.txt'
         path.write_text('units metal\nStep Temp\n0 nan\n')
         commands.write_text('show thermo\nquit\n')
-        env = dict(os.environ, HOME=str(root / 'home'), PYTHONPATH=_util.REPO_ROOT)
+        env = dict(
+            os.environ,
+            HOME=str(root / 'home'),
+            PYTHONPATH=_util.REPO_ROOT,
+            **_util.shared_matplotlib_cache(),
+        )
         proc = subprocess.run(
             [
                 sys.executable,
@@ -438,7 +443,7 @@ def test_invalid_legacy_show_is_visible_and_batch_fails():
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=120,
         )
         assert proc.returncode != 0, proc.stdout + proc.stderr
         assert 'temp' in proc.stdout and 'finite' in proc.stdout
