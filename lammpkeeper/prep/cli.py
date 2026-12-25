@@ -117,6 +117,7 @@ def main(argv=None):
         registry = build_registry(args.ff_file)
     except ForceFieldError as exc:
         parser.error(f'--ff-file: {exc}')
+    site_registry = None
     if args.site is not None:
         from lammpkeeper import sites
 
@@ -124,11 +125,8 @@ def main(argv=None):
             site_registry = sites.build_registry(args.site_file)
         except sites.SiteError as exc:
             parser.error(f'--site-file: {exc}')
-        try:
-            site_registry.get(args.site)
-        except sites.SiteError as exc:
-            parser.error(f'argument --site: {exc}')
     recipe = None
+    config_site = None
     try:
         if args.recipe is not None:
             recipe = get_recipe(args.recipe)
@@ -156,7 +154,19 @@ def main(argv=None):
                 f"--site {args.site} does not match the site {config['site']} "
                 f'of {args.config}'
             )
+        if site_registry is not None:
+            for path in config['site_files']:
+                try:
+                    site_registry.add_file(path)
+                except sites.SiteError as exc:
+                    parser.error(f'--config: {exc}')
+        config_site = config['site']
         recipe = config_recipe
+    if site_registry is not None:
+        try:
+            site_registry.get(args.site)
+        except sites.SiteError as exc:
+            parser.error(f'argument --site: {exc}')
     if args.ff is not None and args.ff.lower() not in registry.known_names():
         parser.error(
             f"argument --ff: invalid choice: {args.ff!r} "
@@ -204,7 +214,7 @@ def main(argv=None):
         run(f'load ff {shlex.quote(path)}')
     for path in args.site_file:
         run(f'set site_file {shlex.quote(path)}')
-    if args.site is not None:
+    if args.site is not None and config_site is None:
         run(f'set site {shlex.quote(args.site)}')
     if args.recipe is not None:
         run(f'set recipe {shlex.quote(args.recipe)}')

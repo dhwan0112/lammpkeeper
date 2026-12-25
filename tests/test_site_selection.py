@@ -514,6 +514,30 @@ def test_user_modules_on_a_profile_without_modules_are_an_error():
         assert len(_lines(text, USER_NOTICE)) == 1, text
 
 
+def test_cli_site_may_name_a_site_that_the_config_registers():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory() as tmp:
+        _profile(tmp)
+        config = dict(SMALL, site='my-site', site_files=['my-site.json'])
+        path = _write(tmp, 'run.json', config)
+        plain = os.path.join(tmp, 'plain')
+        code, text = _cli(['--config', path, '--write', plain])
+        assert code == 0, text
+        for name in ('my-site', 'MY-SITE'):
+            out = os.path.join(tmp, name)
+            code, text = _cli(['--site', name, '--config', path, '--write', out])
+            assert code == 0, (name, text)
+            assert '#PBS -q customq\n' in _runscript(out)
+            assert _raw(out) == _raw(plain)
+            assert '(site my-site, 48 cores, 120 hr)' in text, text
+            assert len(_lines(text, 're-initialised')) == 1, text
+        other = os.path.join(tmp, 'other')
+        os.makedirs(other)
+        clash = _profile(other, queue='otherq')
+        code, text = _cli(['--site-file', clash, '--site', 'my-site', '--config', path])
+        assert code == 2 and '--config' in text and 'shadowing' in text, text
+
+
 def test_cli_site_is_applied_before_the_config_parameters():
     _util.require_numpy()
     with tempfile.TemporaryDirectory() as tmp:
