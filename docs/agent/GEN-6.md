@@ -449,3 +449,37 @@ with `HAS_ASE` forced to `False` for the whole process (`test_prep_baseline`,
   assertion was removed.
 - `tests/test_site_baseline.py`: the no-ASE test above.
 - `tests/test_site_adapter.py` (new) and `tests/run.py` (registration).
+
+### Fast suite and layer 3 (measured on planck, tree of `50f586b`)
+
+`git archive 50f586b` copies, Python 3.12.16, NumPy 2.5.5, one thread per run, isolated
+HOME and TMPDIR, every run started through a wrapper that resets SIGINT, SIGQUIT,
+SIGPIPE and SIGXFSZ to their defaults. The tree of `50f586b` was compared file by file
+with the working tree the module runs above used: the changed code and test files are
+identical.
+
+| Run | Result | GEN-6 S0-S2 at `a91add9` | Difference |
+|---|---|---|---|
+| Fast suite (`tests/run.py`, `LKPR_NO_NATIVE=1`) | 1277 passed, 0 failed, 34 skipped, all named (13 cargo, 13 native parser, 5 `LKPR_SLOW`, ruff, shellcheck, no git checkout); 442 s | 1263 / 0 / 34 at `8421288` | +14 passed |
+| `LKPR_SLOW=1`, NumPy mode (`LKPR_NO_NATIVE=1`) | 1295 passed, 0 failed, 16 skipped; 513 s | 1281 / 0 / 16 | +14 passed, same skips |
+| `LKPR_SLOW=1`, native mode (parser built with `native/build.sh`) | 1308 passed, 0 failed, 3 skipped (ruff, no git checkout, shellcheck); 500 s | 1294 / 0 / 3 | +14 passed, same skips |
+| `/verify-lkpr full` (`verify.sh full`) | PASS: tests 1308 / 0 / 3, post, prep (`bash -n` on the job script), water-post, water-molecules; `fe_oxidation` PASS, `spce_water` PASS; 741 s | PASS | none |
+| `cargo test` of `rust/lkpr-rs` | 38 passed (unit) and 20 passed (`tests/cli.rs`), 0 failed; 41 s | not recorded in this devlog | n/a |
+
+The 14 extra passes are the 13 tests of `test_site_adapter` and the new no-ASE test of
+`test_site_baseline` (*inferred* from the module counts above; no other module was
+added or removed).
+
+### Not checked
+
+- No real PBS, Slurm or local run of any rendered script; the six stub harnesses ran
+  through `render_run_script` as before.
+- `test_jobscript`'s shellcheck function skipped on planck (no shellcheck there); it and
+  the `bash -n` function passed on kramers (shellcheck 0.11.0) on the working tree.
+- The shell `matrix` command was not run with a differing `modules`; that it prints the
+  notice once per directory is *inferred* from reading (`matrix` calls `write_all` per
+  directory).
+- `show hpc` is unchanged and does not print the notice or the profile (S4).
+- The pytest runner was not used, only `tests/run.py` and a one-module runner outside
+  the repository with the same skip handling.
+- BACKLOG and `docs/waiting-for-user.md` are not updated on this branch.
