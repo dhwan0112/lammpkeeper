@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "name": "nus-pbs",
+  "description": "NUS PBS site: gcc 9.2.0 and OpenMPI 4.1.2 modules, /hpctmp scratch",
+  "scheduler": {
+    "kind": "pbs",
+    "header": [
+      "#PBS -N @job_name@",
+      "#PBS -q @queue@",
+      "#PBS -l select=1:ncpus=@ncpus@:mpiprocs=@ncpus@:mem=@memory_gb@gb",
+      "#PBS -l walltime=@walltime_hr@:00:00",
+      "#PBS -j oe",
+      "#PBS -o pbs_output.log"
+    ],
+    "submit_dir_var": "PBS_O_WORKDIR",
+    "job_id_var": "PBS_JOBID",
+    "nprocs": {"nodefile": "PBS_NODEFILE", "count_var": "NCPUS"}
+  },
+  "queue": "colo-chmlu",
+  "modules": {
+    "init": "/etc/profile.d/modules.sh",
+    "purge": true,
+    "load": ["gcc/9.2.0", "openmpi/4.1.2"],
+    "verify": true
+  },
+  "environment": [
+    {"name": "OMPI_CC", "value": "/app1/centos7/gnu/gcc-9.2.0/bin/gcc", "quote": false},
+    {"name": "OMPI_CXX", "value": "/app1/centos7/gnu/gcc-9.2.0/bin/g++", "quote": false},
+    {"name": "OMPI_FC", "value": "/app1/centos7/gnu/gcc-9.2.0/bin/gfortran", "quote": false},
+    {"name": "PATH", "value": "${HOME}/local/lammps/bin:${HOME}/local/bin:$PATH", "quote": true},
+    {"name": "OMP_NUM_THREADS", "value": "1", "quote": false},
+    {"name": "LD_LIBRARY_PATH", "value": "/app1/centos7/gnu/gcc-9.2.0/lib64:/usr/lib64:${LD_LIBRARY_PATH}", "quote": true}
+  ],
+  "lammps": {"path": "${HOME}/local/lammps/bin/lmp"},
+  "launcher": ["mpirun", "-np", "\"$NPROCS\""],
+  "scratch_default": "/hpctmp/$USER/$JOBID",
+  "checks": "legacy",
+  "resource_fallbacks": {"ncpus": 24, "memory_gb": 48, "walltime_hr": 72}
+}

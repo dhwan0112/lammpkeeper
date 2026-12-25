@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "name": "local",
+  "description": "Local machine without a scheduler: mpirun launcher, process count from LKPR_NPROCS, scratch under the submit directory",
+  "scheduler": {
+    "kind": "none",
+    "header": [],
+    "submit_dir_var": null,
+    "job_id_var": null,
+    "nprocs": {"nodefile": null, "count_var": "LKPR_NPROCS"}
+  },
+  "queue": null,
+  "modules": null,
+  "environment": [
+    {"name": "OMP_NUM_THREADS", "value": "1", "quote": false}
+  ],
+  "lammps": {"command": "lmp"},
+  "launcher": ["mpirun", "-np", "\"$NPROCS\""],
+  "scratch_default": "$CurrDir/.lkpr-scratch/$JOBID",
+  "checks": "strict",
+  "resource_fallbacks": {"ncpus": 1, "memory_gb": 4, "walltime_hr": 1}
+}
