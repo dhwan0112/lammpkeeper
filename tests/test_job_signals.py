@@ -13,6 +13,23 @@ from lammps_pre.state import PreState
 from lammps_pre.templates import RESTART_INTERVAL_PS, render_input_script
 from lammps_pre.writers import get_filenames
 
+REPEATS = 50
+PAST_STARTUP_DELAY = 1.0
+SLEEP_LOOP = (
+    'printf "solver-started\\n" >> "$TEST_EVENTS"\n'
+    'for _ in $(seq 1 500); do sleep 0.02; done\n'
+)
+SINGLE_SLEEP = (
+    'sleep 30 >/dev/null 2>&1 &\n'
+    'pause=$!\n'
+    'printf "solver-started\\n" >> "$TEST_EVENTS"\n'
+    'wait "$pause"\n'
+)
+STOP_PAUSE = 'kill "$pause" 2>/dev/null || :; '
+STOP_WITH_TERM = STOP_PAUSE + 'printf "solver-got-term\\n" >> "$TEST_EVENTS"; exit 143'
+STOP_CLEANLY = STOP_PAUSE + 'printf "solver-got-term\\n" >> "$TEST_EVENTS"; exit 0'
+OUTPUTS = {'traj_partial.lammpstrj', 'restart_ace_300K.a'}
+
 
 def _wait_for(path, text, timeout=10.0):
     deadline = time.monotonic() + timeout
@@ -24,7 +41,13 @@ def _wait_for(path, text, timeout=10.0):
 
 
 @contextlib.contextmanager
-def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
+def _signalled_job(
+    solver_on_term,
+    signal_number=signal.SIGTERM,
+    solver_body=SLEEP_LOOP,
+    script_only=False,
+    signal_delay=0.0,
+):
     with tempfile.TemporaryDirectory(prefix='lkpr_signal_') as tmp:
         root = Path(tmp)
         work, home, bins = (root / name for name in ('work dir', 'home', 'bin'))
@@ -36,12 +59,13 @@ def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
         state.set_ff('ace')
         state.lammps_bin = str(bins / 'lmp')
         names = get_filenames(state)
-        for name in (
+        inputs = {
             names['input'],
             names['data'],
             names['regions'],
             state.ff['potential_file'],
-        ):
+        }
+        for name in inputs:
             (work / name).write_text('staged ' + name + '\n')
         _executable(bins / 'module', 'exit 0\n')
         _executable(bins / 'lmp', 'exit 99\n')
@@ -49,10 +73,11 @@ def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
             bins / 'mpirun',
             'printf "partial trajectory\\n" > traj_partial.lammpstrj\n'
             'printf "restart a\\n" > restart_ace_300K.a\n'
-            "trap '" + solver_on_term + "' TERM INT\n"
-            'printf "solver-started\\n" >> "$TEST_EVENTS"\n'
-            'for _ in $(seq 1 500); do sleep 0.02; done\n'
-            'printf "solver-finished-unsignalled\\n" >> "$TEST_EVENTS"\n'
+            "trap '"
+            + solver_on_term
+            + "' TERM INT\n"
+            + solver_body
+            + 'printf "solver-finished-unsignalled\\n" >> "$TEST_EVENTS"\n'
             'exit 0\n',
         )
         env = {
@@ -79,7 +104,11 @@ def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
         )
         try:
             assert _wait_for(events, 'solver-started\n'), 'solver stub never started'
-            os.killpg(process.pid, signal_number)
+            time.sleep(signal_delay)
+            if script_only:
+                os.kill(process.pid, signal_number)
+            else:
+                os.killpg(process.pid, signal_number)
             output, _ = process.communicate(timeout=20)
         finally:
             if process.poll() is None:
@@ -92,6 +121,7 @@ def _signalled_job(solver_on_term, signal_number=signal.SIGTERM):
             work=work,
             scratch=scratch,
             archive=work / 'failed_signal-job',
+            inputs=inputs,
             runlog=(work / 'run.log').read_text()
             if (work / 'run.log').exists()
             else '',
@@ -112,6 +142,86 @@ def test_walltime_term_stops_the_solver_and_archives_its_results():
         assert not job.scratch.exists(), job.output
         assert 'Interrupted by SIGTERM' in job.output, job.output
         assert 'Failed: results copied to' in job.output, job.output
+
+
+def _names(directory):
+    return {path.name for path in directory.iterdir()}
+
+
+def _assert_term_archived(job, context='', signal_name='TERM'):
+    message = context + job.output
+    assert 'solver-got-term\n' in job.events, message
+    assert 'solver-finished-unsignalled' not in job.events, message
+    assert job.status == 143, message
+    assert (
+        job.archive / 'traj_partial.lammpstrj'
+    ).read_text() == 'partial trajectory\n', message
+    assert (job.archive / 'restart_ace_300K.a').read_text() == 'restart a\n', message
+    assert _names(job.archive) == job.inputs | OUTPUTS | {'.lkpr-claim'}, message
+    assert not job.scratch.exists(), message
+    assert f'Interrupted by SIG{signal_name}' in job.output, message
+    assert 'Failed: results copied to' in job.output, message
+
+
+def _assert_clean_success(job, context=''):
+    message = context + job.output
+    assert 'solver-got-term\n' in job.events, message
+    assert job.status == 0, message
+    assert (
+        job.work / 'traj_partial.lammpstrj'
+    ).read_text() == 'partial trajectory\n', message
+    assert _names(job.work) == job.inputs | OUTPUTS | {'run.log'}, message
+    assert not job.scratch.exists(), message
+    assert 'Interrupted by SIGTERM' in job.output, message
+    assert 'Success: results copied to' in job.output, message
+
+
+def _repeat_group_term(solver_on_term, check):
+    for attempt in range(1, REPEATS + 1):
+        context = f'attempt {attempt} of {REPEATS}\n'
+        try:
+            with _signalled_job(solver_on_term, solver_body=SINGLE_SLEEP) as job:
+                check(job, context)
+        except subprocess.TimeoutExpired as error:
+            raise AssertionError(
+                context + 'job script still running 20 s after SIGTERM'
+            ) from error
+
+
+def test_term_sent_only_to_the_job_script_is_forwarded_to_the_solver():
+    with _signalled_job(
+        STOP_WITH_TERM, solver_body=SINGLE_SLEEP, script_only=True
+    ) as job:
+        _assert_term_archived(job)
+
+
+def test_term_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap():
+    with _signalled_job(
+        STOP_WITH_TERM,
+        solver_body=SINGLE_SLEEP,
+        script_only=True,
+        signal_delay=PAST_STARTUP_DELAY,
+    ) as job:
+        _assert_term_archived(job)
+
+
+def test_interrupt_sent_only_to_the_job_script_after_its_startup_is_forwarded_by_the_trap():
+    with _signalled_job(
+        STOP_WITH_TERM,
+        signal.SIGINT,
+        solver_body=SINGLE_SLEEP,
+        script_only=True,
+        signal_delay=PAST_STARTUP_DELAY,
+    ) as job:
+        _assert_term_archived(job, signal_name='INT')
+
+
+def test_term_that_stops_the_solver_at_once_never_leaves_the_job_script_waiting():
+    _repeat_group_term(STOP_WITH_TERM, _assert_term_archived)
+
+
+def test_solver_that_exits_cleanly_at_the_signal_keeps_success_every_time():
+    _repeat_group_term(STOP_CLEANLY, _assert_clean_success)
 
 
 def test_run_log_keeps_the_lines_written_after_the_signal():

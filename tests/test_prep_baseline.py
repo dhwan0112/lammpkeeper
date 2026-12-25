@@ -11,7 +11,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            '61d8d8bea7b9d45f9c2d66f98be7dac57fc67c236c16cd92db01030bbc8d4207',
+            'f64a600d264e6cef286d7b10edd83268c9399ced9138f9d9e303e984ad2b77ff',
         ),
         'regions': (
             'regions_ace.inc',
@@ -33,7 +33,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            '45dec531b3269d891f64e90f4b2f65ec92ae128488cbdfef7320d6521b021d27',
+            'e5ff3379b9d5d6adb7108edc7472c1239eb7fa554268c1fad03d3e51979a780b',
         ),
         'regions': (
             'regions_ace.inc',
@@ -65,7 +65,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            'e1bfab2cca280faf4c50059a14e86a2ebcb16be2aeaccbc7d53b77951a536dfa',
+            'e0de85559c66a4106d9ff99bbf8035d1c027caf4b2057cef8e14c297504eabd2',
         ),
         'regions': (
             'regions.inc',
@@ -87,7 +87,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            '71022b0bb941be5a978deb561829a43580d7768eaf6957b3e84f954285e7e098',
+            'd5d7b0b5d2883711bf54c691eaa5299717736384ce0fccc7fda321d57647c7f5',
         ),
         'regions': (
             'regions.inc',
@@ -119,7 +119,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            'd679ed6d24a37ed2852f7a259d5c408d894f01db50ea6140031074c4ca044dc9',
+            'f97b1913dad9de3fb8176e120893e690c98df1b5bbdb1b3e21e0ee726e160481',
         ),
         'regions': (
             'regions.inc',
@@ -141,7 +141,7 @@ EXPECTED_HASHES = {
         ),
         'runscript': (
             'run.sh',
-            '75a9e4fc30034d6e31cc32aa07bd0b614dafbcee1289310c828e4dbb083b5b7d',
+            'f99bf4209a13572c0635d3a69870b0705b53ffda3b145c4d7d3f63485629171c',
         ),
         'regions': (
             'regions.inc',
