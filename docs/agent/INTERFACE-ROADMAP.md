@@ -16,7 +16,7 @@ ARCH-1 설계 승인 [완료]
   └─ EXEC-1 공유 Python API / JSON 실행 [완료]
       └─ EXEC-2 Python 환경 선택 / 로컬 작업 수명주기 [완료]
           ├─ AGENT-1 공통 Skill [완료: 호스트별 미검증 범위 별도]
-          │   └─ AGENT-2 선택적 MCP [로컬 가지 구현, 실호스트 미확인]
+          │   └─ AGENT-2 선택적 MCP [Claude Code 호스트 확인, 49번 병합 후 완료]
           └─ UI-1 Rust CLI [완료: lkpr-rs doctor/thermo-summary]
               └─ UI-2 Rust TUI [완료: lkpr-rs tui]
 ```
@@ -33,7 +33,7 @@ ARCH-1 설계 승인 [완료]
 | AGENT-1 | 구현·검증·머지 | PR #31, `f473ff8` | Claude/Codex 실호스트 검증·자동 호출 평가 |
 | UI-1 | 구현·검증·머지 (`lkpr-rs`) | PR #46, `f752337`; [UI-1 개발로그](UI-1.md) | 새 backend operation 추가 시 확장, Linux x86_64 외 미검증 |
 | UI-2 | 구현·검증·머지 (`lkpr-rs tui`) | PR #89; [UI-2 설계 기록·개발로그](UI-2.md) | 두 번째 backend operation 추가 시 확장, xterm 계열·Linux x86_64 외 미검증 |
-| AGENT-2 | 로컬 가지 `feat/agent-2-mcp-adapter` 구현, layer 3 통과(2026-12-24), 실호스트 확인 미완 | 아래 9절, `AGENT-2.md` | 실호스트 연결·도구 발견·성공/실패 호출 기록 |
+| AGENT-2 | `feat/agent-2-mcp-adapter`(49번), layer 3 통과(2026-12-24); Claude Code 2.1.358을 첫 지원 호스트로 인정(2026-12-25), 49번 병합 후 완료; OpenCode는 AGENT-3 | 아래 9절, `AGENT-2.md` | 실호스트 연결·도구 발견·성공/실패 호출 기록 |
 
 ## 2. 요청 조건과 반영 위치
 
@@ -224,7 +224,7 @@ OpenCode에서 자동 발견 및 명시적 Skill 로딩 확인. baseline도 과�
 정상/실패 실행 결과를 기록한다. 자동 호출 정확도는 별도 평가다. 문서상 호환성을
 실호스트 통과로 계산하지 않는다. 사용 가능한 호스트 환경에서 후속 검증 항목으로 수행한다.
 
-### AGENT-2: 선택적 MCP 어댑터 [로컬 가지 구현, 실호스트 미확인]
+### AGENT-2: 선택적 MCP 어댑터 [Claude Code 호스트 확인, 49번 병합 후 완료]
 
 **현재 상태(2026-12-24):** `python -m lammpkeeper.mcp_server`, 표준 라이브러리만 쓰는
 stdio JSON-RPC 서버. 도구 6개(`lkpr_capabilities`, `lkpr_run`, `lkpr_status`,
@@ -286,7 +286,7 @@ GEN-8 비Fe 참조계는 기존 별도 로드맵을 유지한다. GEN-9 전면 �
 | GEN-2 명시적 metadata | 완료 (ADR-0005 #47, GEN-2a #48, GEN-2b #49) | LJ/EAM/hybrid는 generic, 부분 시간 정보는 미확인, 명시·추정·미확인 출처 표시. 후속 REV-IO-7(#53)로 prep이 만든 ACE·ReaxFF input을 post가 읽음. 남은 일: 새 operation 공개 시 메타데이터 출처 보고 |
 | GEN-4 domain 분리 | open, GEN-2 이후 | Fe/O 전용 분석·상수를 domain pack으로 이동 → 기존 import shim → generic 경로의 원소 하드코딩 점검 → Fe-O 회귀 |
 | GEN-5 molecule/bond | open | generic per-pair cutoff·PBC pairing → O2 preset 연결 → 기존 결과 및 A–B 합성 분자 검증 |
-| GEN-6 HPC site profiles | deferred | 사이트 설정과 run logic 분리 → 기존 NUS 출력 보존 → local/Slurm 문법·실패 주입; 실제 HPC는 별도 사용자 승인 후 |
+| GEN-6 HPC site profiles | 진행 중: ADR-0007 S0~S5 승인(2026-12-25), S6 보류 | 사이트 설정과 run logic 분리 → 기존 NUS 출력 보존 → local/Slurm 문법·실패 주입; 실제 HPC는 별도 사용자 승인 후 |
 | GEN-7 generic prep | open | ASE/CIF/data 구조 입력 → 사용자 분자/영역 배치 → data-driven FF registry → Fe-O recipe 보존 및 비Fe 생성물 확인 |
 | GEN-8 두 번째 참조계 | open, 사용자 시스템 선택 필요 | 생성 스크립트·작은 fixture·독립 기대값 확정 → 두 참조계 full verifier; fixture 추가 승인 필요 |
 | GEN-9 패키지 정리 | open, 마지막 | 승인된 layout으로 이동 → deprecation shim·문서·버전 정책 → 기존 entry point/import 호환 테스트 |

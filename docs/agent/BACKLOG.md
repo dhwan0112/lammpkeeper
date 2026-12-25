@@ -54,7 +54,8 @@ Suggested order).
 | AGENT-1 · P3 · Portable workflow skill · merged PR #31 | EXEC-2 (merged PR #30) | Canonical Skill and Claude link; paired evaluations **12/12** vs baseline **7/12** (strict wording caveat in log); full verifier **487/0/6**, all six native PASS records checked. OpenCode discovery/load measured; Claude/Codex live untested. See `docs/agent/AGENT-1.md`. |
 | UI-1 · P3 · Additive Rust CLI · done (PR #46; Python native **589/0/0**, NumPy **580/0/9**; cargo 17/17) | EXEC-2 | Distinct executable and packaging plan preserve Python-owned `lkpr`; direct/backend/client contract parity and missing-environment diagnostics pass |
 | UI-2 · P3 · Rust TUI / interactive workflow · done (PR #89; cargo 38 unit + 20 CLI; Python runner 738/725 passed, the 1 failure is pre-existing REV-TEST-4) | UI-1 | `lkpr-rs tui` drives check → confirm → run → result → save and cancel against the real backend (PTY tests); progress is the backend's lifecycle events, no percentage; stale snapshots, forced failures and cancellation are tested in the reducer and with fake backends; the Result report equals `thermo-summary`'s; Python CLI/API unchanged. See `docs/agent/UI-2.md`. |
-| AGENT-2 · P3 · Optional MCP adapter · implemented on local branch `feat/agent-2-mcp-adapter` (layer 3 passed on planck, `5c1f6f2`: NumPy **1252/0/15**, native **1265/0/2**, `/verify-lkpr full` PASS); real-host checks not done | AGENT-1, EXEC-2 | Local stdio tools share backend schemas and lifecycle, report unsupported operations visibly and pass parity/error/artifact checks; optional dependencies and host evidence documented |
+| AGENT-2 · P3 · Optional MCP adapter · implemented on `feat/agent-2-mcp-adapter`, #163 (layer 3 passed on planck, `5c1f6f2`: NumPy **1252/0/15**, native **1265/0/2**, `/verify-lkpr full` PASS); host check passed with Claude Code 2.1.358, the first supported host (maintainer, 2026-12-25); done when item 49 is merged | AGENT-1, EXEC-2 | Local stdio tools share backend schemas and lifecycle, report unsupported operations visibly and pass parity/error/artifact checks; optional dependencies and host evidence documented |
+| AGENT-3 · P3 · OpenCode as an MCP host · follow-up of AGENT-2 (maintainer, 2026-12-25) | AGENT-2 | OpenCode 2.2.5 connects to the AGENT-2 server and lists its six tools, but its model is not offered them; done when an OpenCode release or setting is found that offers the tools and one `thermo.summary` call matches `lkpr exec`, or the gap is documented as an OpenCode limitation |
 
 ### Maintainer tooling and provenance (2026-10-31/11-01)
 
@@ -1113,7 +1114,7 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   `analyze_pairs` and matches the frozen PHYS-3/5 implementation exactly on 1008 randomized periodic cases.
   No shell command added. See `docs/agent/GEN-5.md`.
 
-### GEN-6 · HPC site profiles — `deferred (maintainer: early-to-mid November 2026 or later); ADR-0007 proposed on local branch docs/adr-0007-site-profiles (2026-12-24), nothing implemented` (after HPC-1)
+### GEN-6 · HPC site profiles — `in progress: ADR-0007 accepted for S0 to S5 (maintainer, 2026-12-25); S0 to S2 (#167), S3 (#169), S4 (#170) and S5 (#171) pushed, not merged; S6 and ADR questions 3 to 12 open` (after HPC-1)
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the
   scheduler header, modules, compiler env, scratch root and queue. Templates only
   contain the run logic.

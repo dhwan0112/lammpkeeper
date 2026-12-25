@@ -1,7 +1,8 @@
 # AGENT-2 — optional local stdio MCP adapter
 
 Status: **implemented on branch `feat/agent-2-mcp-adapter`** (from
-`docs/answers-20261224`, `c627bed`), committed locally, not pushed, no PR.
+`docs/answers-20261224`, `c627bed`), pushed with one PR as item 49 (#163) on the
+maintainer's approval of 2026-12-25.
 Layer 1 and the fast suite pass on kramers (1249 passed, 0 failed, 18 skipped
 on `082e93c`; an earlier run on `1fb6ca4` had one load-related failure in an
 unrelated module, see "Fast suite" below). Layer 3 passed on planck for `5c1f6f2` (2026-12-24, Python 3.12.16, NumPy 2.5.5,
@@ -9,7 +10,10 @@ tarball, 1 thread per run): NumPy `LKPR_SLOW=1` 1252 / 0 / 15, native 1265 / 0 /
 (+17 each, the 17 tests of `tests/test_mcp_server.py`), `/verify-lkpr full` PASS on
 both reference systems. Claude Code 2.1.358 passed all four real-host checks on 2026-12-25; OpenCode
 2.2.5 connected but its model did not see the tools; Claude Desktop and Codex
-CLI were not checked (see the host matrix below).
+CLI were not checked (see the host matrix below). Maintainer's answer of
+2026-12-25: Claude Code is the first supported host and AGENT-2 is done once item
+49 is merged; OpenCode is recorded as "connects, tools not offered" and followed up
+as AGENT-3; no short command (`lkpr mcp`) for now.
 
 ## Scope
 
