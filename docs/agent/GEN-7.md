@@ -274,8 +274,9 @@ size, mode) or `render_all()`, and must keep this test unchanged.
 The ACE input hashes of S0 (`ace` cases A and B, role `input`) were rebaselined by
 REV-PREP-18 (AUDIT D-10). The stage 3b dump line gained
 `delay $(step+(step%500==0))` because the stage 3a dump already wrote the junction
-timestep and the stage 3b dump wrote it again (every default ACE run had one repeated
-frame). Case A: `9055645b...f783` (7370 B) became `44449958...28c4d9` (7398 B); case B:
+timestep and the stage 3b dump wrote it again (a default ACE run had one repeated frame
+when its stage 1 minimization ended on a multiple of the 3b interval, see
+`docs/agent/REV-PREP-18.md`). Case A: `9055645b...f783` (7370 B) became `44449958...28c4d9` (7398 B); case B:
 `85a69c6a...ecaff` (7371 B) became `63c0fc86...834cc` (7399 B); both grow by 28 bytes.
 The other 34 hashes did not change, and the ReaxFF inputs are untouched. Full values
 and the physical reason are in `docs/agent/REV-PREP-18.md` and in the commit
