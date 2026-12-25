@@ -269,6 +269,18 @@ temporary directory, gave the same hashes. Later steps reuse the set with
 `_prep_baseline.render(preset, case)` (returns role -> name, normalised sha256, raw
 size, mode) or `render_all()`, and must keep this test unchanged.
 
+### REV-PREP-18 rebaseline of the ACE input hashes (branch `fix/rev-prep-18-dump-junction`)
+
+The ACE input hashes of S0 (`ace` cases A and B, role `input`) were rebaselined by
+REV-PREP-18 (AUDIT D-10). The stage 3b dump line gained
+`delay $(step+(step%500==0))` because the stage 3a dump already wrote the junction
+timestep and the stage 3b dump wrote it again (every default ACE run had one repeated
+frame). Case A: `9055645b...f783` (7370 B) became `44449958...28c4d9` (7398 B); case B:
+`85a69c6a...ecaff` (7371 B) became `63c0fc86...834cc` (7399 B); both grow by 28 bytes.
+The other 34 hashes did not change, and the ReaxFF inputs are untouched. Full values
+and the physical reason are in `docs/agent/REV-PREP-18.md` and in the commit
+`test(golden): rebaseline prep_baseline ACE input hashes`.
+
 ### S1: force-field registry package (branch `gen/gen-7-s1-registry`)
 
 Based on `gen/gen-7-s0-baseline` (`e0c0779`). New code is not used by prep, post or

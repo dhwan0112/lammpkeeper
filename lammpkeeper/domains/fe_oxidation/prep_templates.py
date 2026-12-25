@@ -377,7 +377,7 @@ run             ${{ox_dense}}
 undump          traj_ox
 dump            traj_ox2 all custom {s.get_dump_interval()} traj_oxidation_${{label}}.lammpstrj &
                 {ff['dump_fields']}
-dump_modify     traj_ox2 sort id{dump_element} format float %12.6f append yes
+dump_modify     traj_ox2 sort id{dump_element} format float %12.6f delay $(step+(step%{s.dump_dense_interval}==0)) append yes
 
 run             ${{ox_remain}}
 

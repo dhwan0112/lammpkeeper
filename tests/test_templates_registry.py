@@ -232,7 +232,8 @@ def test_ace_family_entry_with_made_up_labels_renders_no_fe_o_in_ff_lines():
         '                semi-grand yes types 1 2 mu 0.0 0.0',
         'dump_modify     traj sort id element P R Q format float %12.6f',
         'dump_modify     traj_ox sort id element P R Q format float %12.6f',
-        'dump_modify     traj_ox2 sort id element P R Q format float %12.6f append yes',
+        'dump_modify     traj_ox2 sort id element P R Q format float %12.6f '
+        'delay $(step+(step%500==0)) append yes',
     ):
         assert expected in code, expected
     header = text.split('# Type mapping (Ising spin encoding):\n')[1].split('# ===')[0]
