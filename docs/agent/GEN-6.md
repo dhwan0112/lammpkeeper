@@ -364,14 +364,17 @@ keeps its verbatim `value`, and the six stub harnesses are not touched.
 
 ### Precedence (ADR-0007 section 2) as implemented
 
-- `queue`, `modules`, `lammps_bin`: the state's value is rendered whenever it is not
-  `None`. Because `reset()` copies the profile values into the state, the rendered
-  value is the profile's unless a user changed it (shell `set queue`, run-config
-  `parameters`, the Python API). `None` on the state means the profile's value. Before
-  S3, `None` rendered as the text `None` (`#PBS -q None`, `LAMMPS_EXECUTABLE="None"`)
-  or raised `TypeError` (`modules`); it is reachable only through the Python API,
-  because the config check and the shell require a string or a list. This is the only
-  run.sh change of S3 and it touches no frozen case (decision row "GEN-6 S3").
+- `queue`, `modules`, `lammps_bin`: the state's value is always rendered. Because
+  `reset()` copies the profile values into the state, the rendered value is the
+  profile's unless a user changed it (shell `set queue`, run-config `parameters`, the
+  Python API). The adapter passes `queue` and `lammps_bin` as their text
+  (`f'{state.queue}'`) and `modules` as `tuple(state.modules)`, so `None` on the state
+  renders as before S3: `#PBS -q None`, `LAMMPS_EXECUTABLE="None"`, and a `TypeError`
+  for `modules` (message `'NoneType' object is not iterable` instead of the old `can only
+  join an iterable`; same exception type). `None` is reachable only through the Python
+  API, because the config check and the shell require a string or a list. The first S3
+  version mapped `None` to the profile's value; the review corrections below revert
+  that (decision row "GEN-6 S3").
 - Resources: user value > force-field `site_defaults` > profile `resource_fallbacks`,
   for both recipes (test with a copy of the ACE entry without `site_defaults` and a test
   profile with fallbacks 5, 6, 7).
@@ -390,9 +393,11 @@ or `lammps_bin` differs from the profile; both differences share one line. With
 > paths, are kept as they are. To change modules, binary and compiler paths together, a
 > site profile file is needed; selecting one is not available in this version.
 
-An empty module list counts as differing (`modules (none)`). The default state, a
-state whose values equal the profile's, `None` values and differing `queue`, `ncpus`,
-`walltime_hr`, `memory_gb` or `job_name` print none. `render_run_script` itself prints
+An empty module list counts as differing (`modules (none)`), and so does a `None`
+`lammps_bin`, which renders as `LAMMPS_EXECUTABLE="None"` (`LAMMPS binary None`). The
+default state, a state whose values equal the profile's, and differing `queue`
+(`None` included), `ncpus`, `walltime_hr`, `memory_gb` or `job_name` print none; a
+`None` `modules` raises `TypeError` before run.sh is opened. `render_run_script` itself prints
 nothing (the six stub harnesses, which set `state.lammps_bin`, call it directly and see
 no output change). Since every shell and CLI path for the fe_oxidation recipe writes
 run.sh through `write_run_script` (`write all`, `write runscript`, `--write`,

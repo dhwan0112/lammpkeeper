@@ -252,16 +252,38 @@ def test_resource_precedence_user_then_forcefield_then_profile_fallbacks():
     assert '#PBS -l walltime=24:00:00' in lines
 
 
-def test_none_on_the_state_takes_the_profile_value():
+def test_none_on_the_state_renders_as_before_the_adapter():
     _util.require_numpy()
+    from lammpkeeper.domains.fe_oxidation.prep_templates import _legacy_run_script
     from lammps_pre.templates import render_run_script
 
+    default = render_run_script(None, _site_baseline.state_for('default'))
+    for attr, line in (
+        ('queue', '#PBS -q None'),
+        ('lammps_bin', 'LAMMPS_EXECUTABLE="None"'),
+    ):
+        state = _site_baseline.state_for('default')
+        setattr(state, attr, None)
+        text = render_run_script(None, state)
+        assert text == _legacy_run_script(None, state), attr
+        assert text != default, attr
+        assert line in text.split('\n'), attr
     state = _site_baseline.state_for('default')
-    expected = render_run_script(None, state)
-    state.queue = state.modules = state.lammps_bin = None
-    assert render_run_script(None, state) == expected
+    state.modules = None
+    for render in (render_run_script, _legacy_run_script):
+        try:
+            render(None, state)
+        except TypeError:
+            continue
+        raise AssertionError(f'{render.__name__} accepted modules None')
+    state = _site_baseline.state_for('default')
+    state.queue = None
     _, text = _write_all(state)
     assert not _notices(text), text
+    state = _site_baseline.state_for('default')
+    state.lammps_bin = None
+    _, text = _write_all(state)
+    _check_notice('None', text, ('LAMMPS binary None (profile: ',))
 
 
 def test_the_writers_and_recipes_never_reach_the_legacy_body():

@@ -558,9 +558,9 @@ def _job(state, names, required, lammps_vars, job_name):
         ncpus=ncpus,
         memory_gb=state.get_memory_gb(),
         walltime_hr=state.get_walltime_hr(),
-        queue=state.queue,
-        modules=state.modules,
-        lammps_bin=state.lammps_bin,
+        queue=f'{state.queue}',
+        modules=tuple(state.modules),
+        lammps_bin=f'{state.lammps_bin}',
     )
 
 

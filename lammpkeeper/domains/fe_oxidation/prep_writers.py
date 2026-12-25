@@ -171,12 +171,13 @@ def _site_notice(state):
             f"modules {' '.join(state.modules) or '(none)'} "
             f"(profile: {' '.join(profile_modules) or '(none)'})"
         )
-    if state.lammps_bin is not None and state.lammps_bin != profile_lammps.get('path'):
+    lammps_bin = f'{state.lammps_bin}'
+    if lammps_bin != profile_lammps.get('path'):
         if 'path' in profile_lammps:
             profile_bin = profile_lammps['path']
         else:
             profile_bin = f"command {profile_lammps['command']}"
-        differences.append(f"LAMMPS binary {state.lammps_bin} (profile: {profile_bin})")
+        differences.append(f"LAMMPS binary {lammps_bin} (profile: {profile_bin})")
     if not differences:
         return None
     names = ', '.join(entry['name'] for entry in site.environment) or 'none'
