@@ -319,6 +319,9 @@ def test_shell_set_site_reinitialises_queue_modules_and_binary():
     failed, text = _cmd(shell, 'reset')
     assert not failed and state._site.name == 'local', text
     assert (state.queue, state.modules, state.lammps_bin) == (None, None, None)
+    assert state._site_chosen is True
+    failed, text = _cmd(shell, 'show hpc')
+    assert not failed and 'none chosen' not in _flat(text), text
 
 
 def test_shell_site_commands_work_for_stateless_recipes():
@@ -481,3 +484,124 @@ def test_a_profile_without_queue_modules_or_path_renders_no_none():
     nus = _site_baseline.state_for('default')
     nus.queue = None
     assert '#PBS -q None\n' in render_run_script(None, nus)
+
+
+def test_user_modules_on_a_profile_without_modules_are_an_error():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory() as tmp:
+        for site in ('slurm-generic', 'local'):
+            for modules in (['foo/1.0'], []):
+                parameters = dict(SMALL['parameters'], modules=modules)
+                config = dict(SMALL, site=site, parameters=parameters)
+                path = _write(tmp, 'run.json', config)
+                out = os.path.join(tmp, f'out-{site}-{len(modules)}')
+                code, text = _cli(['--config', path, '--write', out])
+                assert code == 1, (site, modules, text)
+                expected = (
+                    f"profile '{site}' has no modules section, so the modules "
+                    f'{modules} cannot be loaded'
+                )
+                assert expected in text, (site, modules, text)
+                assert not os.path.exists(os.path.join(out, 'run.sh'))
+        parameters = dict(SMALL['parameters'], modules=['foo/1.0'])
+        path = _write(
+            tmp, 'run.json', dict(SMALL, site='nus-pbs', parameters=parameters)
+        )
+        out = os.path.join(tmp, 'nus')
+        code, text = _cli(['--config', path, '--write', out])
+        assert code == 0, text
+        assert 'module load foo/1.0 ' in _runscript(out)
+        assert len(_lines(text, USER_NOTICE)) == 1, text
+
+
+def test_cli_site_is_applied_before_the_config_parameters():
+    _util.require_numpy()
+    with tempfile.TemporaryDirectory() as tmp:
+        parameters = dict(SMALL['parameters'], queue='debug', lammps_bin='/opt/lmp')
+        path = _write(tmp, 'run.json', dict(SMALL, parameters=parameters))
+        out = os.path.join(tmp, 'out')
+        code, text = _cli(['--site', 'slurm-generic', '--config', path, '--write', out])
+        assert code == 0, text
+        script = _runscript(out)
+        assert '#SBATCH --partition=debug\n' in script, script[:400]
+        assert 'LAMMPS_EXECUTABLE="/opt/lmp"\n' in script
+        assert '(site slurm-generic, ' in text and not _lines(text, DEFAULT_NOTE), text
+
+
+def _shell_site_snapshot(shell):
+    state = shell.state
+    return (
+        state._site.name,
+        state._site_chosen,
+        state.queue,
+        list(state.modules),
+        state.lammps_bin,
+        list(shell.site_files),
+        list(shell.site_pending),
+    )
+
+
+def test_a_failed_shell_config_changes_no_site_state():
+    with tempfile.TemporaryDirectory() as tmp:
+        _profile(tmp)
+        unknown = dict(SMALL, site='nosuch', site_files=['my-site.json'])
+        bad = dict(SMALL, site='local', parameters=dict(SMALL['parameters'], nx='bad'))
+        for name, config, needle in (
+            ('unknown.json', unknown, 'unknown site profile'),
+            ('bad.json', bad, 'nx'),
+        ):
+            shell = _shell()
+            assert _cmd(shell, 'set queue keptq')[0] is False
+            before = _shell_site_snapshot(shell)
+            failed, text = _cmd(shell, f'config {_write(tmp, name, config)}')
+            assert failed and needle in text, (name, text)
+            assert _shell_site_snapshot(shell) == before, name
+            assert shell.state.queue == 'keptq' and shell.site_files == []
+
+
+def test_unselected_site_file_blocks_run_sh_for_stateless_recipes():
+    _util.require_numpy()
+    shell = _shell()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _write(tmp, 'argon.json', _site_baseline.argon_config())
+        failed, text = _cmd(shell, f'config {path}')
+        assert not failed, text
+        assert _cmd(shell, 'build')[0] is False
+        assert _cmd(shell, f'set site_file {_profile(tmp)}')[0] is False
+        out = os.path.join(tmp, 'out')
+        for target in ('runscript', 'all'):
+            failed, text = _cmd(shell, f'write {target} {out}')
+            assert failed and REGISTERED_ONLY in text, (target, text)
+            assert not os.path.exists(os.path.join(out, 'run.sh')), target
+        failed, text = _cmd(shell, f'write data {out}')
+        assert not failed, text
+        assert _cmd(shell, 'set site my-site')[0] is False
+        failed, text = _cmd(shell, f'write runscript {out}')
+        assert not failed and '(runscript, site my-site)' in text, text
+        assert '#PBS -q customq\n' in _runscript(out)
+
+
+def test_a_broken_lkpr_site_path_does_not_break_the_default():
+    _util.require_numpy()
+    from lammpkeeper.domains.fe_oxidation.prep_state import PreState
+
+    with tempfile.TemporaryDirectory() as tmp:
+        missing = os.path.join(tmp, 'no-such-dir')
+        environ = {'LKPR_SITE_PATH': missing}
+        saved = os.environ.get('LKPR_SITE_PATH')
+        os.environ['LKPR_SITE_PATH'] = missing
+        try:
+            state = PreState()
+        finally:
+            if saved is None:
+                os.environ.pop('LKPR_SITE_PATH', None)
+            else:
+                os.environ['LKPR_SITE_PATH'] = saved
+        assert state._site.name == 'nus-pbs' and state._site_chosen is False
+        path = _write(tmp, 'run.json', _site_baseline.config_for('default'))
+        out = os.path.join(tmp, 'out')
+        code, text = _cli(['--config', path, '--write', out], environ)
+        assert code == 0, text
+        assert _site_baseline.digest(_raw(out)) == _default_digest()
+        code, text = _cli(['--site', 'local', '--preview'], environ)
+        assert code == 2 and 'not a directory of site profiles' in text, text
