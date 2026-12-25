@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "slurm-generic",
-  "description": "Generic Slurm site: one node, mpirun launcher, scratch under the submit directory; checked with bash -n and shellcheck only, not run on a real Slurm cluster",
+  "description": "Generic Slurm site: one node, mpirun launcher, scratch under the submit directory; checked with bash -n, shellcheck and stubs only, not run on a real Slurm cluster",
   "scheduler": {
     "kind": "slurm",
     "header": [
