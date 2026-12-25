@@ -1,6 +1,7 @@
 # ADR-0007: HPC site profiles: scheduler, environment and scratch as data, run logic as one template
 
-- **Status:** proposed
+- **Status:** accepted on 2026-12-25 for stages S0 to S5 (open questions 1 and 2);
+  open questions 3 to 12 and stage S6 not yet answered
 - **Date:** 2026-12-24
 - **Deciders:** 김동환 (maintainer). Agents may draft; only the maintainer accepts.
 - **Backlog:** GEN-6 (also AUDIT-20261104 D-9; touches ADR-0006 (e) and the
@@ -9,15 +10,14 @@
 - **Evidence:** `docs/agent/GEN-6.md` (what was read, measured site lines, prototype
   results)
 
-Nothing in this record is implemented. GEN-6 stays at the design step until the
-maintainer accepts or changes this ADR (AGENTS.md section 9).
-
-GEN-6 is still deferred. The 2026-12-18 GEN order (`docs/decisions.tsv`, row "GEN order",
-delegated by the maintainer), the BACKLOG Phase 2 order line and its 2026-12-24
-checkpoint, and `docs/waiting-for-user.md` (2026-12-24) all say "GEN-6 stays deferred",
-and the BACKLOG GEN-6 heading still reads `deferred`. This ADR is a proposal made
-against that status, not a restart: open question 1 asks whether to lift the deferral,
-and no stage starts before that answer.
+Accepted by the maintainer on 2026-12-25, in answer to open questions 1 and 2: both
+approved ("둘 다 승인"); the GEN-6 deferral is lifted and stages S0 to S5 start, with the
+new package `lammpkeeper/sites/` and `lammpkeeper/prep/jobscript.py` as designed below.
+Every `nus-pbs` run.sh must stay byte-identical. Open questions 3 to 12 and stage S6
+were not part of that answer: S6 stays behind its own gate, and where S3 to S5 need one
+of questions 5 to 12 they follow the recommended option as a provisional choice, listed
+in `docs/agent/GEN-6.md`. The proposal of 2026-12-24 said GEN-6 was still deferred and
+that nothing started before this answer; that paragraph is in the history of this file.
 
 ## Context
 
@@ -425,7 +425,7 @@ profile can set `launcher`). No real HPC submission.
 ### Migration plan (strangler rule: add the new path, route callers, prove bytes, then delete)
 
 No stage starts before the maintainer answers open question 1 (lift the GEN-6
-deferral) and accepts this ADR.
+deferral) and accepts this ADR. Both were answered on 2026-12-25 (stages S0 to S5).
 
 | Stage | Change | Done when |
 |---|---|---|
@@ -444,14 +444,14 @@ before S3, S6 and S7 are offered for merge.
 
 ## Open questions for the maintainer
 
-1. Lift the GEN-6 deferral now? The 2026-12-18 GEN order (`docs/decisions.tsv:51`,
+1. **Answered 2026-12-25: yes.** Lift the GEN-6 deferral now? The 2026-12-18 GEN order (`docs/decisions.tsv:51`,
    delegated by the maintainer), BACKLOG (`:538`, `:463`, the GEN-6 heading) and
    `docs/waiting-for-user.md:160` (2026-12-24) say GEN-6 stays deferred; the November
    date passing does not lift it. Recommended: yes, for S0 to S5, which are tests-only
    or additive and keep every `nus-pbs` run.sh byte-identical, with S6 left behind its
    own gate (question 3); the Phase 2 path has no other unblocked item. If you keep the
    deferral, this ADR stays proposed and nothing starts.
-2. Accept ADR-0007, including the new package `lammpkeeper/sites/` (the ADR-0001
+2. **Answered 2026-12-25: yes.** Accept ADR-0007, including the new package `lammpkeeper/sites/` (the ADR-0001
    `sites` layer) and `lammpkeeper/prep/jobscript.py`, with the stages S0 to S7?
    Recommended: yes.
 3. The run-time half of D-9 cannot be fixed without new bytes in every `nus-pbs` run.sh
