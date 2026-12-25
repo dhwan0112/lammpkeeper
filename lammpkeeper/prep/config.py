@@ -5,7 +5,14 @@ import os
 from lammpkeeper.prep.recipe import RecipeError
 
 SCHEMA_VERSION = 1
-COMMON_KEYS = ('schema_version', 'recipe', 'forcefield', 'ff_files')
+COMMON_KEYS = (
+    'schema_version',
+    'recipe',
+    'forcefield',
+    'ff_files',
+    'site',
+    'site_files',
+)
 DEFAULT_RECIPE = 'fe_oxidation'
 
 
@@ -61,6 +68,19 @@ def load_config(path):
         isinstance(item, str) and item for item in files
     ):
         raise RecipeError(f'{path}: ff_files must be a list of file names')
+    site = data.get('site')
+    if site is not None and (not isinstance(site, str) or not site.strip()):
+        raise RecipeError(f'{path}: site must be a nonblank string')
+    site_files = data.get('site_files', [])
+    if not isinstance(site_files, list) or not all(
+        isinstance(item, str) and item for item in site_files
+    ):
+        raise RecipeError(f'{path}: site_files must be a list of file names')
+    if site_files and site is None:
+        raise RecipeError(
+            f'{path}: site_files registers site profile files only; name the '
+            f'profile with site'
+        )
     base = os.path.dirname(os.path.abspath(path))
     return {
         'path': path,
@@ -68,6 +88,11 @@ def load_config(path):
         'forcefield': forcefield,
         'ff_files': [
             item if os.path.isabs(item) else os.path.join(base, item) for item in files
+        ],
+        'site': site,
+        'site_files': [
+            item if os.path.isabs(item) else os.path.join(base, item)
+            for item in site_files
         ],
         'recipe_config': {k: v for k, v in data.items() if k not in COMMON_KEYS},
     }

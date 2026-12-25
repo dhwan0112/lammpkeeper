@@ -9,6 +9,7 @@ from lammpkeeper.sites.schema import DIRECTIVES, SiteError, validate
 BUILTIN_PACKAGE = 'lammpkeeper.sites'
 BUILTIN_DIR = 'builtin'
 DEFAULT_SITE = 'nus-pbs'
+ENV_PATH = 'LKPR_SITE_PATH'
 
 
 def _pairs(source):
@@ -238,8 +239,16 @@ def builtin_registry():
     return Registry(_BUILTIN_CACHE[0])
 
 
-def build_registry(site_files=(), directories=()):
+def _env_directories(environ=None):
+    environ = os.environ if environ is None else environ
+    raw = environ.get(ENV_PATH, '')
+    return [part for part in raw.split(os.pathsep) if part]
+
+
+def build_registry(site_files=(), directories=None, environ=None):
     registry = builtin_registry()
+    if directories is None:
+        directories = _env_directories(environ)
     for directory in directories:
         registry.add_dir(directory)
     for path in site_files:
@@ -247,13 +256,13 @@ def build_registry(site_files=(), directories=()):
     return registry
 
 
-def get(name, site_files=(), directories=()):
-    return build_registry(site_files, directories).get(name)
+def get(name, site_files=(), directories=None, environ=None):
+    return build_registry(site_files, directories, environ).get(name)
 
 
-def names(site_files=(), directories=()):
-    return build_registry(site_files, directories).names()
+def names(site_files=(), directories=None, environ=None):
+    return build_registry(site_files, directories, environ).names()
 
 
-def describe(name, site_files=(), directories=()):
-    return build_registry(site_files, directories).describe(name)
+def describe(name, site_files=(), directories=None, environ=None):
+    return build_registry(site_files, directories, environ).describe(name)

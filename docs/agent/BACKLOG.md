@@ -460,7 +460,7 @@ main is `c845ef2` (PR #74).
 
 - **Review table: 108 done, 0 open.**
 - **Byte identity:** `tests/test_prep_baseline.py` (36 hashes of the Fe-O output) passes unedited from GEN-7 S1 to GEN-9.
-- **Next, not blocked:** none on the Phase 2 path; GEN-7 done needs the maintainer's argon run, S9 follows it, GEN-6 stays deferred.
+- **Next, not blocked:** none on the Phase 2 path; GEN-7 done needs the maintainer's argon run, S9 follows it, GEN-6 stays deferred. (Lifted on 2026-12-25 for GEN-6 S0 to S5; see the GEN-6 entry.)
 
 **Checkpoint (2026-12-19, autonomous session):** `main` unchanged (`1a55908`); nothing pushed. Layer 3 on planck passed for the 2026-12-18 stack tip `d4f122e` (UI-8, IO-14, GEN-4, GEN-5, GEN-8, ADR-0006 proposal). The four AUDIT-20261104 P3 branches (areas A, B, C, E) were restacked on it and pass layer 3 after one fix (`b0e46e6`, evidence directory `nogit` outside git); area D got its own branch (REV-PREP-11 to 14, 16). Table and numbers: `docs/waiting-for-user.md`.
 
@@ -535,7 +535,7 @@ Actual HPC/site work remains deferred as above.
 
 **Phase 2, generalization** (ADR-0001 accepted 2026-10-24): GEN-1 → GEN-3 → GEN-2 → GEN-4 → GEN-5 → GEN-6 → GEN-7 → GEN-8 → GEN-9
 
-Order from 2026-12-18 (maintainer delegated, `docs/decisions.tsv` "GEN order"): GEN-4 → GEN-5 → GEN-8 → GEN-7 → GEN-9; GEN-6 stays deferred. GEN-8 part a (fixture) runs in parallel with GEN-4. Structural items also keep a later move into a planned parent repository easy (`docs/agent/PARENT-REPOSITORY.md`).
+Order from 2026-12-18 (maintainer delegated, `docs/decisions.tsv` "GEN order"): GEN-4 → GEN-5 → GEN-8 → GEN-7 → GEN-9; GEN-6 stays deferred (lifted on 2026-12-25 for S0 to S5, ADR-0007 questions 1 and 2). GEN-8 part a (fixture) runs in parallel with GEN-4. Structural items also keep a later move into a planned parent repository easy (`docs/agent/PARENT-REPOSITORY.md`).
 
 **Interface track (ARCH-1; ADR-0004 accepted 2026-10-30):** EXEC-1 →
 EXEC-2 → AGENT-1 / UI-1 → UI-2 / AGENT-2, with the exact dependencies in the
@@ -1107,7 +1107,14 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   `analyze_pairs` and matches the frozen PHYS-3/5 implementation exactly on 1008 randomized periodic cases.
   No shell command added. See `docs/agent/GEN-5.md`.
 
-### GEN-6 · HPC site profiles — `deferred (maintainer: early-to-mid November 2026 or later)` (after HPC-1)
+### GEN-6 · HPC site profiles — `S0 to S4 on local branches; S5 next; S6 gated` (ADR-0007 accepted 2026-12-25 for S0 to S5; deferral lifted; devlog `docs/agent/GEN-6.md`)
+- **Status (2026-12-25):** S0 to S2 on `gen/gen-6-s0-s2-site-profiles`, S3 on
+  `gen/gen-6-s3-adapter`, S4 (selection: `--site`, `--site-file`,
+  `LKPR_SITE_PATH`, config `site`/`site_files`, `set site`, `set site_file`,
+  `show hpc`) on `gen/gen-6-s4-site-selection`. Every `nus-pbs` run.sh hash is
+  unchanged. ADR-0007 questions 3 to 12 and S6 are open
+  (`docs/waiting-for-user.md`); the code follows the recommended options of
+  questions 5 to 12 as provisional choices.
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the
   scheduler header, modules, compiler env, scratch root and queue. Templates only
   contain the run logic.

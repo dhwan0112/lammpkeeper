@@ -78,8 +78,8 @@ def _check_notice(label, text, needles):
         'environment entries',
         'OMPI_CC, OMPI_CXX, OMPI_FC, PATH, OMP_NUM_THREADS, LD_LIBRARY_PATH',
         'are kept as they are',
-        'a site profile file is needed; selecting one is not available in this '
-        'version.',
+        'register a site profile file with --site-file and select it with --site '
+        '(config: site_files and site; shell: set site_file and set site).',
     ):
         assert needle in line, (label, needle, line)
 

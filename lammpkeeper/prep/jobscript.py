@@ -24,6 +24,14 @@ class Job:
             object.__setattr__(self, 'modules', tuple(self.modules))
 
 
+def _default_site_note(site):
+    return (
+        f"Note: no site profile chosen, so run.sh uses the default '{site.name}' "
+        f'({site.description}); choose another with --site NAME, the config key '
+        f'"site" or \'set site NAME\''
+    )
+
+
 def _resources(job, site):
     fallbacks = site.resource_fallbacks
     return {

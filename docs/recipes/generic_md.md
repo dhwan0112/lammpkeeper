@@ -20,15 +20,16 @@ get `lkpr-run.json` (ADR-0006 (d)). In the shell: `set recipe generic_md`, `conf
 |---|---|---|
 | data | `lammps.data` | box, masses with `# label` comments, atoms (`atomic` or `charge`); header comments name the builder and each placement request |
 | input | `md.in` | units, atom_style, boundary, read_data, pair lines, timestep, thermo, optional dump, minimise, velocity, stages, `write_data final.data` |
-| runscript | `run.sh` | the existing PBS script, unchanged (see the limit below) |
+| runscript | `run.sh` | the job script of the selected site profile, `nus-pbs` by default (see the limit below) |
 | xyz | `structure.xyz` | positions with the force-field type labels |
 
 No `regions` file is written. `write regions` is an error for this recipe.
 
 ## Config keys
 
-The common keys are `schema_version` (1), `recipe`, `forcefield` and `ff_files` (relative to the
-config file). The recipe reads `structure`, `placement`, `protocol` and `boundary`; any other key
+The common keys are `schema_version` (1), `recipe`, `forcefield`, `ff_files` (relative to the
+config file), `site` (a site profile name) and `site_files` (relative to the config file; only
+with `site`). The recipe reads `structure`, `placement`, `protocol` and `boundary`; any other key
 is an error.
 
 - `structure` with `source`:
@@ -68,11 +69,16 @@ orthogonal.
 
 ## Limits
 
-- **`run.sh` is for the NUS PBS site only.** The script is the Fe-O job script without change:
-  PBS header, queue `colo-chmlu`, `module load gcc/9.2.0 openmpi/4.1.2`, `/hpctmp` scratch.
-  Site profiles are GEN-6. Writing the files prints a warning. On other machines run the input
+- **`run.sh` follows the selected site profile (GEN-6, ADR-0007).** Without `--site`, the
+  config key `site` or the shell `set site`, it is the `nus-pbs` profile: PBS header, queue
+  `colo-chmlu`, `module load gcc/9.2.0 openmpi/4.1.2`, `/hpctmp` scratch, and writing it prints
+  a note naming that default. `--site slurm-generic` and `--site local` render a Slurm or a
+  scheduler-free script; a site of your own is a profile file (`--site-file PATH --site NAME`,
+  or `site_files` and `site` in the config). This recipe has no queue, module or binary
+  setting of its own; they come from the profile. Without a matching profile, run the input
   directly, for example `lmp -var T 90 -var SEED 12345 -in md.in`.
-- Resources come from the force field's `site_defaults` (24 cores, 48 GB, 72 h when absent).
+- Resources come from the force field's `site_defaults`, else the profile's fallbacks
+  (`nus-pbs`: 24 cores, 48 GB, 72 h).
 - `lj` units are accepted (reduced temperature, steps only); no check of reduced-unit
   quantities is made.
 - Relative `path` values in the config are relative to the working directory, not the config.
