@@ -161,6 +161,18 @@ names files, so nothing below is committed unless you say so.
    "Note: no site profile chosen" line per run.sh write) and question 6 (a
    `modules` or `lammps_bin` of yours that differs from the profile is
    rendered with a notice). S6 (question 3) waits for its own approval.
+   One point for the S6 bytes, found in S5: the proposed line
+   `command -v mpirun >/dev/null 2>&1 || { ...; exit 1; }` passes when the
+   only `mpirun` on PATH is not executable (bash returns it; measured for
+   both: with a mode-0644 `mpirun` the `slurm-generic` and `local` scripts
+   exit 126 at launch after staging, and the inputs are archived to
+   `failed_<JOBID>`), so such a job fails at launch after staging instead
+   of before scratch. The S5 done-when is met except for this case. S5 fixed the same gap for a binary
+   found on PATH by adding the existing `-x` line, which does not touch the
+   S6 bytes; for `mpirun` it would. Needed: whether S6 should check
+   `mpirun` for executability too. What follows: yes adds one line to every
+   strict script (the S6 `nus-pbs` proposal and the two new profiles); no
+   keeps the line as proposed.
 4. **GEN-6, question 6 extended: your `modules` on a profile without a
    modules section.** On `slurm-generic`, `local` or a profile file with
    `"modules": null`, a run config's `parameters` `modules` (also `[]`) stops
@@ -173,6 +185,19 @@ names files, so nothing below is committed unless you say so.
    (a) nothing changes; (b) or (c) is a small change in
    `lammpkeeper/prep/jobscript.py` with tests, on the S5 branch or later,
    and new bytes only for the new profiles (no `nus-pbs` byte changes).
+5. **GEN-6: the command-form binary check differs from ADR-0007 section
+   5.** Since S5 (`eaf5bf3`), a profile with `{"command": "lmp"}` under
+   `checks: strict` renders the `command -v lmp` line and then the path
+   form's existing `-x` line, so a non-executable `lmp` found on PATH stops
+   before scratch (bash returns such a file from `command -v`; measured).
+   The ADR's section 5 still gives only the first line. Measured effect: +131
+   bytes, one line, in the `slurm-generic` and `local` renders only;
+   `nus-pbs` is unchanged (same frozen hashes). Options: (a) keep the line
+   and amend the ADR text at its next edit (current, provisional; it follows
+   question 5's recommended option); (b) revert to the ADR text, so such a
+   job fails only at launch after staging. Needed: your choice. What
+   follows: (a) one sentence in ADR-0007 section 5; (b) one commit removing
+   the line and its test from the S5 branch.
 
 ## Not blocked, next in line
 
@@ -181,7 +206,8 @@ names files, so nothing below is committed unless you say so.
 - GEN-6 (site profiles, also AUDIT D-9): deferral lifted on 2026-12-25 for
   stages S0 to S5 (ADR-0007 questions 1 and 2). S0 to S2 on
   `gen/gen-6-s0-s2-site-profiles`, S3 on `gen/gen-6-s3-adapter`, S4 on
-  `gen/gen-6-s4-site-selection`, each based on the one before; S5 next.
-  Questions 3 to 12 and S6 are open (questions 3 and 4 above).
+  `gen/gen-6-s4-site-selection`, S5 on `gen/gen-6-s5-failure-injection`,
+  each based on the one before. Questions 3 to 12 and S6 are open
+  (questions 3, 4 and 5 above); S7 follows S6.
 - At 2.0.0: delete `lammps_pre` / `lammps_post` and their shim tests
   (`docs/agent/GEN-9.md` section 8).

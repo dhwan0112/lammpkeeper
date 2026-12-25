@@ -124,6 +124,7 @@ def test_new_profiles_hold_the_adr_values():
         'SLURM_JOB_ID',
     )
     assert 'not run on a real Slurm cluster' in slurm.description
+    assert 'checked with bash -n, shellcheck and stubs only' in slurm.description
     assert local.kind == 'none' and local.directive is None and local.header == ()
     assert (local.submit_dir_var, local.job_id_var) == (None, None)
     assert local.nprocs == {'nodefile': None, 'count_var': 'LKPR_NPROCS'}
