@@ -1115,7 +1115,11 @@ says otherwise, and must add made-up-label tests (`"A"`, `"B"`).
   for `slurm-generic` and `local`, and a command-form binary check fix) on
   `gen/gen-6-s5-failure-injection`. Every `nus-pbs` run.sh hash is unchanged. ADR-0007 questions 3 to 12 and S6 are open
   (`docs/waiting-for-user.md`); the code follows the recommended options of
-  questions 5 to 12 as provisional choices.
+  questions 5 to 12 as provisional choices. The `slurm-generic` and `local`
+  done-when is met except for a non-executable `mpirun`, which stops only at
+  launch (measured: exit 126, inputs staged, then archived), pending ADR-0007
+  question 3; the command form's added `-x` line differs from the ADR-0007
+  section 5 text, pending question 5 of `docs/waiting-for-user.md`.
 - **Target:** `sites/` profiles (`nus-pbs`, `slurm-generic`, `local`) own the
   scheduler header, modules, compiler env, scratch root and queue. Templates only
   contain the run logic.

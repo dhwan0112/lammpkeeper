@@ -269,7 +269,7 @@ The six `test_prep_baseline.py` run.sh hashes would move in the same way.
 |---|---|---|
 | 1, 2 (lift the deferral, accept the ADR) | Answered yes on 2026-12-25 for S0 to S5; the stages were drafted before that answer (section "Stage gate") and change no behaviour | whole branch |
 | 3, 4 (S6 gate, `LOADEDMODULES`) | `nus-pbs` stays `checks: legacy`; its JSON carries `"verify": true` as in the ADR table, which has no effect under `legacy`. The strict text exists for the new profiles and a test-only variant | `builtin/nus-pbs.json`, `jobscript._modules` |
-| 5 (missing configured binary) | Recommended option, provisional until the maintainer answers question 5: under `strict`, a missing or non-executable path stops with an error; no PATH fallback. `legacy` keeps today's fallback. Since S3 `jobscript._lammps` is on the path of every run.sh, but only its `legacy` branch: `nus-pbs` stays `checks: legacy` and nothing selects `slurm-generic` or `local` before S4, so S3 reaches the `strict` branch only in tests. Since S4 `--site`, the config key `site` and `set site` select `slurm-generic`, `local` or a user profile, so the `strict` branch is reachable from the CLI and the shell: a `{"path": ...}` binary that is missing stops the job, a `{"command": ...}` binary is looked up with `command -v`. `nus-pbs` stays `legacy`. Since S5 (still provisional until the maintainer answers question 5): the stub runs measured that bash 5.3 `command -v` returns a non-executable file when it is the only match on PATH, so a `{"command": ...}` binary now also gets the path form's `-x` line (commit `eaf5bf3`); both forms stop before scratch on a missing or non-executable binary, with no PATH fallback (tests in `test_site_failure_injection`, section "S5") | `jobscript._lammps` |
+| 5 (missing configured binary) | Recommended option, provisional until the maintainer answers question 5: under `strict`, a missing or non-executable path stops with an error; no PATH fallback. `legacy` keeps today's fallback. Since S3 `jobscript._lammps` is on the path of every run.sh, but only its `legacy` branch: `nus-pbs` stays `checks: legacy` and nothing selects `slurm-generic` or `local` before S4, so S3 reaches the `strict` branch only in tests. Since S4 `--site`, the config key `site` and `set site` select `slurm-generic`, `local` or a user profile, so the `strict` branch is reachable from the CLI and the shell: a `{"path": ...}` binary that is missing stops the job, a `{"command": ...}` binary is looked up with `command -v`. `nus-pbs` stays `legacy`. Since S5 (still provisional until the maintainer answers question 5): the stub runs measured that bash 5.3 `command -v` returns a non-executable file when it is the only match on PATH, so a `{"command": ...}` binary now also gets the path form's `-x` line (commit `eaf5bf3`); both forms stop before scratch on a missing or non-executable binary, with no PATH fallback (tests in `test_site_failure_injection`, section "S5"). The command form's two rendered lines differ from the one line in ADR-0007 section 5, pending question 5 of `docs/waiting-for-user.md` | `jobscript._lammps` |
 | 6 (user `modules`/`lammps_bin` differ) | Recommended option, provisional until the maintainer answers question 6: rendered as given with no error. They travel on `Job` (`queue`, `modules`, `lammps_bin`, all optional, `None` = the profile's value; since the S3 review corrections the fe_oxidation adapter passes the state's values, so in S3 this `None` reached only `generic_md` and direct `render_job_script` callers. Since S4 `prep_templates._site_values` also passes `None` for `queue`, `modules` or `lammps_bin` when the state and the selected profile both have none (`slurm-generic`, `local`; measured at `9e8970c`: a fresh `PreState` with `slurm-generic` selected gives `{'queue': None, 'modules': None, 'lammps_bin': None}`), and the state's text otherwise, so a `None` on a `nus-pbs` state renders as in S3) instead of a derived profile, so they are not checked against the profile character sets. ADR section 1 lists only seven `Job` fields; these three are an addition. Since S3: `write_run_script` (so `write all`, `write runscript`, `--write`, `--config` and `matrix`) prints one notice when `modules` or `lammps_bin` on the state differ from the profile; `render_run_script` prints nothing; a differing `queue` gets no notice. The notice does not name `--site-file`, which does not exist before S4. Since S4 the notice ends "register a site profile file with --site-file and select it with --site (config: site_files and site; shell: set site_file and set site)", as ADR section 5 says. It is a notice, not an error, on a profile with a `modules` section (`nus-pbs`). **Exception, reachable since S4:** a user `modules` list, an empty one included, on a profile without a `modules` section (`slurm-generic`, `local`, a user file with `"modules": null`) stops prep with the S1-S2 `SiteError` "profile 'NAME' has no modules section, so the modules [...] cannot be loaded" when run.sh is rendered: exit 1, and `write all` leaves its directory empty (measured on `9e8970c`; pinned by `test_user_modules_on_a_profile_without_modules_are_an_error` for both profiles, `['foo/1.0']` and `[]`). ADR sections 2 and 5 say a user value is rendered as given; such a profile has no `init` or `purge` to render it with, so the error is kept, provisional until the maintainer answers question 6, which `docs/waiting-for-user.md` now extends to this case | `jobscript.Job`, `prep_writers._site_notice` |
 | 7 (default site) | S0 to S2: `DEFAULT_SITE = 'nus-pbs'` as a constant only. Since S3: recommended option, provisional until the maintainer answers question 7: every `PreState` and every `generic_md` run.sh uses `nus-pbs`, because nothing can select another profile before S4; no one-line notice yet (S4 turns the generic recipe's NUS warning into it). Since S4 (recommended option, provisional until the maintainer answers question 7): with no `--site`, config `site` or `set site`, run.sh uses `nus-pbs` and each run.sh write prints one line "Note: no site profile chosen, so run.sh uses the default 'nus-pbs' (...); choose another with --site NAME, the config key "site" or 'set site NAME'" (section "S4") | `sites/registry.py`, `prep_state.PreState.reset`, `generic_md.render_run_script` |
 | 8 (resource defaults) | Recommended option, provisional until the maintainer answers question 8: profiles carry only `resource_fallbacks`; the force-field `site_defaults` are untouched; a `Job` resource left as `None` takes the fallback. Since S3 the `PreState` resolvers (`get_ncpus`, `get_memory_gb`, `get_walltime_hr`) also fall back to the profile's `resource_fallbacks` instead of the literals 24, 48 and 72 (same numbers in `nus-pbs`). Since S4 a selected profile's fallbacks apply (`slurm-generic` and `local`: 1 core, 4 GB, 1 h) only where neither the user nor the force field gives a value; the built-in ACE and ReaxFF entries carry `site_defaults`, so their jobs keep 48/96/120 and 24/48/72 on every site | `jobscript._resources`, `prep_state.PreState._fallback` |
@@ -879,8 +879,12 @@ the launcher line, and none of `/hpctmp`, `PBS`, `module`, `which lmp` or `None`
 GEN-6 done-when for the new profiles (ADR-0007, S5 row), each *measured* by the rows above:
 `bash -n` and every stub case pass for both profiles; scratch is kept and the exit is
 nonzero on every injected copy failure (staging copies and `cd`, copyback, partial
-copyback, archive copy and mkdir, cleanup `rm` and `cd`); every check (binary, `mpirun`,
-module load, module verification) stops before scratch is created.
+copyback, archive copy and mkdir, cleanup `rm` and `cd`); the binary, module load and
+module verification checks and a missing `mpirun` stop before scratch is created. Met
+except for one case: when the only `mpirun` on PATH is not executable, the check passes,
+scratch is created and the inputs are staged, and the job stops only at launch (*measured*
+in the S5 review: exit 126, inputs staged, then archived to `failed_<JOBID>`; below). That
+line is part of the S6 bytes, so its fix waits for question 3.
 
 ### Do the tests catch what they claim to? (mutants, measured on kramers)
 
@@ -923,6 +927,17 @@ executable: $LAMMPS_EXECUTABLE"; exit 1; fi` after the ADR-0007 section 5 comman
 which stays as written. It follows question 5's recommended option ("missing or not
 executable: stop with an error"), provisional.
 
+The command form now renders two lines, but the last paragraph of ADR-0007 section 5 still
+gives only the `command -v lmp` line. The ADR text was not changed: changing an ADR, and
+changing generated job scripts beyond the BACKLOG safety fixes, are AGENTS.md section 8
+gates. The difference is asked as question 5 of `docs/waiting-for-user.md`: keep the line
+and amend the ADR text at its next edit, or revert to the ADR text. Until that answer the
+render and the ADR text differ. *Measured* in the S5 review (kramers, `git archive` copies,
+`PreState()`, `_select_site(profile)`, `render_run_script(None, state)`, default force
+field): `slurm-generic` 7284 bytes / 188 lines at `fcdf19e`, 7415 / 189 at `e27d0f8`;
+`local` 7094 / 182, then 7225 / 183; the diff of each is the one `-x` line; `nus-pbs`
+7888 bytes / 199 lines, SHA-256 prefix `4557a1697283` in both trees.
+
 Effect on bytes (*measured* on kramers, `lammpkeeper.prep --ff ace --slab 4x4x8 --o2 4
 --write` with `--site`): `slurm-generic` 189 lines, 7413 bytes (S4: 188, 7282); `local`
 183 lines, 7226 bytes (S4: 182, 7095); argon `generic_md` with `--site local` 183 lines,
@@ -933,9 +948,14 @@ lines are unchanged (`test_jobscript.test_strict_variant_changes_only_the_adr_li
 passes unchanged).
 
 Not fixed, recorded: the `mpirun` check `command -v mpirun >/dev/null 2>&1 || ...` has the
-same gap (*inferred* from the `lmp` measurement; not run): if the only `mpirun` on PATH is
-not executable, the check passes and the launch fails after staging, with exit 126 and the
-failed-run archive. The line is part of the exact S6 bytes the ADR asks the maintainer to
+same gap. *Measured* in the S5 review (kramers, bash 5.3.9, tree of `e27d0f8`, the S5
+harness `_run_job(site, unexecutable=('mpirun',))` run by hand, not a committed test): with
+a mode-0644 `mpirun` as the only one on PATH, both profiles exit 126; `run.log` has
+`=== File Check ===` and `=== 2. Scratch ===`, no "mpirun not found" line and one
+"mpirun: Permission denied" line (run.sh line 77 for `slurm-generic`, line 71 for
+`local`); the staged input, data, regions and potential files and the claim file end in
+`failed_hpc1-job` or `failed_local_<PID>`, the job scratch is removed and the empty
+`.lkpr-scratch` parent stays in the submit directory. The line is part of the exact S6 bytes the ADR asks the maintainer to
 approve (section 5, item 5), so changing it is left to that gate; it is listed in
 `docs/waiting-for-user.md` question 3.
 
@@ -1008,8 +1028,8 @@ TSV files).
 - No real Slurm, PBS or local MPI run of any rendered script; `mpirun`, `lmp` and `module`
   were stubs that never start LAMMPS. The stubs show the shell control flow of the rendered
   scripts, not MPI, module systems, potentials or site resources.
-- A non-executable `mpirun` was not run (the gap above is *inferred* from the `lmp`
-  measurement).
+- A non-executable `mpirun` has no committed test; it was run once by hand in the S5
+  review (above).
 - The shellcheck test function skips on planck (no shellcheck there); it ran on kramers.
 - The pytest runner was not used, only `tests/run.py` and a one-module runner with the same
   skip handling.
@@ -1023,7 +1043,8 @@ override hashes), S1 (`lammpkeeper/sites/` and the three built-in profiles), S2
 `set site`, `set site_file`, `show hpc`) and S5 (stubbed failure injection for
 `slurm-generic` and `local`, with the command-form binary fix). With S5 the GEN-6
 done-when for the new profiles (`bash -n` and the stubbed failure-injection test) is met
-(*measured*, above), and the `nus-pbs` byte-identity done-when still holds (every frozen
+(*measured*, above) except for a non-executable `mpirun`, which stops only at launch
+(*measured*: exit 126, inputs staged, then archived), pending question 3; and the `nus-pbs` byte-identity done-when still holds (every frozen
 hash unchanged since S0).
 
 Waiting: S6 (`nus-pbs` to `checks: strict`, `LD_LIBRARY_PATH` as `prepend`, `LOADEDMODULES`
@@ -1033,3 +1054,26 @@ ADR-0007 questions 3 and 4, plus the `mpirun` point added to question 3 of
 BACKLOG) follows S6. Questions 5 to 12 are unanswered; the code follows their recommended
 options as provisional choices (assumptions table above; S5 touched 5, 9 and 11). AUDIT
 D-9 stays open for `nus-pbs` until S6.
+
+### Review corrections (S5, 2026-12-25)
+
+A review of `e27d0f8` reported two findings. Both were checked on this branch and are
+real; none was declined. Both are fixed in the documentation only; no code or test
+changed.
+
+- **The S5 done-when was stated without qualification, although a non-executable
+  `mpirun` passes its check.** *Measured* (kramers, bash 5.3.9, tree of `e27d0f8`,
+  harness run by hand): both profiles exit 126 at launch after `=== 2. Scratch ===`, with
+  the inputs archived to `failed_<JOBID>` (section "Renderer bug found by S5 and fixed").
+  The done-when paragraph, "Not checked" and "GEN-6 status after S5", the decisions row,
+  the BACKLOG status and question 3 of `docs/waiting-for-user.md` now say the done-when is
+  met except for this case, pending question 3, and call it measured instead of inferred.
+- **The command-form render no longer matches ADR-0007 section 5, and that was not put to
+  the maintainer.** *Measured*: the `slurm-generic` and `local` renders grow by the one
+  131-byte `-x` line (7284 to 7415 and 7094 to 7225 bytes), `nus-pbs` is unchanged. The
+  ADR is left as it is (AGENTS.md section 8); question 5 of `docs/waiting-for-user.md` asks
+  whether to keep the line and amend the ADR text or to revert, and the question 5
+  assumption row, the renderer section and the decisions row record the difference.
+
+Not run again: the corrections touch only Markdown and TSV files, so the layer 3 numbers
+of `2a0fab6` above still describe the code. Layer 1 passed on the docs commit (kramers).
