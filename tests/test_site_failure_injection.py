@@ -403,34 +403,45 @@ def test_failed_lammps_failed_archive_mkdir_preserves_scratch():
             assert f'cp -> {job.archive}' not in job.events, job.events
 
 
-def _assert_staging_failure(failure, message):
+def _assert_staging_failure(failure, message, created):
     for site in PROFILES:
         with _run_job(site, failure) as job:
             assert message in job.log, job.log
             assert not job.marker.exists(), f'LAMMPS ran after {failure}: {job.log}'
-            assert job.result.returncode != 0, job.log
+            assert job.result.returncode == 1, job.log
             assert 'Success:' not in job.log, job.log
             assert (job.work / 'run.log').is_file()
+            kept = f'Scratch kept for manual recovery (if created): {job.scratch}'
+            assert kept in job.log, job.log
+            if created:
+                assert job.scratch.is_dir(), f'scratch removed after {failure}'
+                assert (job.scratch / '.lkpr-claim').is_file()
+                assert (job.scratch / job.input_name).is_file() == (
+                    failure != 'stage_input_cp'
+                )
+            else:
+                assert not job.scratch.exists(), job.log
+                assert job.scratch_parent.exists() == (failure == 'stage_mkdir')
 
 
 def test_stage_mkdir_failure_prevents_lammps():
-    _assert_staging_failure('stage_mkdir', 'injected mkdir failure')
+    _assert_staging_failure('stage_mkdir', 'injected mkdir failure', False)
 
 
 def test_stage_parent_mkdir_failure_prevents_lammps():
-    _assert_staging_failure('stage_parent_mkdir', 'injected mkdir failure')
+    _assert_staging_failure('stage_parent_mkdir', 'injected mkdir failure', False)
 
 
 def test_stage_input_copy_failure_prevents_lammps():
-    _assert_staging_failure('stage_input_cp', 'injected staging copy failure')
+    _assert_staging_failure('stage_input_cp', 'injected staging copy failure', True)
 
 
 def test_stage_required_copy_failure_prevents_lammps():
-    _assert_staging_failure('stage_required_cp', 'injected staging copy failure')
+    _assert_staging_failure('stage_required_cp', 'injected staging copy failure', True)
 
 
 def test_stage_cd_failure_prevents_lammps():
-    _assert_staging_failure('stage_cd', 'injected cd failure')
+    _assert_staging_failure('stage_cd', 'injected cd failure', True)
 
 
 def _assert_existing_scratch_rejected(failure):
