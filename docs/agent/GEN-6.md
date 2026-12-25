@@ -109,7 +109,8 @@ by the existing frozen hashes through stages S0 to S5, and the run-time D-9 chec
 separately gated stage S6 that changes five places of every `nus-pbs` run.sh (listed
 exactly in ADR-0007 section 5). User values for `queue`, `modules` and `lammps_bin`
 keep winning over the profile through 1.x (a notice, never an error, for a differing
-`modules` or `lammps_bin`). Twelve open questions, each with a recommendation; the
+`modules` or `lammps_bin`; since S4 one case is an error, see the question 6 row below
+and "Review corrections (S4)"). Twelve open questions, each with a recommendation; the
 first asks whether to lift the GEN-6 deferral.
 
 ## Review corrections (2026-12-24)
@@ -268,7 +269,7 @@ The six `test_prep_baseline.py` run.sh hashes would move in the same way.
 | 1, 2 (lift the deferral, accept the ADR) | Answered yes on 2026-12-25 for S0 to S5; the stages were drafted before that answer (section "Stage gate") and change no behaviour | whole branch |
 | 3, 4 (S6 gate, `LOADEDMODULES`) | `nus-pbs` stays `checks: legacy`; its JSON carries `"verify": true` as in the ADR table, which has no effect under `legacy`. The strict text exists for the new profiles and a test-only variant | `builtin/nus-pbs.json`, `jobscript._modules` |
 | 5 (missing configured binary) | Recommended option, provisional until the maintainer answers question 5: under `strict`, a missing or non-executable path stops with an error; no PATH fallback. `legacy` keeps today's fallback. Since S3 `jobscript._lammps` is on the path of every run.sh, but only its `legacy` branch: `nus-pbs` stays `checks: legacy` and nothing selects `slurm-generic` or `local` before S4, so S3 reaches the `strict` branch only in tests. Since S4 `--site`, the config key `site` and `set site` select `slurm-generic`, `local` or a user profile, so the `strict` branch is reachable from the CLI and the shell: a `{"path": ...}` binary that is missing stops the job, a `{"command": ...}` binary is looked up with `command -v`. `nus-pbs` stays `legacy` | `jobscript._lammps` |
-| 6 (user `modules`/`lammps_bin` differ) | Recommended option, provisional until the maintainer answers question 6: rendered as given with no error. They travel on `Job` (`queue`, `modules`, `lammps_bin`, all optional, `None` = the profile's value; since the S3 review corrections the fe_oxidation adapter always passes the state's values, so this `None` reaches only `generic_md` and direct `render_job_script` callers) instead of a derived profile, so they are not checked against the profile character sets. ADR section 1 lists only seven `Job` fields; these three are an addition. Since S3: `write_run_script` (so `write all`, `write runscript`, `--write`, `--config` and `matrix`) prints one notice when `modules` or `lammps_bin` on the state differ from the profile; `render_run_script` prints nothing; a differing `queue` gets no notice. The notice does not name `--site-file`, which does not exist before S4. Since S4 the notice ends "register a site profile file with --site-file and select it with --site (config: site_files and site; shell: set site_file and set site)", as ADR section 5 says; still a notice, never an error | `jobscript.Job`, `prep_writers._site_notice` |
+| 6 (user `modules`/`lammps_bin` differ) | Recommended option, provisional until the maintainer answers question 6: rendered as given with no error. They travel on `Job` (`queue`, `modules`, `lammps_bin`, all optional, `None` = the profile's value; since the S3 review corrections the fe_oxidation adapter passes the state's values, so in S3 this `None` reached only `generic_md` and direct `render_job_script` callers. Since S4 `prep_templates._site_values` also passes `None` for `queue`, `modules` or `lammps_bin` when the state and the selected profile both have none (`slurm-generic`, `local`; measured at `9e8970c`: a fresh `PreState` with `slurm-generic` selected gives `{'queue': None, 'modules': None, 'lammps_bin': None}`), and the state's text otherwise, so a `None` on a `nus-pbs` state renders as in S3) instead of a derived profile, so they are not checked against the profile character sets. ADR section 1 lists only seven `Job` fields; these three are an addition. Since S3: `write_run_script` (so `write all`, `write runscript`, `--write`, `--config` and `matrix`) prints one notice when `modules` or `lammps_bin` on the state differ from the profile; `render_run_script` prints nothing; a differing `queue` gets no notice. The notice does not name `--site-file`, which does not exist before S4. Since S4 the notice ends "register a site profile file with --site-file and select it with --site (config: site_files and site; shell: set site_file and set site)", as ADR section 5 says. It is a notice, not an error, on a profile with a `modules` section (`nus-pbs`). **Exception, reachable since S4:** a user `modules` list, an empty one included, on a profile without a `modules` section (`slurm-generic`, `local`, a user file with `"modules": null`) stops prep with the S1-S2 `SiteError` "profile 'NAME' has no modules section, so the modules [...] cannot be loaded" when run.sh is rendered: exit 1, and `write all` leaves its directory empty (measured on `9e8970c`; pinned by `test_user_modules_on_a_profile_without_modules_are_an_error` for both profiles, `['foo/1.0']` and `[]`). ADR sections 2 and 5 say a user value is rendered as given; such a profile has no `init` or `purge` to render it with, so the error is kept, provisional until the maintainer answers question 6, which `docs/waiting-for-user.md` now extends to this case | `jobscript.Job`, `prep_writers._site_notice` |
 | 7 (default site) | S0 to S2: `DEFAULT_SITE = 'nus-pbs'` as a constant only. Since S3: recommended option, provisional until the maintainer answers question 7: every `PreState` and every `generic_md` run.sh uses `nus-pbs`, because nothing can select another profile before S4; no one-line notice yet (S4 turns the generic recipe's NUS warning into it). Since S4 (recommended option, provisional until the maintainer answers question 7): with no `--site`, config `site` or `set site`, run.sh uses `nus-pbs` and each run.sh write prints one line "Note: no site profile chosen, so run.sh uses the default 'nus-pbs' (...); choose another with --site NAME, the config key "site" or 'set site NAME'" (section "S4") | `sites/registry.py`, `prep_state.PreState.reset`, `generic_md.render_run_script` |
 | 8 (resource defaults) | Recommended option, provisional until the maintainer answers question 8: profiles carry only `resource_fallbacks`; the force-field `site_defaults` are untouched; a `Job` resource left as `None` takes the fallback. Since S3 the `PreState` resolvers (`get_ncpus`, `get_memory_gb`, `get_walltime_hr`) also fall back to the profile's `resource_fallbacks` instead of the literals 24, 48 and 72 (same numbers in `nus-pbs`). Since S4 a selected profile's fallbacks apply (`slurm-generic` and `local`: 1 core, 4 GB, 1 h) only where neither the user nor the force field gives a value; the built-in ACE and ReaxFF entries carry `site_defaults`, so their jobs keep 48/96/120 and 24/48/72 on every site | `jobscript._resources`, `prep_state.PreState._fallback` |
 | 9 (`slurm-generic`/`local` defaults) | Recommended option, provisional until the maintainer answers question 9: scratch `$CurrDir/.lkpr-scratch/$JOBID`, launcher `mpirun -np "$NPROCS"`. S3 does not reach it: nothing selects `slurm-generic` or `local` before S4. Since S4 both are selectable with `--site`, config `site` and `set site`, as built | built-in JSON |
@@ -282,7 +283,7 @@ where the ADR allows it); `modules.init` may be `null` (no `source` line); `if` 
 `queue`; a header line that needs a placeholder with no value (for example `@queue@`
 with neither a job nor a profile queue) is a `SiteError` at render time, not at load
 time, because the user's queue can supply it; a job with `modules` on a profile without
-a `modules` section is a `SiteError`; `checks: legacy` needs the `{"path": ...}` binary
+a `modules` section is a `SiteError` (reachable from the CLI, configs and the shell since S4; see the question 6 row); `checks: legacy` needs the `{"path": ...}` binary
 form; kind `none` needs an empty header but may still name variables; `modules.load`
 must be nonempty in a profile, while a user's empty list on the job renders as today
 (test).
@@ -566,7 +567,7 @@ added (two keyword parameters were, below).
 
 | Where | Change |
 |---|---|
-| `prep/cli.py` | `--site NAME`; `--site-file PATH` (repeatable). `--site-file` without `--site` is an argparse error ("--site-file registers site profile files only; name the profile with --site"). With `--site`, the site registry (`--site-file` files plus `LKPR_SITE_PATH`) is built and the name looked up before anything runs, so a bad file, a shadowing name or an unknown name exits 2. `--site` against a `--config` whose `site` is another name exits 2 ("does not match"); names compare case-insensitively. The shell then runs `set site_file ...` for each file and `set site NAME` before `set recipe` and `config`, so a config's own `parameters` still win |
+| `prep/cli.py` | `--site NAME`; `--site-file PATH` (repeatable). `--site-file` without `--site` is an argparse error ("--site-file registers site profile files only; name the profile with --site"). With `--site`, the site registry (`--site-file` files plus `LKPR_SITE_PATH`, and since the review corrections the config's `site_files`) is built and the name looked up before anything runs, so a bad file, a shadowing name or an unknown name exits 2. `--site` against a `--config` whose `site` is another name exits 2 ("does not match"); names compare case-insensitively. The shell then runs `set site_file ...` for each file and `set site NAME` before `set recipe` and `config`, so a config's own `parameters` still win; since the review corrections `set site` is skipped when the config names the same site, which `config` then selects before its parameters |
 | `prep/config.py` | `COMMON_KEYS` gains `site` (nonblank string) and `site_files` (list of file names, relative to the config file). `site_files` without `site` is a `RecipeError` ("site_files registers site profile files only; name the profile with site"). Both keys stay out of `recipe_config`, so neither recipe's closed key set changed |
 | `prep/shell.py` | `site` and `site_file` join `STATELESS_SET_KEYS`. `set site NAME` looks the name up in the built-ins, `LKPR_SITE_PATH` and the registered files, selects it and prints one line: `Site: NAME (SOURCE); queue, modules and LAMMPS binary re-initialised from the profile: queue ..., modules ..., LAMMPS binary ...`, plus `; this replaces your ...` naming each of the three values that differed from the previous profile. `set site_file PATH` registers only (file must exist; shadowing is an error and leaves the list unchanged) and marks the file as not selected; `write all`, `write runscript` (both recipes) and `matrix` then stop with "... name the profile with 'set site NAME' (CLI: --site NAME) before writing run.sh" before writing anything, until a `set site` (or a config `site`) follows. Other write targets are not blocked. `config` resolves the config's `site` and validates its parameters before it changes the shell or the state, then selects the site, then applies the parameters. `reset` keeps the site and the registered files. `show hpc` starts with the site part: name (with "(default, none chosen)" when nothing was chosen), description, source, full SHA-256, registered files and any not-selected ones; for stateless recipes it prints only that part ("HPC Site"). Queue, modules and LAMMPS print `none` or `command lmp` where the profile has no value. Help: `set site <name>`, `set site_file <path>`, and "Write the site job script (run.sh) only" for `write runscript`; the `set` usage line and tab completion list both keys |
 | `domains/fe_oxidation/prep_state.py` | `reset()` keeps `_site` and the private flag `_site_chosen` once set (a new state gets the built-in `nus-pbs`, not chosen, read with `builtin_registry()` so `LKPR_SITE_PATH` cannot break `PreState()`), and initialises `queue`, `modules` and `lammps_bin` through the private `_select_site(profile, chosen=True)`. The attribute order of `vars(PreState())`, which `parameter_names()` lists, is unchanged |
@@ -630,8 +631,10 @@ process:
 
 `--ff ace --slab 4x4x8 --o2 4 --write` with `--site slurm-generic`: 188 lines, 7282 bytes;
 `--site local`: 182 lines, 7095 bytes (the sizes S2 measured for the ACE case A job); the
-argon config with `--recipe generic_md --site local`. All four renders, and the
-`nus-pbs` one, pass `bash -n` and `shellcheck --severity=warning` with exit 0.
+argon config with `--recipe generic_md --site local`: 182 lines, 7048 bytes (size
+measured in the review corrections, at `ba1c8f5`). These three renders, and the
+`nus-pbs` one (199 lines, 7886 bytes, `61d8d8be...`), pass `bash -n` and
+`shellcheck --severity=warning` with exit 0 (re-measured at `ba1c8f5`, same sizes).
 `test_site_selection` also runs `bash -n` on the Fe-O `slurm-generic` render and checks
 that it holds no `None`, no `--partition` line without a queue, and
 `LAMMPS_EXECUTABLE=$(command -v lmp)`.
@@ -684,7 +687,8 @@ changes no code and was not run again.
 - Interactive tab completion was called as a function in a test only, not in a terminal.
 - `test_jobscript`'s shellcheck function skipped on planck (no shellcheck there). The S4
   renders were checked with shellcheck 0.11.0 on kramers by hand (above).
-- BACKLOG and `docs/waiting-for-user.md` are not updated on this branch.
+- BACKLOG and `docs/waiting-for-user.md` were not updated by `b736c23` or `9e8970c`; the
+  review corrections below update them.
 
 ### Carried to S5 and later
 
@@ -693,3 +697,81 @@ changes no code and was not run again.
   schema docs and BACKLOG. The limit paragraph of `docs/recipes/generic_md.md`, which the
   ADR's S7 row lists, was already brought up to date here, because S4 made its "NUS PBS
   only" statement wrong.
+
+### Review corrections (S4, 2026-12-25)
+
+A review of `9e8970c` reported 14 findings; two pairs describe the same defect (the
+`--site` lookup, and the unknown-key message), so 12 distinct ones. Each was checked
+on this branch and all 12 are real; none was declined. Fixes are new commits (no
+amend, no rebase).
+
+- **A user `modules` list on a profile without a modules section is an error, while
+  the docs said "never an error".** *Measured* at `9e8970c`: a config with `site`
+  `slurm-generic` and `parameters` `modules` `["foo/1.0"]` (also `[]`) stops with
+  "profile 'slurm-generic' has no modules section, so the modules [...] cannot be
+  loaded", and `--write` leaves its directory empty; with `nus-pbs` the same list
+  gives run.sh and the notice. Kept as an error (provisional until the maintainer
+  answers question 6), documented in the question 6 row, the "Proposed" summary, the
+  decisions row, the CHANGELOG and the README, pinned for `slurm-generic` and `local`
+  with both lists (`9098e5a`), and asked as question 4 of `docs/waiting-for-user.md`
+  with three options.
+- **`--site X` was refused when only the config's `site_files` register X** (two
+  findings). *Measured* at `9e8970c`: exit 2, "unknown site profile 'mysite'".
+  Fixed in `b5cc960`: the CLI looks `--site` up after reading the config, with the
+  config's `site_files` added, and leaves the selection to `config` when the config
+  names the same site. CHANGELOG says so.
+- **The fe_oxidation unknown-key message omitted `site` and `site_files`** (two
+  findings). *Measured* at `9e8970c`. Fixed in `ba1c8f5`: the message is built from
+  `config.COMMON_KEYS`.
+- **Untested orderings and guards** (five findings). Fixed with tests in `9098e5a`:
+  `--site` applied before the config's `parameters`, a failed shell `config` leaves
+  site, flag, queue, modules, binary and registered files unchanged (an unknown site
+  with `site_files`, and a valid site with a bad parameter), the stateless-recipe
+  `write runscript`/`write all` guard after `set site_file`, `reset` keeping the
+  chosen flag, and `PreState()` ignoring a broken `LKPR_SITE_PATH`.
+- **Question 6 row said the fe_oxidation adapter always passes the state's values.**
+  *Measured* at `9e8970c`: `_site_values` gives `None` for all three with
+  `slurm-generic`. Row amended with a "Since S4" clause.
+- **"All four renders" named three, and gave no argon size.** Now "these three
+  renders", with the argon `local` size: 182 lines, 7048 bytes (*measured* at
+  `ba1c8f5` on kramers, shellcheck 0.11.0; the Fe-O `slurm-generic` 188 / 7282,
+  `local` 182 / 7095 and `nus-pbs` 199 / 7886 `61d8d8be...` re-measured the same; all
+  pass `bash -n` and `shellcheck --severity=warning`).
+- **BACKLOG and `docs/waiting-for-user.md` still said GEN-6 is deferred.** Both now say
+  the deferral was lifted on 2026-12-25 for S0 to S5 and name the three branches;
+  the waiting list gains questions 3 (questions 3 to 12 open, with the provisional
+  choices of 6 and 7 that S4 makes visible) and 4 (above).
+- **CHANGELOG and README stated the question 6 and 7 choices as settled.** Both now say
+  they are provisional until the maintainer answers those questions.
+
+Evidence (*measured*):
+
+- Fail first: the new `tests/test_site_selection.py` on the code of `9e8970c` (kramers):
+  26 passed, 2 failed (the two tests of the fixed lookup and message). On the fixed
+  tree: 28 passed.
+- Mutants (kramers, one working-tree copy per mutant, `test_site_selection` only): each
+  of nine mutants makes exactly one test fail, and the other 27 pass, which confirms
+  that the 21 earlier tests did not catch them: `set site` after `config` in the CLI;
+  parameters validated after the site is chosen in `config`; `site_files` stored before
+  the lookup; the `_write_recipe` guard removed; `reset` dropping `_site_chosen`;
+  `PreState()` using `sites.get`; the CLI ignoring the config's `site_files`; the old
+  key message; the `SiteError` for modules without a modules section removed.
+- planck, `git archive` copy of each commit, NumPy mode, one thread, every run started
+  through the wrapper that resets SIGINT, SIGQUIT, SIGPIPE and SIGXFSZ, Python 3.12.16,
+  NumPy 2.5.5: `test_site_selection` 26 passed at `9098e5a`, 27 at `b5cc960`; at
+  `ba1c8f5` eleven modules in one process 155 passed, 0 failed, 1 skipped
+  (`test_site_selection` 28, `test_site_adapter` 13, `test_site_baseline` 6,
+  `test_prep_baseline` 4, `test_prep_recipe` 8, `test_prep_cli_recipe` 11,
+  `test_gen9_layout` 13, `test_prep_generic_md` 21, `test_jobscript` 16 and the
+  shellcheck skip, `test_site_profiles` 25, `test_prep_audit_p3` 10), and with
+  `HAS_ASE` forced to `False` (`test_site_selection`, `test_prep_baseline`,
+  `test_site_baseline`, `test_jobscript`, `test_site_adapter`) 67 passed, 1 skipped.
+  No frozen hash changed (`git diff 9e8970c ba1c8f5` touches no baseline file).
+- Fast suite (`tests/run.py`, `LKPR_NO_NATIVE=1`, isolated HOME and TMPDIR) at
+  `ba1c8f5` on planck: 1305 passed, 0 failed, 34 skipped, the same named skips as the S4
+  run of `b736c23` (13 cargo, 13 native parser, 5 `LKPR_SLOW`, ruff, shellcheck, no git
+  checkout); 369 s. At `b736c23`: 1298 / 0 / 34; the 7 extra passes are the new
+  `test_site_selection` tests (*inferred* from the module counts).
+- Not run for these corrections: layer 3 (`LKPR_SLOW=1`, native, `/verify-lkpr full`);
+  the code changes are the CLI lookup order and one error message. This docs commit
+  changes no code and was not run again. Layer 1 passed on each commit (kramers).

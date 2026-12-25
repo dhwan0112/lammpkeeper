@@ -2,7 +2,7 @@
 
 The one place for questions only the maintainer can answer (`CLAUDE.md`,
 "Autonomous work", rule 3). Work continues on everything else meanwhile.
-Updated 2026-12-24 evening. Earlier versions of this file are in git history;
+Updated 2026-12-24 evening; GEN-6 entries 2026-12-25. Earlier versions of this file are in git history;
 their decisions are in `docs/decisions.tsv`.
 
 ## Answers of 2026-12-24 16:20 KST ("lammpkeeper전부 승인", "권고안대로")
@@ -152,11 +152,36 @@ names files, so nothing below is committed unless you say so.
    post keeps its "timesteps are not strictly increasing" warning and keeps
    both frames. Recommended: keep; dropping frames silently is what AGENTS.md
    section 2 forbids, and the new inputs no longer write the repeat.
+3. **GEN-6: ADR-0007 questions 3 to 12** are still open (the answer of
+   2026-12-25 covered questions 1 and 2 only). S3 and S4 follow the
+   recommended option of each of questions 5 to 12 as a provisional choice,
+   listed in `docs/agent/GEN-6.md` ("ADR open questions the code assumed").
+   Two of them are now visible to users through S4's `--site`, config `site`
+   and `set site`: question 7 (no choice gives `nus-pbs` and one
+   "Note: no site profile chosen" line per run.sh write) and question 6 (a
+   `modules` or `lammps_bin` of yours that differs from the profile is
+   rendered with a notice). S6 (question 3) waits for its own approval.
+4. **GEN-6, question 6 extended: your `modules` on a profile without a
+   modules section.** On `slurm-generic`, `local` or a profile file with
+   `"modules": null`, a run config's `parameters` `modules` (also `[]`) stops
+   prep with "profile '...' has no modules section, so the modules [...]
+   cannot be loaded" and writes no file. ADR-0007 sections 2 and 5 say a
+   value of yours is rendered as given. Options: (a) keep the error
+   (current, provisional); (b) render `module load <your list>` without an
+   init or purge line, plus the notice; (c) treat `[]` as "no modules" and
+   keep the error for a nonempty list. Needed: your choice. What follows:
+   (a) nothing changes; (b) or (c) is a small change in
+   `lammpkeeper/prep/jobscript.py` with tests, on the S5 branch or later,
+   and new bytes only for the new profiles (no `nus-pbs` byte changes).
 
 ## Not blocked, next in line
 
 - After your argon run: GEN-7 done, then the S9 proposal.
 - After the HDNNP input: `hdnnp.json`, its renderer and test.
-- GEN-6 (site profiles, also AUDIT D-9) stays deferred.
+- GEN-6 (site profiles, also AUDIT D-9): deferral lifted on 2026-12-25 for
+  stages S0 to S5 (ADR-0007 questions 1 and 2). S0 to S2 on
+  `gen/gen-6-s0-s2-site-profiles`, S3 on `gen/gen-6-s3-adapter`, S4 on
+  `gen/gen-6-s4-site-selection`, each based on the one before; S5 next.
+  Questions 3 to 12 and S6 are open (questions 3 and 4 above).
 - At 2.0.0: delete `lammps_pre` / `lammps_post` and their shim tests
   (`docs/agent/GEN-9.md` section 8).

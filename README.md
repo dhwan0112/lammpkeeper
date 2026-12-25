@@ -52,8 +52,12 @@ The legacy entry points (`python -m lammps_pre`, `python -m lammps_post`, and th
 ### HPC site of the job script
 
 `run.sh` is rendered from a site profile (ADR-0007). Without a choice it is the
-`nus-pbs` profile, as before, and writing run.sh prints a note saying so. Choose
-another profile explicitly; nothing is detected from the machine:
+`nus-pbs` profile, as before, and writing run.sh prints a note saying so. This
+default, and rendering a `modules` or `lammps_bin` of yours that differs from the
+profile with a notice rather than an error, are provisional until the maintainer
+answers ADR-0007 questions 7 and 6. A `modules` list of yours on a profile without
+a modules section (`slurm-generic`, `local`) is an error for now (same question 6).
+Choose another profile explicitly; nothing is detected from the machine:
 
 ```bash
 lkpr prep --site slurm-generic --ff ace --slab 4x4x8 --o2 4 --write ./run/
