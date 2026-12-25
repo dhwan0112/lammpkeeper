@@ -11,8 +11,12 @@ dense dump `traj_ox` for `run ${ox_dense}`, then `undump traj_ox` and a new dump
 `traj_ox2` to the same file with `append yes` for `run ${ox_remain}`. A dump writes at
 the setup of every run when the timestep is a multiple of its interval, so `traj_ox2`
 wrote the junction step again when the dense dump had already written it. With the
-default ACE settings the junction (step 680000) is a multiple of both intervals (500
-and 2000): one repeated frame in every default ACE run. `run ${ox_dense}` with
+default ACE settings the junction is step 680000 + m, where m is the iteration count of
+the stage 1 `minimize` (at most 5000; a minimization advances the timestep by its
+iteration count): one repeated frame when the junction is a multiple of the 3b interval
+(2000), that is m = 0, 2000 or 4000. An earlier revision of this record said every
+default ACE run had one repeated frame; that left the minimization out (correction of
+2026-12-25 below). `run ${ox_dense}` with
 `ox_dense` 0 still writes the setup frame of `traj_ox`, so the rule is the same then.
 
 ## Measurements (planck, LAMMPS 29 Aug 2024, LJ box, the template's dump sequence)
@@ -61,7 +65,7 @@ ReaxFF has one trajectory dump (`traj`) for the whole run and no second oxidatio
   parsed from the rendered input, and gives no repeated and no lost frame for 2592
   combinations of dense interval, 3b interval, start step, dense length (including 0)
   and remaining length;
-- the default junction 680000 is written once.
+- the junction 680000 (the case m = 0, where the old input repeated it) is written once.
 
 Before the fix 4 of 6 failed (the rendered line had no `delay`); after it 6 of 6 pass.
 The model encodes the rules measured on planck; the simulation uses the delay read
@@ -87,3 +91,32 @@ Only these two hashes were rebaselined, in the commit
 - No ACE trajectory was run; the dump behaviour does not depend on the potential
   (maintainer-approved LJ measurement). Existing ACE trajectories keep their repeated
   frame.
+
+## Correction (2026-12-25)
+
+The sentence "one repeated frame in every default ACE run" in this record, in
+`docs/agent/GEN-7.md` and in the `CHANGELOG.md` entry left out stage 1. The ACE input
+runs `run ${spin_steps}`, then `minimize 1e-06 1e-08 5000 50000`, then `run ${eq_steps}`
+and the dense `run ${ox_dense}`, and a minimization advances the timestep counter by
+its outer iteration count (<https://docs.lammps.org/minimize.html>; the fixture log
+`tests/fixtures/ace_examples/regular_MD/log.lammps` goes from step 2100 to 3587 over
+1487 iterations). So the default junction is `680000 + m`, and the old input repeated
+the junction frame only for `m` = 0, 2000 or 4000 (*inferred* from the dump rule).
+
+Measured on planck (LAMMPS 29 Aug 2024, LJ box of 256 atoms, the template's sequence
+with a minimization in the middle: `run 40`, `minimize 0 0 M 100000`, `run 20`, a dump
+every 2 for `run 10`, `undump`, a dump every 5 with `append yes` for `run 20`):
+
+| M (iterations) | Junction | Old line (no delay) | New line |
+|---|---|---|---|
+| 7 | 77 | 68 70 72 74 76 80 85 90 95 | identical |
+| 10 | 80 | 70 72 74 76 78 80 **80** 85 90 95 100 | 70 72 74 76 78 80 85 90 95 100 |
+| 13 | 83 | 74 76 78 80 82 85 90 95 100 | identical |
+
+The fix is unchanged and correct for every case (no frame repeated or lost in the table
+and in the 2592-case model of `tests/test_ace_dump_junction.py`). Only the claim was
+wrong. The test `test_default_ace_junction_is_a_multiple_of_both_intervals` keeps its
+name and assertions, which hold for the case `m = 0`; no code changed. Post's warning
+and its keeping of both frames stay as they are (maintainer's answer of 2026-12-25).
+Evidence and the search for affected files: `docs/agent/OPEN-QUESTIONS-20261225.md`,
+section (b).
