@@ -488,3 +488,27 @@ added or removed).
 - The pytest runner was not used, only `tests/run.py` and a one-module runner outside
   the repository with the same skip handling.
 - BACKLOG and `docs/waiting-for-user.md` are not updated on this branch.
+
+### Carried to S4
+
+- **Notice wording.** ADR-0007 section 5 says the mismatch notice names `--site-file`
+  as the way to change modules, binary and compiler paths together. S3 cannot name a
+  flag that does not exist yet, so its notice ends "a site profile file is needed;
+  selecting one is not available in this version." `test_site_adapter._check_notice`
+  asserts that exact sentence, so the S4 commit that adds `--site-file` fails that test
+  until it changes both the wording (to name `--site-file`, as the accepted ADR text
+  already says) and the test. This follows the accepted ADR and needs no new maintainer
+  answer.
+- **One-line default-site notice** (question 7, recommended option, provisional): S3
+  prints none; ADR section 3 and its S4 row make the generic recipe's NUS warning and
+  the writer's save message into it.
+- **`None` from a profile without a value.** The adapter renders the state's `queue`
+  and `lammps_bin` as their text and `modules` as a tuple (review corrections below),
+  and `reset()` copies the profile values into the state. With `nus-pbs` none of the
+  three is `None`. A profile whose `queue` or `modules` is `null` or whose binary is the
+  `command` form (`slurm-generic`, `local`) would put `None` on the state, which renders
+  `--partition=None`, `LAMMPS_EXECUTABLE="None"` or raises `TypeError`. Nothing selects
+  such a profile before S4 (*read*: `PreState.reset` always takes `sites.DEFAULT_SITE`).
+  S4 has to settle this in a way that leaves a `None` set on a `nus-pbs` state rendering
+  as before, for example by passing `None` to `Job` only where the selected profile's
+  own value is `null` too, and record it in its decision row.
