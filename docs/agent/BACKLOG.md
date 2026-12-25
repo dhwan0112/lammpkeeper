@@ -452,6 +452,10 @@ main is `c845ef2` (PR #74).
 - **Untriaged, no rows yet:** `AUDIT-20261104.md` P2 B-1, B-2, C-2, D-1, D-2 (D-1/D-2 under the §8 gate).
 - **Follow-up still open:** the unreachable `elif` in `shell.py` `_export_summary`.
 
+**Checkpoint (2026-12-24 evening, maintainer answer "lammpkeeper전부 승인", "권고안대로"):** `main` unchanged (`1a55908`). Questions 1 to 7 of the afternoon list answered with the recommended options: the unpushed commits from item 14 on were rewritten so that the other repository appears only as "a planned parent repository" (backups kept locally); REV-PREP-18 (AUDIT D-10) fixed and the two ACE input hashes of the S0 proof rebaselined in a dedicated commit; version 1.3.0 with a 2.0.0 removal notice for the legacy packages; REV-IO-21 (generic run labels) fixed. Items 14 to 48 are pushed with one PR each. Open: the maintainer's argon run (GEN-7 done), the HDNNP reference input, two small questions in `docs/waiting-for-user.md`.
+
+- **Review table: 110 done, 0 open** (REV-PREP-18 and REV-IO-21 added).
+
 **Checkpoint (2026-12-24, maintainer answer "둘 다 이대로 진행"):** `main` unchanged (`1a55908`). Items 1 to 13 of the waiting list are open as PRs #114 to #126, each based on the branch below it; items 14 to 27 are held for a review of passages about a planned parent repository (question 1 of `docs/waiting-for-user.md`). ADR-0006 accepted; GEN-7 S0 to S8 and GEN-9 done on local branches; the recommended answers implemented as REV-PREP-15 (D-11 option (b)), REV-PREP-17 (D-13), REV-GEOM-2 (B-5), REV-ANALYSIS-15 (B-6) and REV-VERIFY-7 (E-8 items 3 and 4). Layer 3 on planck for `876ff66`: NumPy 1217 / 0 / 15, native 1230 / 0 / 2, `/verify-lkpr full` all PASS on both reference systems, REV-TEST-6 loop 200 of 200. AUDIT D-10 confirmed by an LJ reproduction on planck (question 2).
 
 - **Review table: 108 done, 0 open.**
