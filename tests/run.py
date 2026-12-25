@@ -72,6 +72,7 @@ MODULES = [
     'test_execution_contract',
     'test_jobs',
     'test_jobs_child_path',
+    'test_mcp_server',
     'test_charge_integrity',
     'test_charge_integrity_session',
     'test_charge_region',
