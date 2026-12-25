@@ -161,11 +161,40 @@ def write_input_script(build, state, filepath):
     progress_msg(f"Saved: {C.ok(filepath)} ({ff['label']} {stages} protocol)")
 
 
+def _site_notice(state):
+    site = state._site
+    profile_modules = [] if site.modules is None else site.modules['load']
+    profile_lammps = site.lammps
+    differences = []
+    if state.modules is not None and list(state.modules) != profile_modules:
+        differences.append(
+            f"modules {' '.join(state.modules) or '(none)'} "
+            f"(profile: {' '.join(profile_modules) or '(none)'})"
+        )
+    if state.lammps_bin is not None and state.lammps_bin != profile_lammps.get('path'):
+        if 'path' in profile_lammps:
+            profile_bin = profile_lammps['path']
+        else:
+            profile_bin = f"command {profile_lammps['command']}"
+        differences.append(f"LAMMPS binary {state.lammps_bin} (profile: {profile_bin})")
+    if not differences:
+        return None
+    names = ', '.join(entry['name'] for entry in site.environment) or 'none'
+    return (
+        f"Notice: run.sh uses your {' and your '.join(differences)} instead of "
+        f"the values of site profile '{site.name}'; the profile's environment "
+        f"entries ({names}), which hold its compiler paths, are kept as they "
+        f"are. To change modules, binary and compiler paths together, a site "
+        f"profile file is needed; selecting one is not available in this version."
+    )
+
+
 def write_run_script(build, state, filepath):
     _validate_build(build, state)
     from lammpkeeper.domains.fe_oxidation.prep_templates import render_run_script
 
     content = render_run_script(build, state)
+    notice = _site_notice(state)
     with open(filepath, 'w') as f:
         f.write(content)
     os.chmod(filepath, 0o755)
@@ -173,6 +202,8 @@ def write_run_script(build, state, filepath):
         f"Saved: {C.ok(filepath)} (PBS, {state.get_ncpus()} cores, "
         f"{state.get_walltime_hr()} hr)"
     )
+    if notice is not None:
+        print(C.warn(f"  {notice}"))
 
 
 def _warn_if_other_reaxff_version(state, directory, names):

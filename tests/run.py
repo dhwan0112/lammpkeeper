@@ -135,6 +135,7 @@ MODULES = [
     'test_site_baseline',
     'test_site_profiles',
     'test_jobscript',
+    'test_site_adapter',
     'test_run_labels',
     'test_forcefield_registry',
     'test_presets_view',

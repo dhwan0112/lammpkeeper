@@ -4,9 +4,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from lammpkeeper import VERSION
+from lammpkeeper import VERSION, sites
 from lammpkeeper.forcefields import ForceFieldError
 from lammpkeeper.prep.config import finite_number
+from lammpkeeper.prep.jobscript import RESOURCE_KEYS, Job, render_job_script
 from lammpkeeper.prep.placement import (
     PlacementError,
     PlacementRequest,
@@ -664,29 +665,21 @@ class GenericMdRecipe:
         ]
         return '\n'.join(out) + '\n'
 
-    def _site_state(self, ff):
-        from lammpkeeper.domains.fe_oxidation.prep_state import PreState
-
-        site = PreState()
-        site.set_ff_entry(ff)
-        return site
-
     def render_run_script(self, build, params, ff):
-        from lammpkeeper.domains.fe_oxidation.prep_templates import render_run_script
-
         names = self.filenames(ff)
         protocol = _resolved_protocol(params, ff)
         required = [names['data']] + [
             item['name'] for item in ff.potential_files.values()
         ]
-        return render_run_script(
-            build,
-            self._site_state(ff),
-            names=names,
+        resources = {key: ff.site_defaults.get(key) for key in RESOURCE_KEYS}
+        job = Job(
+            input_name=names['input'],
             required=required,
             lammps_vars=_lammps_vars(protocol),
             job_name=f'{ff.short_name}_md_{build.n_atoms}',
+            **resources,
         )
+        return render_job_script(job, sites.get(sites.DEFAULT_SITE))
 
     def render_all(self, build, params, ff):
         return {
