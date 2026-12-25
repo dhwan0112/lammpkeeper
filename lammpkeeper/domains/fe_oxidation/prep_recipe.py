@@ -5,7 +5,7 @@ from lammpkeeper.domains.fe_oxidation.prep_templates import (
     render_run_script,
 )
 from lammpkeeper.domains.fe_oxidation.prep_writers import filenames_for_family
-from lammpkeeper.prep.config import finite_number
+from lammpkeeper.prep.config import COMMON_KEYS, finite_number
 from lammpkeeper.prep.recipe import RecipeError, ensure_family, register
 
 RESERVED_PARAMETERS = ('forcefield', 'build_result')
@@ -101,10 +101,10 @@ class FeOxidationRecipe:
     def config_parameters(self, recipe_config):
         unknown = sorted(set(recipe_config) - {'parameters'})
         if unknown:
+            common = ', '.join(COMMON_KEYS[:-1]) + f' and {COMMON_KEYS[-1]}'
             raise RecipeError(
                 f'recipe {self.name!r}: unknown config keys {unknown}; the recipe '
-                f"reads only 'parameters' besides schema_version, recipe, "
-                f'forcefield and ff_files'
+                f"reads only 'parameters' besides {common}"
             )
         parameters = recipe_config.get('parameters', {})
         if not isinstance(parameters, dict):

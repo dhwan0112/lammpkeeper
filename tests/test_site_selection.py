@@ -629,3 +629,15 @@ def test_a_broken_lkpr_site_path_does_not_break_the_default():
         assert _site_baseline.digest(_raw(out)) == _default_digest()
         code, text = _cli(['--site', 'local', '--preview'], environ)
         assert code == 2 and 'not a directory of site profiles' in text, text
+
+
+def test_unknown_config_key_message_names_the_site_keys():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = _write(tmp, 'run.json', dict(SMALL, site='local', bogus=1))
+        code, text = _cli(['--config', path, '--preview'])
+        assert code == 1, text
+        expected = (
+            "unknown config keys ['bogus']; the recipe reads only 'parameters' "
+            'besides schema_version, recipe, forcefield, ff_files, site and site_files'
+        )
+        assert expected in text, text
